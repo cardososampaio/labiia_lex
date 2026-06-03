@@ -1,0 +1,2650 @@
+"""
+Analise CHD (Classification Hierarchique Descendante) - Metodo Reinert/ALCESTE.
+Usa os scripts R do IRaMuTeQ via RExecutor.
+"""
+
+from __future__ import annotations
+
+import csv
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from collections import Counter
+from typing import Dict, List, Optional, Any, Tuple
+
+import numpy as np
+from PIL import Image
+from scipy import sparse
+from scipy.cluster.hierarchy import linkage, to_tree
+
+from ..core.corpus import Corpus
+from ..core.text_processor import TextProcessor
+from ..core.stopword_policy import is_visual_content_term
+from ..core.r_script_generator import RScriptGenerator
+from ..core.r_executor import RExecutor, RExecutionError, RNotFoundError, RTimeoutError
+from ..utils.logger import get_logger
+from ..utils.paths import PathManager
+from ..visualization.r_integration import RVisualizer
+
+
+# Colorblind-safe publication palette (CBFriend/ColorBrewer 10-color).
+PUBLICATION_PALETTE = [
+    "#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7",
+    "#56B4E9", "#F0E442", "#000000", "#999999", "#44AA99",
+]
+
+
+@dataclass
+class CHDResult:
+    """Resultado da analise CHD."""
+
+    n_classes: int
+    profiles: Dict[int, List[Tuple[str, float, int, float, str]]]
+    class_sizes: Dict[int, int]
+    dendrogram_path: Optional[Path] = None
+    contingency_table: Optional[Path] = None
+    profile_afc_path: Optional[Path] = None
+    afc_graph_path: Optional[Path] = None
+    afc_row_coords: Optional[np.ndarray] = None
+    afc_col_coords: Optional[np.ndarray] = None
+    metadata_profiles_path: Optional[Path] = None
+    typical_segments: Dict[int, List[Tuple[str, float]]] = field(default_factory=dict)
+    antiprofiles: Dict[int, List[Tuple[str, float, int, float, str]]] = field(default_factory=dict)
+    repeated_segments: Dict[int, List[Tuple[str, int, float]]] = field(default_factory=dict)
+    colored_corpus_path: Optional[Path] = None
+    class_text_paths: Dict[int, Path] = field(default_factory=dict)
+    newick: Optional[str] = None
+
+
+class CHDAnalysisError(Exception):
+    """
+    Erro amigavel para analise CHD.
+
+    Segue o padrao: o que aconteceu, por que aconteceu, como resolver.
+    """
+
+    def __init__(self, what: str, why: str, how: str):
+        self.what = what
+        self.why = why
+        self.how = how
+        message = f"O que aconteceu: {what}\nPor que aconteceu: {why}\nComo resolver: {how}"
+        super().__init__(message)
+
+
+class CHDAnalysis:
+    """
+    Analise CHD/Reinert (ALCESTE).
+
+    Classifica segmentos de texto em classes baseado no vocabulario.
+    """
+
+    DEFAULT_PARAMS = {
+        "analysis_mode": "strict",
+        "nb_classes": 5,
+        "min_classes": 5,
+        "max_classes": 5,
+        "min_uce": 0,
+        "min_freq": 2,
+        "classif_mode": 1,
+        "tailleuc1": 12,
+        "tailleuc2": 14,
+        "method": "ward.D2",
+        "use_lemmas": True,
+        "active_only": True,
+        "max_actives": 20000,
+        "stopword_policy": "aggressive_pt",
+        "strict_stopword_filter": True,
+        "prefer_portuguese_br": False,
+        "use_native_chd": True,
+        "native_fallback_legacy": True,
+        "strict_iramuteq_clone": True,
+        "nbcl_p1": 5,
+        "svd_method": "irlba",
+        "auto_expand_actives": False,
+        "min_actives_floor": 300,
+        "mode_patate": False,
+        "typegraph": "png",
+        "width": 1400,
+        "height": 1000,
+        "prefer_readable_afc_profiles": False,
+        "adaptive_label_scaling": False,
+        "min_visible_words": 80,
+        "nb_per_class": 80,
+        "max_words": 600,
+    }
+
+    def __init__(self, corpus: Corpus, output_dir: Path, r_executor: Optional[RExecutor] = None):
+        self.corpus = corpus
+        self.output_dir = Path(output_dir)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
+        self.processor = TextProcessor(corpus)
+        self.script_generator = RScriptGenerator()
+        self.r_executor = r_executor or RExecutor()
+        self._logger = get_logger(__name__)
+
+        self._last_result: Optional[CHDResult] = None
+        self._class_uce_map: Dict[int, List[int]] = {}
+        self._last_doc_ids: List[int] = []
+        self._effective_class_uce_map: Dict[int, List[int]] = {}
+        self._last_listuce1_path: Optional[Path] = None
+        self._last_listuce2_path: Optional[Path] = None
+
+    def _apply_adaptive_active_terms(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Increase max_actives for CHD clone mode when persisted config is too restrictive.
+
+        This prevents sparse AFC/CHD lexical maps (e.g., max_actives=40) while
+        preserving explicit user intent when value is already high or unlimited (0).
+        """
+        merged = dict(config or {})
+        if bool(merged.get("strict_iramuteq_clone", True)):
+            return merged
+        if not bool(merged.get("auto_expand_actives", False)):
+            return merged
+
+        try:
+            requested = int(merged.get("max_actives", self.DEFAULT_PARAMS.get("max_actives", 20000)))
+        except Exception:
+            requested = int(self.DEFAULT_PARAMS.get("max_actives", 20000))
+
+        # 0 means "no explicit cap" in existing pipeline. Keep as-is.
+        if requested == 0:
+            return merged
+
+        try:
+            min_floor = int(merged.get("min_actives_floor", 300))
+        except Exception:
+            min_floor = 300
+        min_floor = max(100, min(20000, min_floor))
+
+        try:
+            token_nb = int(self.corpus.gettokennb() or 0)
+        except Exception:
+            token_nb = 0
+        try:
+            uce_nb = int(self.corpus.getucenb() or 0)
+        except Exception:
+            uce_nb = 0
+
+        # Conservative corpus-aware recommendation to stay near IRaMuTeQ behavior.
+        by_tokens = max(400, token_nb // 18) if token_nb > 0 else 400
+        by_uces = max(400, uce_nb * 3) if uce_nb > 0 else 400
+        recommended = min(20000, max(min_floor, by_tokens, by_uces))
+
+        if requested < recommended:
+            merged["max_actives_requested"] = requested
+            merged["max_actives"] = recommended
+            self._logger.info(
+                "CHD auto-expand max_actives: %s -> %s (tokens=%s, UCEs=%s)",
+                requested,
+                recommended,
+                token_nb,
+                uce_nb,
+            )
+
+        return merged
+
+    @staticmethod
+    def _should_retry_legacy_from_strict(exc: Exception) -> bool:
+        """
+        Return True when strict mode should retry in legacy-safe mode.
+
+        This targets known strict-mode failure classes where a controlled
+        fallback restores historical CHD behavior without changing defaults.
+        """
+        text = str(exc or "").strip().lower()
+        if not text:
+            return False
+        known_fragments = (
+            "strict_stopword_filter=true",
+            "lexico nao esta carregado",
+            "filtro agressivo de stopwords",
+            "nenhuma classe chd valida foi gerada",
+            "pipeline chd nativo retornou classes insuficientes",
+            "nao retornou classes validas",
+            "classes insuficientes",
+            "clusters insuficientes",
+        )
+        return any(fragment in text for fragment in known_fragments)
+
+    def _build_legacy_retry_config(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Build a controlled retry configuration for strict CHD failures.
+        """
+        fallback = dict(config or {})
+        fallback["analysis_mode"] = "legacy"
+        fallback["strict_iramuteq_clone"] = False
+        fallback["use_native_chd"] = False
+        fallback["native_fallback_legacy"] = True
+        fallback["strict_stopword_filter"] = False
+        return fallback
+
+    def run(self, params: Optional[Dict[str, Any]] = None) -> CHDResult:
+        """
+        Executa analise CHD completa.
+
+        Args:
+            params: Parametros customizados (None usa defaults).
+
+        Returns:
+            CHDResult com classes e perfis.
+        """
+        config = {**self.DEFAULT_PARAMS, **(params or {})}
+        config = self._normalize_class_targets(config)
+        mode_raw = str(config.get("analysis_mode", "") or "").strip().lower()
+        if mode_raw not in {"strict", "legacy"}:
+            mode_raw = "strict" if bool(config.get("strict_iramuteq_clone", True)) else "legacy"
+        strict_mode = mode_raw == "strict"
+        min_classes_required = max(2, int(config.get("min_classes", 5) or 5))
+        config["analysis_mode"] = mode_raw
+        config["strict_iramuteq_clone"] = strict_mode
+        if strict_mode:
+            # Strict clone must follow IRaMuTeQ pipeline without custom lexical heuristics.
+            config["use_native_chd"] = True
+            config["native_fallback_legacy"] = False
+            config["stopword_policy"] = "aggressive_pt"
+            config["strict_stopword_filter"] = True
+
+        config = self._apply_adaptive_active_terms(config)
+
+        try:
+            classif_mode = int(config.get("classif_mode", 1))
+            use_native = bool(config.get("use_native_chd", True))
+            native_fallback = bool(config.get("native_fallback_legacy", True))
+
+            if use_native and classif_mode in {0, 1, 2}:
+                try:
+                    result = self._run_single_pipeline(config)
+                    if result.n_classes < min_classes_required:
+                        raise CHDAnalysisError(
+                            what="Pipeline CHD nativo retornou classes insuficientes.",
+                            why=(
+                                f"Foram detectadas {result.n_classes} classe(s), "
+                                f"abaixo do mínimo esperado ({min_classes_required})."
+                            ),
+                            how="A análise será reexecutada com fallback legado para recuperar estabilidade.",
+                        )
+                    self._last_result = result
+                    return result
+                except Exception as exc:
+                    if strict_mode and classif_mode == 0:
+                        # Compatibility fallback for explicit double-mode executions:
+                        # keep strict native as first attempt, but if native artifacts are
+                        # incomplete, retry with the dedicated two-run double pipeline.
+                        self._logger.warning(
+                            "Native CHD double-mode failed under strict. Retrying explicit double pipeline: %s",
+                            exc,
+                        )
+                        try:
+                            result = self._run_double_mode(config)
+                            self._last_result = result
+                            return result
+                        except Exception as strict_double_exc:
+                            if self._should_retry_legacy_from_strict(strict_double_exc):
+                                legacy_retry = self._build_legacy_retry_config(config)
+                                self._logger.warning(
+                                    "Strict->legacy fallback acionado no CHD double-mode: %s",
+                                    strict_double_exc,
+                                )
+                                result = self._run_double_mode(legacy_retry)
+                                self._last_result = result
+                                return result
+                            raise
+                    if strict_mode and self._should_retry_legacy_from_strict(exc):
+                        legacy_retry = self._build_legacy_retry_config(config)
+                        self._logger.warning(
+                            "Strict->legacy fallback acionado no CHD: %s",
+                            exc,
+                        )
+                        if classif_mode == 0:
+                            result = self._run_double_mode(legacy_retry)
+                        else:
+                            result = self._run_single_pipeline(legacy_retry)
+                        if result.n_classes < min_classes_required:
+                            raise CHDAnalysisError(
+                                what="CHD fallback legado retornou classes insuficientes.",
+                                why=(
+                                    f"Foram detectadas {result.n_classes} classe(s), "
+                                    f"abaixo do mínimo esperado ({min_classes_required})."
+                                ),
+                                how="Revise o corpus e os parâmetros de segmentação/frequência.",
+                            )
+                        self._last_result = result
+                        return result
+                    if not native_fallback:
+                        raise
+                    self._logger.warning(
+                        "Native CHD failed, falling back to legacy pipeline: %s",
+                        exc,
+                    )
+                    config = {**config, "use_native_chd": False}
+                    classif_mode = int(config.get("classif_mode", 1))
+
+            try:
+                if classif_mode == 0:
+                    result = self._run_double_mode(config)
+                else:
+                    result = self._run_single_pipeline(config)
+                if result.n_classes < min_classes_required:
+                    raise CHDAnalysisError(
+                        what="CHD retornou classes insuficientes.",
+                        why=(
+                            f"Foram detectadas {result.n_classes} classe(s), "
+                            f"abaixo do mínimo esperado ({min_classes_required})."
+                        ),
+                        how="Ajuste parâmetros de segmentação/frequência e execute novamente.",
+                    )
+            except Exception as exc:
+                if classif_mode != 0:
+                    raise
+                self._logger.warning(
+                    "Double CHD mode failed. Retrying in simple native mode (classif_mode=1)."
+                )
+                safe_config = {
+                    **config,
+                    "classif_mode": 1,
+                    "use_native_chd": True,
+                    "native_fallback_legacy": True,
+                }
+                try:
+                    result = self._run_single_pipeline(safe_config)
+                except Exception as safe_exc:
+                    if strict_mode and self._should_retry_legacy_from_strict(safe_exc):
+                        legacy_retry = self._build_legacy_retry_config(config)
+                        legacy_retry["classif_mode"] = 1
+                        self._logger.warning(
+                            "Strict->legacy fallback acionado apos retry native simples: %s",
+                            safe_exc,
+                        )
+                        result = self._run_single_pipeline(legacy_retry)
+                    else:
+                        raise exc
+            self._last_result = result
+            return result
+        except CHDAnalysisError:
+            raise
+        except Exception as exc:
+            raise CHDAnalysisError(
+                what="Falha ao executar a analise CHD.",
+                why=str(exc),
+                how="Verifique o corpus e os parametros fornecidos e tente novamente.",
+            ) from exc
+
+    @staticmethod
+    def _normalize_class_targets(config: Dict[str, Any]) -> Dict[str, Any]:
+        """Normalize CHD class targets so the default flow actively seeks 5 classes."""
+        merged = dict(config or {})
+        raw_target = merged.get("nb_classes", merged.get("n_classes", 5))
+        try:
+            target = int(raw_target)
+        except (TypeError, ValueError):
+            target = 5
+        target = max(2, min(20, target))
+        merged["nb_classes"] = target
+        merged["n_classes"] = target
+
+        try:
+            min_classes = int(merged.get("min_classes", target) or target)
+        except (TypeError, ValueError):
+            min_classes = target
+        merged["min_classes"] = max(2, min(20, max(min_classes, target)))
+
+        try:
+            max_classes = int(merged.get("max_classes", target) or target)
+        except (TypeError, ValueError):
+            max_classes = target
+        merged["max_classes"] = max(target, min(20, max_classes))
+
+        if "nbcl_p1" not in merged or merged.get("nbcl_p1") in (None, ""):
+            merged["nbcl_p1"] = target
+        return merged
+
+    def _run_single_pipeline(self, config: Dict[str, Any]) -> CHDResult:
+        """Run one CHD script execution (native or legacy depending on config)."""
+        files = self._prepare_data(config)
+        script_path = self._generate_script(files, config)
+        self._execute_script(script_path)
+        return self._parse_results(config)
+
+    def _run_double_mode(self, params: Dict[str, Any]) -> CHDResult:
+        """
+        Execute double classification mode using two R runs.
+
+        Strategy:
+        1) Build baseline DTM for profile computation.
+        2) Build two truncated-context DTMs (tailleuc1 and tailleuc2).
+        3) Run CHD in R for each matrix.
+        4) Cross class assignments (class_a, class_b) to form final classes.
+        """
+        strict_mode = bool(params.get("strict_iramuteq_clone", True))
+        min_freq = int(params.get("min_freq", 2))
+        active_only = bool(params.get("active_only", True))
+        if strict_mode and active_only and min_freq < 3:
+            min_freq = 3
+        use_lemmas = bool(params.get("use_lemmas", True))
+        max_actives = int(params.get("max_actives", self.DEFAULT_PARAMS.get("max_actives", 20000)))
+        stopword_policy = str(
+            params.get("stopword_policy", self.DEFAULT_PARAMS.get("stopword_policy", "aggressive_pt"))
+            or self.DEFAULT_PARAMS.get("stopword_policy", "aggressive_pt")
+        )
+        strict_stopword_filter = bool(params.get("strict_stopword_filter", True))
+        prefer_portuguese_br = bool(
+            params.get("prefer_portuguese_br", self.DEFAULT_PARAMS.get("prefer_portuguese_br", False))
+        )
+        if strict_mode:
+            stopword_policy = "aggressive_pt"
+            strict_stopword_filter = True
+        tailleuc1 = max(5, int(params.get("tailleuc1", 12)))
+        tailleuc2 = max(5, int(params.get("tailleuc2", 14)))
+
+        # Baseline processor (full UCE text) used for chi2 profiles.
+        self.processor = TextProcessor(self.corpus)
+        self.processor.build_dtm(
+            min_freq=min_freq,
+            use_lemmas=use_lemmas,
+            active_only=active_only,
+            max_actives=max_actives,
+            stopword_policy=stopword_policy,
+            strict_stopword_filter=strict_stopword_filter,
+            strict_iramuteq_clone=strict_mode,
+            prefer_portuguese_br=prefer_portuguese_br,
+        )
+        self._last_doc_ids = list(self.processor.doc_ids)
+
+        processor_a = self._build_truncated_uce_processor(
+            limit_words=tailleuc1,
+            min_freq=min_freq,
+            use_lemmas=use_lemmas,
+            active_only=active_only,
+            max_actives=max_actives,
+            stopword_policy=stopword_policy,
+            strict_stopword_filter=strict_stopword_filter,
+            strict_iramuteq_clone=strict_mode,
+            prefer_portuguese_br=prefer_portuguese_br,
+        )
+        processor_b = self._build_truncated_uce_processor(
+            limit_words=tailleuc2,
+            min_freq=min_freq,
+            use_lemmas=use_lemmas,
+            active_only=active_only,
+            max_actives=max_actives,
+            stopword_policy=stopword_policy,
+            strict_stopword_filter=strict_stopword_filter,
+            strict_iramuteq_clone=strict_mode,
+            prefer_portuguese_br=prefer_portuguese_br,
+        )
+
+        run_a_dir = self.output_dir / "double_a"
+        run_b_dir = self.output_dir / "double_b"
+        run_a_dir.mkdir(parents=True, exist_ok=True)
+        run_b_dir.mkdir(parents=True, exist_ok=True)
+
+        self._execute_chd_for_processor(
+            processor=processor_a,
+            run_dir=run_a_dir,
+            params=params,
+            graph_name="dendrogramme_a.png",
+        )
+        self._execute_chd_for_processor(
+            processor=processor_b,
+            run_dir=run_b_dir,
+            params=params,
+            graph_name="dendrogramme_b.png",
+        )
+
+        assignment_a = self._read_assignment_map(
+            run_dir=run_a_dir,
+            doc_ids=processor_a.doc_ids,
+        )
+        assignment_b = self._read_assignment_map(
+            run_dir=run_b_dir,
+            doc_ids=processor_b.doc_ids,
+        )
+        merged_assignments = self._merge_double_assignments(assignment_a, assignment_b)
+        self._build_class_map_from_assignments(merged_assignments)
+
+        typegraph = str(params.get("typegraph", "png")).strip().lower()
+        if typegraph not in {"png", "svg"}:
+            typegraph = "png"
+        graph_out = params.get(
+            "graph_out",
+            "dendrogramme.svg" if typegraph == "svg" else "dendrogramme.png",
+        )
+        preferred = run_a_dir / ("dendrogramme_a.svg" if typegraph == "svg" else "dendrogramme_a.png")
+        fallback = run_b_dir / ("dendrogramme_b.svg" if typegraph == "svg" else "dendrogramme_b.png")
+        final_graph = self.output_dir / graph_out
+        source_graph = preferred if preferred.exists() else fallback
+        if source_graph.exists():
+            try:
+                final_graph.write_bytes(source_graph.read_bytes())
+            except OSError:
+                final_graph = source_graph
+        else:
+            final_graph = None
+
+        class_sizes = {
+            class_id: len(uce_ids)
+            for class_id, uce_ids in self._class_uce_map.items()
+        }
+        return self._build_result(
+            class_sizes=class_sizes,
+            params=params,
+            dendrogram_path=final_graph if isinstance(final_graph, Path) and final_graph.exists() else None,
+        )
+
+    def _build_truncated_uce_processor(
+        self,
+        limit_words: int,
+        min_freq: int,
+        use_lemmas: bool,
+        active_only: bool,
+        max_actives: int,
+        stopword_policy: str,
+        strict_stopword_filter: bool,
+        strict_iramuteq_clone: bool,
+        prefer_portuguese_br: bool,
+    ) -> TextProcessor:
+        """Build a DTM using only the first `limit_words` of each UCE."""
+        processor = TextProcessor(self.corpus)
+        processor._build_vocabulary(
+            min_freq=min_freq,
+            use_lemmas=use_lemmas,
+            active_only=active_only,
+            stopword_policy=stopword_policy,
+            strict_stopword_filter=bool(strict_stopword_filter),
+            strict_iramuteq_clone=bool(strict_iramuteq_clone),
+            prefer_portuguese_br=bool(prefer_portuguese_br),
+        )
+        processor._limit_vocabulary(
+            max_actives=max_actives,
+            use_lemmas=use_lemmas,
+            strict_iramuteq_clone=bool(strict_iramuteq_clone),
+        )
+        if not processor.vocabulary:
+            raise CHDAnalysisError(
+                what="Vocabulário vazio para CHD em modo double.",
+                why="Nenhuma palavra atende aos filtros de frequência.",
+                how="Reduza a frequência mínima ou revise o corpus.",
+            )
+
+        uce_texts = list(self.corpus.get_uces())
+        if not uce_texts:
+            raise CHDAnalysisError(
+                what="Corpus sem UCEs para CHD em modo double.",
+                why="Não há segmentos de texto disponíveis para classificação.",
+                how="Importe um corpus válido antes de executar a análise.",
+            )
+
+        rows: List[int] = []
+        cols: List[int] = []
+        data: List[int] = []
+        doc_ids: List[int] = []
+
+        for row_idx, (uce_id, text) in enumerate(uce_texts):
+            tokens = text.split()
+            if limit_words > 0:
+                tokens = tokens[:limit_words]
+            reduced_text = " ".join(tokens)
+            counts = processor._count_words(reduced_text, use_lemmas)
+            doc_ids.append(uce_id)
+            for word, count in counts.items():
+                word_idx = processor._word_to_idx.get(word)
+                if word_idx is None or count <= 0:
+                    continue
+                rows.append(row_idx)
+                cols.append(word_idx)
+                data.append(int(count))
+
+        processor.doc_ids = doc_ids
+        processor.dtm = sparse.csr_matrix(
+            (data, (rows, cols)),
+            shape=(len(doc_ids), len(processor.vocabulary)),
+            dtype=np.float64,
+        )
+        return processor
+
+    def _execute_chd_for_processor(
+        self,
+        processor: TextProcessor,
+        run_dir: Path,
+        params: Dict[str, Any],
+        graph_name: str,
+    ) -> None:
+        """Export one processor and execute CHD script in a dedicated folder."""
+        files = processor.export_for_chd(run_dir)
+        typegraph = str(params.get("typegraph", "png")).strip().lower()
+        if typegraph not in {"png", "svg"}:
+            typegraph = "png"
+        if typegraph == "svg" and graph_name.lower().endswith(".png"):
+            graph_name = graph_name[:-4] + ".svg"
+        default_width = int(self.DEFAULT_PARAMS.get("width", 1400))
+        default_height = int(self.DEFAULT_PARAMS.get("height", 1000))
+
+        script_params = {
+            "pathout": str(run_dir),
+            "data_file": files["dtm"].name,
+            "graph_out": graph_name,
+            "nb_classes": params.get("nb_classes", params.get("n_classes", 0)),
+            "min_classes": params.get("min_classes", params.get("nb_classes", 5)),
+            "max_classes": params.get("max_classes", params.get("nb_classes", 5)),
+            "min_uce": params.get("min_uce", 0),
+            "classif_mode": 1,
+            "method": params.get("method", "ward.D2"),
+            "typegraph": typegraph,
+            "width": params.get("width", default_width),
+            "height": params.get("height", default_height),
+        }
+        script_path = self.script_generator.generate_and_save(
+            "chd",
+            script_params,
+            run_dir / "chd_script.R",
+        )
+        self._execute_script(script_path)
+
+    @staticmethod
+    def _read_assignment_map(run_dir: Path, doc_ids: List[int]) -> Dict[int, int]:
+        """Read clusters.csv and return mapping doc_id -> class_id."""
+        mapping: Dict[int, int] = {}
+        clusters_path = run_dir / "clusters.csv"
+        if not clusters_path.exists():
+            return mapping
+
+        with clusters_path.open("r", encoding="utf-8") as file:
+            reader = csv.reader(file)
+            next(reader, None)
+            for idx, row in enumerate(reader):
+                if idx >= len(doc_ids) or not row:
+                    continue
+                try:
+                    class_id = int(float(row[-1]))
+                except ValueError:
+                    continue
+                if class_id <= 0:
+                    continue
+                mapping[int(doc_ids[idx])] = class_id
+        return mapping
+
+    @staticmethod
+    def _merge_double_assignments(
+        assignment_a: Dict[int, int],
+        assignment_b: Dict[int, int],
+    ) -> Dict[int, int]:
+        """Cross two assignments and map pairs to final class ids."""
+        all_doc_ids = sorted(set(assignment_a.keys()) | set(assignment_b.keys()))
+        if not all_doc_ids:
+            return {}
+
+        pairs: Dict[int, Tuple[int, int]] = {
+            doc_id: (assignment_a.get(doc_id, -1), assignment_b.get(doc_id, -1))
+            for doc_id in all_doc_ids
+        }
+        pair_counter = Counter(pair for pair in pairs.values() if pair != (-1, -1))
+        sorted_pairs = [pair for pair, _ in pair_counter.most_common()]
+        pair_to_class = {pair: idx + 1 for idx, pair in enumerate(sorted_pairs)}
+
+        merged: Dict[int, int] = {}
+        next_class = len(pair_to_class) + 1
+        for doc_id in all_doc_ids:
+            pair = pairs[doc_id]
+            if pair in pair_to_class:
+                merged[doc_id] = pair_to_class[pair]
+            else:
+                # fallback for docs missing in one run
+                pair_to_class[pair] = next_class
+                merged[doc_id] = next_class
+                next_class += 1
+        return merged
+
+    def _build_class_map_from_assignments(self, assignments: Dict[int, int]) -> None:
+        """Populate class->UCE map from doc_id->class mapping."""
+        self._class_uce_map = {}
+        for doc_id in self._last_doc_ids:
+            class_id = assignments.get(int(doc_id))
+            if class_id is None:
+                continue
+            if int(class_id) <= 0:
+                continue
+            self._class_uce_map.setdefault(int(class_id), []).append(int(doc_id))
+
+    def _prepare_data(self, params: Dict[str, Any]) -> Dict[str, Path]:
+        """Prepara dados para o script R."""
+        strict_mode = bool(params.get("strict_iramuteq_clone", True))
+        min_freq = int(params.get("min_freq", 2))
+        active_only = bool(params.get("active_only", True))
+        if strict_mode and active_only and min_freq < 3:
+            # make_actives_nb in IRaMuTeQ enforces freq >= 3 for active forms.
+            min_freq = 3
+        use_lemmas = bool(params.get("use_lemmas", True))
+        max_actives = int(params.get("max_actives", self.DEFAULT_PARAMS.get("max_actives", 20000)))
+        stopword_policy = str(
+            params.get("stopword_policy", self.DEFAULT_PARAMS.get("stopword_policy", "aggressive_pt"))
+            or self.DEFAULT_PARAMS.get("stopword_policy", "aggressive_pt")
+        )
+        strict_stopword_filter = bool(params.get("strict_stopword_filter", True))
+        prefer_portuguese_br = bool(
+            params.get("prefer_portuguese_br", self.DEFAULT_PARAMS.get("prefer_portuguese_br", False))
+        )
+        classif_mode = int(params.get("classif_mode", 1))
+        use_native = True if strict_mode else bool(params.get("use_native_chd", True))
+        if strict_mode:
+            stopword_policy = "aggressive_pt"
+            strict_stopword_filter = bool(getattr(self.corpus, "lexicon", None) is not None)
+
+        self._last_listuce1_path = None
+        self._last_listuce2_path = None
+
+        if classif_mode == 2:
+            return self._prepare_data_by_uci(
+                min_freq=min_freq,
+                use_lemmas=use_lemmas,
+                active_only=active_only,
+                max_actives=max_actives,
+                stopword_policy=stopword_policy,
+                strict_stopword_filter=strict_stopword_filter,
+                use_native=use_native,
+                strict_iramuteq_clone=strict_mode,
+                prefer_portuguese_br=prefer_portuguese_br,
+            )
+
+        self.processor.build_dtm(
+            min_freq=min_freq,
+            use_lemmas=use_lemmas,
+            active_only=active_only,
+            max_actives=max_actives,
+            stopword_policy=stopword_policy,
+            strict_stopword_filter=strict_stopword_filter,
+            strict_iramuteq_clone=strict_mode,
+            prefer_portuguese_br=prefer_portuguese_br,
+        )
+        self._last_doc_ids = list(self.processor.doc_ids)
+        if use_native and classif_mode in {0, 1, 2}:
+            files = self.processor.export_for_chd_native(
+                self.output_dir,
+                tailleuc1=int(params.get("tailleuc1", 12)),
+                tailleuc2=int(params.get("tailleuc2", 14)),
+                classif_mode=classif_mode,
+            )
+            self._last_listuce1_path = files.get("listuce1")
+            self._last_listuce2_path = files.get("listuce2")
+            return files
+
+        return self.processor.export_for_chd(self.output_dir)
+
+    def _prepare_data_by_uci(
+        self,
+        min_freq: int,
+        use_lemmas: bool,
+        active_only: bool,
+        max_actives: int,
+        stopword_policy: str,
+        strict_stopword_filter: bool,
+        use_native: bool,
+        strict_iramuteq_clone: bool,
+        prefer_portuguese_br: bool,
+    ) -> Dict[str, Path]:
+        """Prepara matriz CHD por UCI (modo simples UCI)."""
+        self.processor._build_vocabulary(
+            min_freq=min_freq,
+            use_lemmas=use_lemmas,
+            active_only=active_only,
+            stopword_policy=stopword_policy,
+            strict_stopword_filter=bool(strict_stopword_filter),
+            strict_iramuteq_clone=bool(strict_iramuteq_clone),
+            prefer_portuguese_br=bool(prefer_portuguese_br),
+        )
+        self.processor._limit_vocabulary(
+            max_actives=max_actives,
+            use_lemmas=use_lemmas,
+            strict_iramuteq_clone=bool(strict_iramuteq_clone),
+        )
+        if not self.processor.vocabulary:
+            raise CHDAnalysisError(
+                what="Vocabulário vazio para CHD em modo UCI.",
+                why="Nenhuma palavra atende aos filtros de frequência.",
+                how="Reduza a frequência mínima ou revise o corpus.",
+            )
+
+        rows: List[int] = []
+        cols: List[int] = []
+        data: List[int] = []
+        doc_ids: List[int] = []
+
+        for row_idx, uci in enumerate(self.corpus.ucis):
+            uce_ids = [uce.ident for uce in uci.uces]
+            if not uce_ids:
+                continue
+            uci_segments = [segment for _, segment in self.corpus.getconcorde(uce_ids)]
+            merged_text = " ".join(uci_segments)
+            if not merged_text.strip():
+                continue
+
+            counts = self.processor._count_words(merged_text, use_lemmas)
+            if not counts:
+                continue
+
+            new_row_idx = len(doc_ids)
+            doc_ids.append(uci.ident)
+            for word, count in counts.items():
+                word_idx = self.processor._word_to_idx.get(word)
+                if word_idx is None:
+                    continue
+                rows.append(new_row_idx)
+                cols.append(word_idx)
+                data.append(int(count))
+
+        if not doc_ids:
+            raise CHDAnalysisError(
+                what="Nao foi possivel montar a matriz CHD por UCI.",
+                why="As UCIs do corpus nao possuem texto suficiente apos filtros.",
+                how="Revise o corpus ou execute CHD no modo UCE.",
+            )
+
+        self.processor.doc_ids = doc_ids
+        self._last_doc_ids = list(doc_ids)
+        self.processor.dtm = sparse.csr_matrix(
+            (data, (rows, cols)),
+            shape=(len(doc_ids), len(self.processor.vocabulary)),
+            dtype=np.float64,
+        )
+        if use_native:
+            files = self.processor.export_for_chd_native(
+                self.output_dir,
+                tailleuc1=12,
+                tailleuc2=14,
+                classif_mode=2,
+            )
+            self._last_listuce1_path = files.get("listuce1")
+            return files
+        return self.processor.export_for_chd(self.output_dir)
+
+    def _generate_script(self, files: Dict[str, Path], params: Dict[str, Any]) -> Path:
+        """Gera script R para CHD."""
+        typegraph = str(params.get("typegraph", "png")).strip().lower()
+        if typegraph not in {"png", "svg"}:
+            typegraph = "png"
+        default_width = int(self.DEFAULT_PARAMS.get("width", 1400))
+        default_height = int(self.DEFAULT_PARAMS.get("height", 1000))
+        graph_default = "dendrogramme.svg" if typegraph == "svg" else "dendrogramme.png"
+        graph_out = params.get("graph_out", graph_default)
+        classif_mode = int(params.get("classif_mode", 1))
+        strict = bool(params.get("strict_iramuteq_clone", True))
+        use_native = True if strict else bool(params.get("use_native_chd", True))
+
+        if use_native and classif_mode in {0, 1, 2}:
+            rscripts_dir = PathManager.rscripts_dir()
+            nbcl_p1 = int(params.get("nbcl_p1", self.DEFAULT_PARAMS.get("nbcl_p1", 5)))
+            nbt_default = max(1, nbcl_p1 - 1)
+            script_params = {
+                "pathout": str(self.output_dir),
+                "nb_classes": params.get("nb_classes", params.get("n_classes", 5)),
+                "nbt": params.get("nbt", nbt_default),
+                "min_uce": params.get("min_uce", 0),
+                "classif_mode": classif_mode,
+                "svd_method": params.get("svd_method", self.DEFAULT_PARAMS.get("svd_method", "irlba")),
+                "mode_patate": params.get("mode_patate", False),
+                "script_chd": str(rscripts_dir / "CHD.R"),
+                "script_chdtxt": str(rscripts_dir / "chdtxt.R"),
+                "script_anacor": str(rscripts_dir / "anacor.R"),
+                "script_rgraph": str(rscripts_dir / "Rgraph.R"),
+                "data_file": files["dtm"].name,
+                "data_file2": files.get("dtm2", self.output_dir / "TableUc2.csv").name,
+                "listuce1_file": files.get("listuce1", self.output_dir / "listuce1.csv").name,
+                "listuce2_file": files.get("listuce2", self.output_dir / "listuce2.csv").name,
+                "uce_out": "uce.csv",
+                "n1_1_file": "n1-1.csv",
+                "n1_file": "n1.csv",
+                "clusters_file": "clusters.csv",
+                "rdendro_file": "Rdendro.RData",
+                "graph_out": graph_out,
+                "typegraph": typegraph,
+                "width": params.get("width", default_width),
+                "height": params.get("height", default_height),
+            }
+            return self.script_generator.generate_and_save(
+                "chd_native",
+                script_params,
+                self.output_dir / "chd_script.R",
+            )
+
+        script_params = {
+            "pathout": str(self.output_dir),
+            "data_file": files["dtm"].name,
+            "graph_out": graph_out,
+            "nb_classes": params.get("nb_classes", params.get("n_classes", 5)),
+            "min_classes": params.get("min_classes", params.get("nb_classes", 5)),
+            "max_classes": params.get("max_classes", params.get("nb_classes", 5)),
+            "min_uce": params.get("min_uce", 0),
+            "classif_mode": params.get("classif_mode", 0),
+            "method": params.get("method", "ward.D2"),
+            "typegraph": typegraph,
+            "width": params.get("width", default_width),
+            "height": params.get("height", default_height),
+        }
+
+        return self.script_generator.generate_and_save(
+            "chd",
+            script_params,
+            self.output_dir / "chd_script.R",
+        )
+
+    def _execute_script(self, script_path: Path) -> None:
+        """Executa script R de analise CHD."""
+        try:
+            self.r_executor.execute(
+                script_path=str(script_path),
+                working_dir=str(self.output_dir),
+                timeout=600,
+            )
+        except RNotFoundError as exc:
+            raise CHDAnalysisError(
+                what="R nao encontrado no sistema.",
+                why=str(exc),
+                how="Instale o R (4.0+) e verifique se o Rscript esta disponivel no PATH.",
+            ) from exc
+        except RTimeoutError as exc:
+            raise CHDAnalysisError(
+                what="Tempo limite excedido na analise CHD.",
+                why=str(exc),
+                how="Tente reduzir o corpus ou aumente o tempo limite.",
+            ) from exc
+        except RExecutionError as exc:
+            raise CHDAnalysisError(
+                what="Falha na execucao do script CHD.",
+                why=str(exc),
+                how="Verifique se os pacotes R necessarios estao instalados.",
+            ) from exc
+
+    def _parse_results(self, params: Dict[str, Any]) -> CHDResult:
+        """Le e parseia resultados do R."""
+        class_sizes: Dict[int, int] = {}
+        self._class_uce_map = {}
+        min_classes_required = max(2, int(params.get("min_classes", params.get("nb_classes", 5)) or 5))
+        use_native = True if bool(params.get("strict_iramuteq_clone", True)) else bool(params.get("use_native_chd", True))
+        classif_mode = int(params.get("classif_mode", 1))
+
+        if use_native and classif_mode in {0, 1, 2}:
+            n1_path = self.output_dir / "n1.csv"
+            assignments = self._read_assignment_rows(n1_path)
+            if assignments:
+                uc_map = self._read_uc_to_uces_map(self._last_listuce1_path)
+                self._class_uce_map = self._map_n1_assignments_to_uces(assignments, uc_map)
+                class_sizes = {
+                    int(class_id): len(uce_ids)
+                    for class_id, uce_ids in self._class_uce_map.items()
+                    if uce_ids
+                }
+
+        clusters_path = self.output_dir / "clusters.csv"
+        should_try_clusters = (
+            (not class_sizes)
+            or (len(class_sizes) < min_classes_required)
+        )
+        if should_try_clusters and clusters_path.exists():
+            cluster_sizes: Dict[int, int] = {}
+            cluster_map: Dict[int, List[int]] = {}
+            with clusters_path.open("r", encoding="utf-8") as file:
+                reader = csv.reader(file)
+                next(reader, None)
+                for idx, row in enumerate(reader):
+                    if not row:
+                        continue
+                    cluster_value = row[-1]
+                    try:
+                        class_id = int(float(cluster_value))
+                    except ValueError:
+                        continue
+                    if class_id <= 0:
+                        continue
+
+                    cluster_sizes[class_id] = cluster_sizes.get(class_id, 0) + 1
+                    if idx < len(self._last_doc_ids):
+                        uce_id = int(self._last_doc_ids[idx])
+                        cluster_map.setdefault(class_id, []).append(uce_id)
+
+            # Usa clusters.csv quando ele estiver mais informativo/estável.
+            if (
+                len(cluster_sizes) > len(class_sizes)
+                or (not class_sizes and bool(cluster_sizes))
+            ):
+                class_sizes = cluster_sizes
+                self._class_uce_map = cluster_map
+
+        dendro_name = str(params.get("graph_out", "dendrogramme.png"))
+        dendrogram_path = self.output_dir / dendro_name
+        if not dendrogram_path.exists() and dendrogram_path.suffix.lower() == ".png":
+            alt_svg = dendrogram_path.with_suffix(".svg")
+            if alt_svg.exists():
+                dendrogram_path = alt_svg
+        if not dendrogram_path.exists():
+            dendrogram_path = None
+
+        return self._build_result(class_sizes, params, dendrogram_path)
+
+    @staticmethod
+    def _read_assignment_rows(path: Path) -> List[Tuple[Optional[int], int]]:
+        """Read class rows from n1/clusters CSV-like outputs."""
+        if not path.exists():
+            return []
+
+        assignments: List[Tuple[Optional[int], int]] = []
+        with path.open("r", encoding="utf-8", newline="") as file:
+            sample = file.read(2048)
+            file.seek(0)
+            delimiter = ";"
+            try:
+                delimiter = csv.Sniffer().sniff(sample, delimiters=",;").delimiter
+            except csv.Error:
+                delimiter = ";" if ";" in sample else ","
+
+            reader = csv.reader(file, delimiter=delimiter)
+            next(reader, None)
+            for row in reader:
+                if not row:
+                    continue
+                try:
+                    class_id = int(float(row[-1]))
+                except (TypeError, ValueError):
+                    continue
+                if class_id <= 0:
+                    continue
+
+                row_id: Optional[int] = None
+                if row[0] != "":
+                    try:
+                        row_id = int(float(row[0]))
+                    except (TypeError, ValueError):
+                        row_id = None
+
+                assignments.append((row_id, class_id))
+        return assignments
+
+    @staticmethod
+    def _read_uc_to_uces_map(path: Optional[Path]) -> Dict[int, List[int]]:
+        """Read listuce mapping (uce;uc) into uc -> list[uce]."""
+        if path is None or not path.exists():
+            return {}
+
+        mapping: Dict[int, List[int]] = {}
+        with path.open("r", encoding="utf-8", newline="") as file:
+            reader = csv.reader(file, delimiter=";")
+            next(reader, None)
+            for row in reader:
+                if len(row) < 2:
+                    continue
+                try:
+                    uce_id = int(float(row[0]))
+                    uc_idx = int(float(row[1]))
+                except ValueError:
+                    continue
+                mapping.setdefault(uc_idx, []).append(uce_id)
+        return mapping
+
+    def _map_n1_assignments_to_uces(
+        self,
+        assignments: List[Tuple[Optional[int], int]],
+        uc_to_uces: Dict[int, List[int]],
+    ) -> Dict[int, List[int]]:
+        """Map native n1 rows to actual UCE ids."""
+        class_map: Dict[int, List[int]] = {}
+        known_docs = {int(doc_id) for doc_id in self._last_doc_ids}
+
+        for row_idx, (row_id, class_id) in enumerate(assignments):
+            if int(class_id) <= 0:
+                continue
+            targets: List[int] = []
+            if row_id is not None:
+                if row_id in known_docs:
+                    targets = [row_id]
+                elif row_id in uc_to_uces:
+                    targets = list(uc_to_uces[row_id])
+                elif (row_id - 1) in uc_to_uces:
+                    targets = list(uc_to_uces[row_id - 1])
+
+            if not targets and row_idx < len(self._last_doc_ids):
+                targets = [int(self._last_doc_ids[row_idx])]
+
+            if not targets:
+                continue
+
+            bucket = class_map.setdefault(int(class_id), [])
+            for uce_id in targets:
+                uce_id = int(uce_id)
+                if uce_id not in bucket:
+                    bucket.append(uce_id)
+
+        return class_map
+
+    def _build_result(
+        self,
+        class_sizes: Dict[int, int],
+        params: Dict[str, Any],
+        dendrogram_path: Optional[Path],
+    ) -> CHDResult:
+        """Build final CHD result with profiles and metadata associations."""
+        # CHD class ids start at 1. Drop class 0 / negatives (unclassified noise).
+        class_sizes = {
+            int(class_id): int(count)
+            for class_id, count in (class_sizes or {}).items()
+            if int(class_id) > 0 and int(count) > 0
+        }
+        self._class_uce_map = {
+            int(class_id): [int(uce_id) for uce_id in uce_ids]
+            for class_id, uce_ids in (self._class_uce_map or {}).items()
+            if int(class_id) > 0 and uce_ids
+        }
+        if not class_sizes:
+            raise CHDAnalysisError(
+                what="Nenhuma classe CHD válida foi gerada.",
+                why="As atribuições retornaram apenas classes vazias ou não classificadas (classe 0).",
+                how="Reduza filtros do corpus (freq. mínima/tamanho UCE) e execute novamente.",
+            )
+
+        sorted_class_ids = sorted(self._class_uce_map)
+        classif_mode = int(params.get("classif_mode", 1))
+        effective_uce_map = self._expand_class_map_to_uces(classif_mode=classif_mode)
+        self._effective_class_uce_map = effective_uce_map
+        ucecl = [effective_uce_map.get(class_id, []) for class_id in sorted_class_ids]
+        mode_raw = str(params.get("analysis_mode", "") or "").strip().lower()
+        strict_clone = bool(
+            params.get("strict_iramuteq_clone", mode_raw == "strict")
+        )
+
+        # Keep metadata profile (signed chi2) for CHD table/inspection in UI.
+        metadata_profiles_path = self.output_dir / "chd_metadata_profiles.csv"
+        self.corpus.make_and_write_profile_et(
+            ucecl,
+            metadata_profiles_path,
+            signed_chi2=True,
+        )
+        if not metadata_profiles_path.exists():
+            metadata_profiles_path = None
+
+        # Default lexical profiles from local matrix (fallback path).
+        profiles = self._compute_chi2_profiles(class_sizes)
+
+        afc_graph_path: Optional[Path] = None
+        profile_afc_path: Optional[Path] = None
+        afc_row_coords: Optional[np.ndarray] = None
+        afc_col_coords: Optional[np.ndarray] = None
+
+        reinert_outputs: Optional[Dict[str, Path]] = None
+        try:
+            reinert_outputs = self._run_reinert_post_processing(
+                class_sizes=class_sizes,
+                ucecl=ucecl,
+                params=params,
+            )
+        except CHDAnalysisError as exc:
+            if strict_clone:
+                raise CHDAnalysisError(
+                    what="Falha no pós-processamento Reinert em modo strict.",
+                    why=str(exc),
+                    how=(
+                        "No modo strict não há fallback visual/local. "
+                        "Corrija os insumos CHD e execute novamente."
+                    ),
+                ) from exc
+            self._logger.warning(
+                "CHD post-processing IRaMuTeQ clone failed. Keeping native CHD classes and falling back to local AFC/profiles: %s",
+                exc,
+            )
+
+        if reinert_outputs:
+            chistable_path = reinert_outputs.get("chistable")
+            contout_path = reinert_outputs.get("contout")
+            clone_profiles = self._read_profiles_from_reinert_tables(
+                class_sizes=class_sizes,
+                chistable_path=chistable_path,
+                contout_path=contout_path,
+            )
+            if clone_profiles:
+                profiles = clone_profiles
+
+            afc2dcl = reinert_outputs.get("afc2dcl")
+            afc2dl = reinert_outputs.get("afc2dl")
+            afc2dsl = reinert_outputs.get("afc2dsl")
+            afc2del = reinert_outputs.get("afc2del")
+            afc_graph_path = next(
+                (
+                    p
+                    for p in [afc2dcl, afc2dl, afc2dsl, afc2del]
+                    if isinstance(p, Path) and p.exists()
+                ),
+                None,
+            )
+            profile_afc_path = next(
+                (
+                    p
+                    for p in [afc2dl, afc2dcl, afc2dsl, afc2del]
+                    if isinstance(p, Path) and p.exists()
+                ),
+                afc_graph_path,
+            )
+
+            afc_row_path = reinert_outputs.get("afc_row")
+            afc_col_path = reinert_outputs.get("afc_col")
+            if isinstance(afc_row_path, Path):
+                afc_row_coords = self._read_afc_coords(afc_row_path)
+            if isinstance(afc_col_path, Path):
+                afc_col_coords = self._read_afc_coords(afc_col_path)
+
+            # Render a readability-oriented AFC profile graph for UI tab "AFC Perfis".
+            # This keeps clone outputs intact while improving label coverage when overlap is high.
+            fallback_graph = None
+            fallback_row = None
+            fallback_col = None
+            prefer_readable_profiles = bool(
+                params.get(
+                    "prefer_readable_afc_profiles",
+                    self.DEFAULT_PARAMS.get("prefer_readable_afc_profiles", False),
+                )
+            )
+            clone_afc_graph_valid = self._is_valid_graph_file(afc_graph_path)
+            clone_profile_valid = self._is_valid_graph_file(profile_afc_path)
+            should_render_fallback = (
+                prefer_readable_profiles
+                or not clone_afc_graph_valid
+                or not clone_profile_valid
+                or (not strict_clone and afc_graph_path is None)
+            )
+            if should_render_fallback:
+                try:
+                    fallback_graph, fallback_row, fallback_col = self._run_post_chd_afc(profiles, params)
+                except Exception as exc:
+                    self._logger.warning(
+                        "Falha ao gerar AFC Perfis legivel; mantendo grafico clone: %s",
+                        exc,
+                    )
+
+            if not clone_profile_valid:
+                profile_afc_path = None
+            if not clone_afc_graph_valid:
+                afc_graph_path = None
+
+            if fallback_graph is not None and self._is_valid_graph_file(fallback_graph):
+                profile_afc_path = fallback_graph
+                if afc_graph_path is None:
+                    afc_graph_path = fallback_graph
+            elif profile_afc_path is None:
+                profile_afc_path = afc_graph_path
+
+            if afc_row_coords is None:
+                afc_row_coords = fallback_row
+            if afc_col_coords is None:
+                afc_col_coords = fallback_col
+        else:
+            if strict_clone:
+                raise CHDAnalysisError(
+                    what="Modo strict sem artefatos Reinert nativos.",
+                    why="Os arquivos de perfil/AFC do fluxo IRaMuTeQ não foram gerados.",
+                    how=(
+                        "Revise o pipeline CHD nativo (n1/Contout/chistable) e execute novamente "
+                        "sem fallback legado."
+                    ),
+                )
+            afc_graph_path, afc_row_coords, afc_col_coords = self._run_post_chd_afc(profiles, params)
+            profile_afc_path = afc_graph_path
+
+        if not self._is_valid_graph_file(profile_afc_path):
+            profile_afc_path = None
+        if not self._is_valid_graph_file(afc_graph_path):
+            afc_graph_path = None
+
+        if bool(params.get("require_profile_afc_output", False)) and not self._is_valid_graph_file(profile_afc_path):
+            raise CHDAnalysisError(
+                what="AFC Perfis nao foi gerado corretamente.",
+                why="O arquivo de saida do grafico AFC Perfis nao existe, esta vazio ou invalido.",
+                how="Verifique os pacotes R obrigatorios (especialmente 'ca' e 'wordcloud') e execute a analise novamente.",
+            )
+
+        profiles = self._filter_profiles_for_visual_output(profiles)
+        antiprofiles = self._compute_antiprofiles(profiles)
+        typical_segments = self._compute_typical_segments(effective_uce_map, profiles, top_n=10)
+        repeated_segments = self._compute_repeated_segments(effective_uce_map)
+        class_text_paths = self.export_all_class_texts(
+            output_dir=self.output_dir / "chd_classes",
+            class_uce_map=effective_uce_map,
+        )
+        colored_corpus_path = self._export_colored_corpus(effective_uce_map)
+
+        # Enhanced dendrogram is optional; always try it (strict mode keeps native as fallback).
+        enhanced_dendro = self._generate_enhanced_dendrogram(
+            profiles, class_sizes, params
+        )
+        if enhanced_dendro is not None:
+            dendrogram_path = enhanced_dendro
+
+        tree_newick = self._build_newick_from_profiles(profiles)
+
+        return CHDResult(
+            n_classes=len(class_sizes),
+            profiles=profiles,
+            class_sizes=class_sizes,
+            dendrogram_path=dendrogram_path,
+            contingency_table=None,
+            profile_afc_path=profile_afc_path,
+            afc_graph_path=afc_graph_path,
+            afc_row_coords=afc_row_coords,
+            afc_col_coords=afc_col_coords,
+            metadata_profiles_path=metadata_profiles_path,
+            typical_segments=typical_segments,
+            antiprofiles=antiprofiles,
+            repeated_segments=repeated_segments,
+            colored_corpus_path=colored_corpus_path,
+            class_text_paths=class_text_paths,
+            newick=tree_newick,
+        )
+
+    @staticmethod
+    def _is_valid_graph_file(path: Optional[Path]) -> bool:
+        """Validate that a graph artifact exists and is not an empty raster export."""
+        if path is None:
+            return False
+        candidate = Path(path)
+        if not candidate.exists() or not candidate.is_file():
+            return False
+        if candidate.suffix.lower() not in {".png", ".svg", ".jpg", ".jpeg", ".bmp", ".gif"}:
+            return False
+        try:
+            if candidate.stat().st_size <= 0:
+                return False
+        except OSError:
+            return False
+        return not CHDAnalysis._is_blank_raster_graph(candidate)
+
+    @staticmethod
+    def _is_blank_raster_graph(path: Path) -> bool:
+        """Reject near-empty raster outputs that are visually all white."""
+        if path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".bmp", ".gif"}:
+            return False
+        try:
+            with Image.open(path) as image:
+                rgb = image.convert("RGB")
+                extrema = rgb.getextrema()
+        except OSError:
+            return False
+        if not extrema:
+            return True
+        return all(channel_min >= 250 for channel_min, _channel_max in extrema)
+
+    @staticmethod
+    def _parse_numeric_cell(raw_value: Any) -> float:
+        """Parse numeric CSV cells supporting comma decimal separator."""
+        text = str(raw_value or "").strip().strip('"')
+        if not text or text.upper() == "NA":
+            return 0.0
+        text = text.replace(",", ".")
+        try:
+            return float(text)
+        except ValueError:
+            return 0.0
+
+    @staticmethod
+    def _coerce_profile_chi2(chi2: float, freq: int, total: float) -> float:
+        """Map non-finite Reinert chi2 values to large finite sentinels."""
+        if np.isfinite(chi2):
+            return float(chi2)
+        sign = -1.0 if np.signbit(chi2) else 1.0
+        pct = (float(freq) / total * 100.0) if total > 0 else 0.0
+        magnitude = max(100.0, float(freq) * 2.0 + pct)
+        return sign * magnitude
+
+    def _resolve_active_lemmas_for_reinert(
+        self,
+        min_freq: int,
+        max_actives: int,
+    ) -> List[str]:
+        """
+        Resolve active lemmas for Reinert profiles.
+
+        Strict path mirrors IRaMuTeQ `make_actives_nb(max_actives, 1)`.
+        """
+        strict_terms, _lim = self.corpus.make_actives_nb(int(max_actives or 0), 1)
+
+        # Respect caller minimum frequency if stricter than IRa's >=3.
+        min_freq_i = max(1, int(min_freq or 1))
+        if min_freq_i > 3:
+            strict_terms = [
+                term
+                for term in strict_terms
+                if int(getattr(self.corpus.lems.get(term), "freq", 0)) >= min_freq_i
+            ]
+
+        # Keep only lemmas that are present in current lexical matrix when available.
+        if self.processor.vocabulary:
+            vocab_set = {str(token) for token in self.processor.vocabulary}
+            filtered = [term for term in strict_terms if term in vocab_set]
+            if filtered:
+                return filtered
+
+        if strict_terms:
+            return strict_terms
+
+        # Defensive fallback (should be rare in strict clone).
+        fallback: List[Tuple[str, int]] = []
+        for lemma, item in self.corpus.lems.items():
+            if int(getattr(item, "act", 1)) != 1:
+                continue
+            freq = int(getattr(item, "freq", 0))
+            if freq < min_freq_i:
+                continue
+            fallback.append((str(lemma), freq))
+        fallback.sort(key=lambda pair: pair[0], reverse=True)
+        fallback.sort(key=lambda pair: pair[1], reverse=True)
+        terms = [lemma for lemma, _freq in fallback]
+        limit = int(max_actives or 0)
+        return terms[:limit] if limit > 0 else terms
+
+    def _resolve_supplementary_lemmas_for_reinert(
+        self,
+        min_freq: int,
+        max_actives: int,
+        active_terms: List[str],
+    ) -> List[str]:
+        """Resolve supplementary lemmas (act == 2) for ContSupOut.csv."""
+        supp_terms, _lim = self.corpus.make_actives_nb(int(max_actives or 0), 2)
+        active_set = {str(token) for token in (active_terms or [])}
+        min_freq_i = max(1, int(min_freq or 1))
+
+        filtered = [
+            term
+            for term in supp_terms
+            if term not in active_set
+            and int(getattr(self.corpus.lems.get(term), "freq", 0)) >= min_freq_i
+        ]
+        return filtered
+
+    def _run_reinert_post_processing(
+        self,
+        class_sizes: Dict[int, int],
+        ucecl: List[List[int]],
+        params: Dict[str, Any],
+    ) -> Dict[str, Path]:
+        """
+        Execute IRaMuTeQ Reinert post-processing (profiles + AFC2D*).
+
+        Mirrors textreinert.py second stage:
+        - build Contout / ContSupOut / ContEtOut,
+        - run ReinertTxtProf-equivalent R script.
+        """
+        clnb = len([cid for cid in class_sizes.keys() if int(cid) > 0])
+        if clnb <= 0:
+            raise CHDAnalysisError(
+                what="Pós-processamento CHD IRaMuTeQ não pôde iniciar.",
+                why="Nenhuma classe válida foi identificada para gerar perfis.",
+                how="Execute a CHD novamente e verifique os parâmetros de classificação.",
+            )
+
+        n1_path = self.output_dir / "n1.csv"
+        if not n1_path.exists():
+            self._write_n1_from_class_map(n1_path)
+        if not n1_path.exists():
+            raise CHDAnalysisError(
+                what="Arquivo base da CHD não encontrado para pós-processamento.",
+                why=f"Arquivo ausente: {n1_path}",
+                how="Execute a CHD novamente para regenerar os artefatos de classificação.",
+            )
+
+        min_freq = int(params.get("min_freq", self.DEFAULT_PARAMS.get("min_freq", 2)))
+        if bool(params.get("strict_iramuteq_clone", True)) and min_freq < 3:
+            min_freq = 3
+        max_actives = int(params.get("max_actives", self.DEFAULT_PARAMS.get("max_actives", 20000)))
+        active_terms = self._resolve_active_lemmas_for_reinert(
+            min_freq=min_freq,
+            max_actives=max_actives,
+        )
+        if not active_terms:
+            raise CHDAnalysisError(
+                what="Pós-processamento CHD IRaMuTeQ sem termos ativos.",
+                why="Nenhum lema ativo foi encontrado após os filtros de frequência.",
+                how="Reduza a frequência mínima ou desative filtros mais restritivos da CHD.",
+            )
+        supplementary_terms = self._resolve_supplementary_lemmas_for_reinert(
+            min_freq=min_freq,
+            max_actives=max_actives,
+            active_terms=active_terms,
+        )
+
+        contout_path = self.output_dir / "Contout.csv"
+        contsup_path = self.output_dir / "ContSupOut.csv"
+        contet_path = self.output_dir / "ContEtOut.csv"
+        self.corpus.make_and_write_profile(active_terms, ucecl, contout_path)
+        self.corpus.make_and_write_profile(supplementary_terms, ucecl, contsup_path)
+        self.corpus.make_and_write_profile_et(ucecl, contet_path, signed_chi2=False)
+
+        typegraph = str(params.get("typegraph", "png")).strip().lower()
+        if typegraph not in {"png", "svg"}:
+            typegraph = "png"
+        ext = "svg" if typegraph == "svg" else "png"
+
+        rscripts_dir = PathManager.rscripts_dir()
+        script_params = {
+            "pathout": str(self.output_dir),
+            "clnb": clnb,
+            "taillecar": float(params.get("taillecar", 0.9)),
+            "typegraph": typegraph,
+            "script_chdfunct": str(rscripts_dir / "chdfunct.R"),
+            "script_rgraph": str(rscripts_dir / "Rgraph.R"),
+            "n1_file": n1_path.name,
+            "contout_file": contout_path.name,
+            "contsup_file": contsup_path.name,
+            "contet_file": contet_path.name,
+            "profiles_file": "Profiles.csv",
+            "antiprofiles_file": "Antiprofile.csv",
+            "chisqtable_file": "chistable.csv",
+            "ptable_file": "ptable.csv",
+            "sbyclasse_file": "sbyClasseOut.csv",
+            "afc_facteur_file": "afc_facteur.csv",
+            "afc_col_file": "afc_col.csv",
+            "afc_row_file": "afc_row.csv",
+            "afc2dl_out": f"AFC2DL.{ext}",
+            "afc2dsl_out": f"AFC2DSL.{ext}",
+            "afc2del_out": f"AFC2DEL.{ext}",
+            "afc2dcl_out": f"AFC2DCL.{ext}",
+            "rdata_file": "RData.RData",
+        }
+        script_path = self.script_generator.generate_and_save(
+            "chd_reinert_profiles",
+            script_params,
+            self.output_dir / "chd_reinert_profiles.R",
+        )
+        self._execute_script(script_path)
+
+        outputs = {
+            "contout": contout_path,
+            "contsup": contsup_path,
+            "contet": contet_path,
+            "profiles": self.output_dir / "Profiles.csv",
+            "antiprofiles": self.output_dir / "Antiprofile.csv",
+            "chistable": self.output_dir / "chistable.csv",
+            "ptable": self.output_dir / "ptable.csv",
+            "sbyclasse": self.output_dir / "sbyClasseOut.csv",
+            "afc_facteur": self.output_dir / "afc_facteur.csv",
+            "afc_col": self.output_dir / "afc_col.csv",
+            "afc_row": self.output_dir / "afc_row.csv",
+            "afc2dl": self.output_dir / f"AFC2DL.{ext}",
+            "afc2dsl": self.output_dir / f"AFC2DSL.{ext}",
+            "afc2del": self.output_dir / f"AFC2DEL.{ext}",
+            "afc2dcl": self.output_dir / f"AFC2DCL.{ext}",
+            "rdata": self.output_dir / "RData.RData",
+        }
+        return outputs
+
+    def _write_n1_from_class_map(self, output_path: Path) -> None:
+        """Best-effort n1.csv writer when native CHD artifact is unavailable."""
+        assignments: List[Tuple[int, int]] = []
+        for class_id, uce_ids in (self._class_uce_map or {}).items():
+            for uce_id in uce_ids:
+                try:
+                    assignments.append((int(uce_id), int(class_id)))
+                except (TypeError, ValueError):
+                    continue
+        if not assignments:
+            return
+        assignments.sort(key=lambda item: item[0])
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        with output_path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file, delimiter=";")
+            writer.writerow(["", "x"])
+            for idx, (_uce_id, class_id) in enumerate(assignments, start=1):
+                writer.writerow([idx, class_id])
+
+    def _read_profiles_from_reinert_tables(
+        self,
+        class_sizes: Dict[int, int],
+        chistable_path: Optional[Path],
+        contout_path: Optional[Path],
+    ) -> Dict[int, List[Tuple[str, float, int, float, str]]]:
+        """
+        Build CHD profiles from IRaMuTeQ outputs (chistable + Contout).
+
+        chistable provides signed chi2 by class; Contout provides class counts.
+        """
+        if chistable_path is None or not chistable_path.exists():
+            return {}
+
+        class_ids = sorted(int(cid) for cid in class_sizes.keys() if int(cid) > 0)
+        if not class_ids:
+            return {}
+
+        counts_by_token: Dict[str, List[int]] = {}
+        if contout_path is not None and contout_path.exists():
+            with contout_path.open("r", encoding="utf-8", newline="") as file:
+                reader = csv.reader(file, delimiter=";")
+                for row in reader:
+                    if len(row) < 2:
+                        continue
+                    token = str(row[0] or "").strip().strip('"')
+                    if not token:
+                        continue
+                    values: List[int] = []
+                    for raw in row[1:1 + len(class_ids)]:
+                        values.append(int(round(self._parse_numeric_cell(raw))))
+                    if len(values) < len(class_ids):
+                        values.extend([0] * (len(class_ids) - len(values)))
+                    counts_by_token[token] = values
+
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]] = {
+            int(cid): [] for cid in class_ids
+        }
+        with chistable_path.open("r", encoding="utf-8", newline="") as file:
+            reader = csv.reader(file, delimiter=";")
+            header = next(reader, None)
+            if not header:
+                return profiles
+
+            for row in reader:
+                if len(row) < 2:
+                    continue
+                token = str(row[0] or "").strip().strip('"')
+                if not token or token.startswith("*"):
+                    continue
+                counts = counts_by_token.get(token, [0] * len(class_ids))
+                total = float(sum(max(0, int(v)) for v in counts))
+
+                for idx, class_id in enumerate(class_ids, start=1):
+                    if idx >= len(row):
+                        continue
+                    freq = int(counts[idx - 1]) if idx - 1 < len(counts) else 0
+                    pct = (float(freq) / total * 100.0) if total > 0 else 0.0
+                    chi2 = self._coerce_profile_chi2(
+                        float(self._parse_numeric_cell(row[idx])),
+                        freq=freq,
+                        total=total,
+                    )
+                    sign = "+" if chi2 >= 0 else "-"
+                    profiles[class_id].append((token, chi2, freq, pct, sign))
+
+        for class_id in class_ids:
+            profiles[class_id].sort(key=lambda item: abs(float(item[1])), reverse=True)
+        return profiles
+
+    def _generate_enhanced_dendrogram(
+        self,
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]],
+        class_sizes: Dict[int, int],
+        params: Dict[str, Any],
+    ) -> Optional[Path]:
+        """Generate enhanced dendrogram with word lists per class."""
+        if not profiles or len(profiles) < 2:
+            return None
+
+        try:
+            from .chd_visualization import render_chd_dendrogram
+
+            typegraph = str(params.get("typegraph", "png")).strip().lower()
+            if typegraph not in {"png", "svg"}:
+                typegraph = "png"
+            result_path = self.output_dir / f"dendrogramme_enhanced.{typegraph}"
+            layout_path = self.output_dir / "chd_dendrogram_layout.json"
+            render_chd_dendrogram(
+                profiles=profiles,
+                class_sizes=class_sizes,
+                output_path=result_path,
+                layout_path=layout_path,
+                newick=self._build_newick_from_profiles(profiles),
+                max_terms_per_class=max(8, min(30, int(params.get("nb_words", 18) or 18))),
+            )
+            if result_path.exists():
+                self._logger.info("Enhanced dendrogram generated (python): %s", result_path)
+                return result_path
+        except Exception as exc:
+            self._logger.warning("Failed to generate enhanced dendrogram via python renderer: %s", exc)
+
+        # Preferred path: use the dedicated dendrogram.R script (better margins and variants).
+        try:
+            result_path = self._generate_enhanced_dendrogram_with_rscripts(
+                profiles=profiles,
+                class_sizes=class_sizes,
+                params=params,
+            )
+            if result_path is not None and result_path.exists():
+                self._logger.info("Enhanced dendrogram generated (rscripts): %s", result_path)
+                return result_path
+        except Exception as exc:
+            self._logger.warning("Failed to generate enhanced dendrogram via rscripts: %s", exc)
+
+        # Fallback path: legacy template generator.
+        return self._generate_enhanced_dendrogram_legacy(
+            profiles=profiles,
+            class_sizes=class_sizes,
+            params=params,
+        )
+
+    @staticmethod
+    def _filter_profiles_for_visual_output(
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]],
+    ) -> Dict[int, List[Tuple[str, float, int, float, str]]]:
+        filtered: Dict[int, List[Tuple[str, float, int, float, str]]] = {}
+        for class_id, rows in (profiles or {}).items():
+            kept: List[Tuple[str, float, int, float, str]] = []
+            seen: set[str] = set()
+            for item in rows or []:
+                if len(item) < 1:
+                    continue
+                term = str(item[0] or "").strip()
+                if not term or not is_visual_content_term(term):
+                    continue
+                key = term.lower()
+                if key in seen:
+                    continue
+                seen.add(key)
+                kept.append(item)
+            filtered[int(class_id)] = kept
+        return filtered
+
+    @staticmethod
+    def _build_balanced_newick(class_ids: List[int]) -> str:
+        """Build balanced Newick expression from class ids."""
+        labels = [str(int(cid)) for cid in class_ids]
+
+        def _build(nodes: List[str]) -> str:
+            if len(nodes) == 1:
+                return nodes[0]
+            mid = len(nodes) // 2
+            return f"({_build(nodes[:mid])},{_build(nodes[mid:])})"
+
+        return _build(labels)
+
+    def _build_newick_from_profiles(
+        self,
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]],
+    ) -> Optional[str]:
+        """Build Newick tree from class chi2 profiles (best-effort)."""
+        class_ids = sorted(int(cid) for cid in profiles.keys())
+        if len(class_ids) < 2:
+            return None
+        if len(class_ids) == 2:
+            return f"({class_ids[0]},{class_ids[1]});"
+
+        by_class_chi2: Dict[int, Dict[str, float]] = {}
+        vocab: set[str] = set()
+
+        for cid in class_ids:
+            chi_map: Dict[str, float] = {}
+            class_rows = profiles.get(cid, [])
+            for item in class_rows:
+                if len(item) < 2:
+                    continue
+                word = str(item[0]).strip()
+                if not word:
+                    continue
+                chi = float(item[1])
+                if not np.isfinite(chi):
+                    continue
+                chi_map[word] = chi
+                vocab.add(word)
+            by_class_chi2[cid] = chi_map
+
+        if not vocab:
+            return f"{self._build_balanced_newick(class_ids)};"
+
+        vocab_list = sorted(vocab)
+        class_matrix = np.zeros((len(class_ids), len(vocab_list)), dtype=np.float64)
+        for row_idx, cid in enumerate(class_ids):
+            chi_map = by_class_chi2.get(cid, {})
+            for col_idx, word in enumerate(vocab_list):
+                class_matrix[row_idx, col_idx] = float(chi_map.get(word, 0.0))
+
+        try:
+            link = linkage(class_matrix, method="ward")
+            root = to_tree(link, rd=False)
+
+            def _node_to_newick(node) -> str:
+                if node.is_leaf():
+                    idx = max(0, min(int(node.id), len(class_ids) - 1))
+                    return str(class_ids[idx])
+                left = _node_to_newick(node.get_left())
+                right = _node_to_newick(node.get_right())
+                return f"({left},{right})"
+
+            return f"{_node_to_newick(root)};"
+        except Exception:
+            return f"{self._build_balanced_newick(class_ids)};"
+
+    def _generate_enhanced_dendrogram_with_rscripts(
+        self,
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]],
+        class_sizes: Dict[int, int],
+        params: Dict[str, Any],
+    ) -> Optional[Path]:
+        """Generate enhanced dendrogram through r_scripts/dendrogram.R."""
+        class_ids = [
+            int(cid)
+            for cid in sorted(int(raw_cid) for raw_cid in profiles.keys())
+            if int(cid) > 0 and int(class_sizes.get(int(cid), 0)) > 0
+        ]
+        if len(class_ids) < 2:
+            return None
+
+        typegraph = str(params.get("typegraph", "png")).strip().lower()
+        if typegraph not in {"png", "svg"}:
+            typegraph = "png"
+
+        default_width = int(self.DEFAULT_PARAMS.get("width", 1400))
+        default_height = int(self.DEFAULT_PARAMS.get("height", 1000))
+        width = max(2400, int(params.get("width", default_width)))
+        height = max(1700, int(params.get("height", default_height)))
+        nb_words = max(10, int(params.get("nb_words", 60)))
+
+        dendro_type = str(params.get("dendro_type", "profile")).strip().lower()
+        if dendro_type not in {"profile", "cloud", "pie", "barplot"}:
+            dendro_type = "profile"
+        default_direction = "downwards" if dendro_type == "profile" else "rightwards"
+        direction = str(params.get("direction", default_direction)).strip().lower()
+        if direction not in {"downwards", "rightwards"}:
+            direction = "downwards"
+        type_dendro = str(params.get("type_dendro", "phylogram")).strip().lower()
+        if type_dendro not in {"cladogram", "phylogram"}:
+            type_dendro = "phylogram"
+
+        raw_lab = params.get("lab")
+        if isinstance(raw_lab, str):
+            lab = [item.strip() for item in raw_lab.split(",") if item.strip()]
+        elif isinstance(raw_lab, (list, tuple)):
+            lab = [str(item).strip() for item in raw_lab if str(item).strip()]
+        else:
+            lab = None
+        if lab and len(lab) not in {len(class_ids)}:
+            lab = None
+
+        words_rows: List[Dict[str, Any]] = []
+        for cid in class_ids:
+            if int(cid) <= 0:
+                continue
+            class_rows = profiles.get(cid, [])
+            for rank, item in enumerate(class_rows, start=1):
+                if len(item) < 2:
+                    continue
+                word = str(item[0]).strip()
+                if not word:
+                    continue
+                chi = float(item[1])
+                if not np.isfinite(chi):
+                    continue
+                freq = int(item[2]) if len(item) > 2 else 0
+                words_rows.append(
+                    {
+                        "class_id": int(cid),
+                        "word": word,
+                        "chi2": float(chi),
+                        "freq": int(freq),
+                        "rank": int(rank),
+                    }
+                )
+
+        if not words_rows:
+            return None
+
+        try:
+            tree_newick = self._build_newick_from_profiles(profiles)
+        except Exception:
+            tree_newick = None
+        if not tree_newick:
+            tree_newick = f"{self._build_balanced_newick(class_ids)};"
+
+        tree_file = self.output_dir / "chd_tree_enhanced.txt"
+        tree_file.write_text(tree_newick, encoding="utf-8")
+
+        classes_file = self.output_dir / "chd_classes_enhanced.csv"
+        total = float(sum(max(0, int(class_sizes.get(cid, 0))) for cid in class_ids))
+        if total <= 0:
+            total = float(len(class_ids))
+        with classes_file.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.DictWriter(
+                file,
+                fieldnames=["class_id", "percentage", "n_segments"],
+            )
+            writer.writeheader()
+            for cid in class_ids:
+                count = max(0, int(class_sizes.get(cid, 0)))
+                pct = (float(count) / total) * 100.0 if total > 0 else 0.0
+                writer.writerow(
+                    {
+                        "class_id": int(cid),
+                        "percentage": float(pct),
+                        "n_segments": int(count),
+                    }
+                )
+
+        words_file = self.output_dir / "chd_words_enhanced.csv"
+        with words_file.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.DictWriter(
+                file,
+                fieldnames=["class_id", "word", "chi2", "freq", "rank"],
+            )
+            writer.writeheader()
+            for row in words_rows:
+                writer.writerow(row)
+
+        graph_out = f"dendrogramme_enhanced.{typegraph}"
+        output_file = self.output_dir / graph_out
+
+        viz = RVisualizer()
+        args = {
+            "tree_file": str(tree_file),
+            "classes_file": str(classes_file),
+            "words_file": str(words_file),
+            "output_file": str(output_file),
+            "width": int(width),
+            "height": int(height),
+            "dpi": int(params.get("dpi", 240)),
+            "nbbycl": int(nb_words),
+            "type_dendro": type_dendro,
+            "dendro_type": dendro_type,
+            "bw": bool(params.get("bw", False)),
+            "lab": lab,
+            "direction": direction,
+        }
+        success, stdout, _ = viz.bridge.execute_script("dendrogram.R", args, timeout=240)
+        if success and output_file.exists():
+            return output_file
+
+        self._logger.warning("dendrogram.R failed for enhanced CHD: %s", stdout)
+        return None
+
+    def _generate_enhanced_dendrogram_legacy(
+        self,
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]],
+        class_sizes: Dict[int, int],
+        params: Dict[str, Any],
+    ) -> Optional[Path]:
+        """Fallback: legacy enhanced dendrogram template."""
+        try:
+            class_ids = [
+                int(cid)
+                for cid in sorted(int(raw_cid) for raw_cid in profiles.keys())
+                if int(cid) > 0 and int(class_sizes.get(int(cid), 0)) > 0
+            ]
+            if len(class_ids) < 2:
+                return None
+            typegraph = str(params.get("typegraph", "png")).strip().lower()
+            if typegraph not in {"png", "svg"}:
+                typegraph = "png"
+
+            # Export signed chi2 table for R (rows=words, cols=classes)
+            chi2_path = self.output_dir / "chd_dendro_chi2.csv"
+            vocab = set()
+            by_class_chi2: Dict[int, Dict[str, float]] = {}
+            for cid in class_ids:
+                chi2s: Dict[str, float] = {}
+                for item in profiles.get(cid, []):
+                    if len(item) >= 3:
+                        word = item[0]
+                        chi = float(item[1])
+                        if not np.isfinite(chi):
+                            continue
+                        vocab.add(word)
+                        chi2s[word] = chi
+                by_class_chi2[cid] = chi2s
+
+            if not vocab:
+                return None
+
+            sorted_words = sorted(vocab)
+            with chi2_path.open("w", encoding="utf-8", newline="") as f:
+                writer = csv.writer(f)
+                writer.writerow([""] + [str(c) for c in class_ids])
+                for w in sorted_words:
+                    row = [by_class_chi2[c].get(w, 0.0) for c in class_ids]
+                    writer.writerow([w] + row)
+
+            # Export class sizes for R
+            sizes_path = self.output_dir / "chd_class_sizes.csv"
+            with sizes_path.open("w", encoding="utf-8", newline="") as f:
+                writer = csv.writer(f)
+                writer.writerow(["class_id", "count"])
+                for cid in class_ids:
+                    writer.writerow([cid, class_sizes.get(cid, 0)])
+
+            default_width = int(self.DEFAULT_PARAMS.get("width", 1400))
+            default_height = int(self.DEFAULT_PARAMS.get("height", 1000))
+            width = int(params.get("width", default_width))
+            height = int(params.get("height", default_height))
+            nb_words = int(params.get("nb_words", 60))
+            graph_out = f"dendrogramme_enhanced.{typegraph}"
+            script_content = self.script_generator.generate_chd_enhanced_script({
+                "pathout": str(self.output_dir),
+                "chi2_file": chi2_path.name,
+                "sizes_file": sizes_path.name,
+                "graph_out": graph_out,
+                "typegraph": typegraph,
+                "width": width,
+                "height": height,
+                "nb_words": nb_words,
+            })
+
+            script_path = self.output_dir / "chd_enhanced_dendro.R"
+            script_path.write_text(script_content, encoding="utf-8")
+            self._execute_script(script_path)
+
+            result_path = self.output_dir / graph_out
+            if result_path.exists():
+                self._logger.info("Enhanced dendrogram generated (legacy): %s", result_path)
+                return result_path
+        except Exception as exc:
+            self._logger.warning("Legacy enhanced dendrogram failed: %s", exc)
+
+        return None
+
+    def _run_post_chd_afc(
+        self,
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]],
+        params: Dict[str, Any],
+    ) -> Tuple[Optional[Path], Optional[np.ndarray], Optional[np.ndarray]]:
+        """Executa AFC sobre matriz de perfis lemma x classe apos CHD usando RVisualizer.
+
+        Gera visualização estilo IRaMuTeQ com stopoverlap (evita sobreposição).
+        """
+        if not profiles:
+            return None, None, None
+            
+        class_ids = sorted(profiles.keys())
+        if len(class_ids) < 2:
+            return None, None, None
+            
+        self._logger.info(f"Iniciando AFC pós-CHD para {len(class_ids)} classes...")
+            
+        # 1. Build Frequency Matrix (Word x Class)
+        vocab = set()
+        by_class_freq = {}
+        by_class_chi2 = {}
+        
+        for cid in class_ids:
+            freqs = {}
+            chi2s = {}
+            # profile items: (word, chi2, freq, pct, sign)
+            for item in profiles.get(cid, []):
+                if len(item) >= 3:
+                     word = item[0]
+                     chi = float(item[1])
+                     freq = int(item[2])
+                     if freq > 0:
+                         vocab.add(word)
+                         freqs[word] = freq
+                         chi2s[word] = chi
+            by_class_freq[cid] = freqs
+            by_class_chi2[cid] = chi2s
+            
+        if not vocab:
+            return None, None, None
+            
+        sorted_words = sorted(list(vocab))
+        
+        # Write Frequency Matrix (for R analysis)
+        matrix_path = self.output_dir / "chd_profile_matrix.csv"
+        with matrix_path.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.writer(f, delimiter=";")
+            writer.writerow([""] + [f"class_{c}" for c in class_ids])
+            for w in sorted_words:
+                row = [by_class_freq[c].get(w, 0) for c in class_ids]
+                writer.writerow([w] + row)
+
+        # Write Chi2 Matrix (Critical for sizing/coloring in IRaMuTeQ style)
+        chi2_path = self.output_dir / "chd_profile_chi2.csv"
+        with chi2_path.open("w", encoding="utf-8", newline="") as f:
+             # Standard CSV (comma) for R read.csv default
+             writer = csv.writer(f) 
+             writer.writerow([""] + [f"class_{c}" for c in class_ids])
+             for w in sorted_words:
+                 row = [by_class_chi2[c].get(w, 0.0) for c in class_ids]
+                 writer.writerow([w] + row)
+                 
+        # 2. Run CA Analysis (Coordinates)
+        row_coords_name = "chd_profiles_afc_row_coords.csv"
+        col_coords_name = "chd_profiles_afc_col_coords.csv"
+        inertia_name = "chd_profiles_afc_inertia.csv"
+        
+        # Script to run CA and save coords/inertia
+        analysis_script = f"""
+suppressPackageStartupMessages(library(ca))
+matrix_file <- '{matrix_path.name}'
+if (file.exists(matrix_file)) {{
+    tab <- read.csv(matrix_file, sep=';', header=TRUE, row.names=1, check.names=FALSE)
+    # Clean data similar to IRaMuTeQ
+    tab[is.na(tab)] <- 0
+    tab <- tab[rowSums(tab) > 0, , drop=FALSE]
+    tab <- tab[, colSums(tab) > 0, drop=FALSE]
+    
+    if (nrow(tab) > 2 && ncol(tab) > 1) {{
+        res <- ca(as.matrix(tab))
+        rcoord <- res$rowcoord
+        ccoord <- res$colcoord
+        # Pad to 2D when only 1 AFC dimension (e.g., 2-class CHD gives nd=1)
+        if (ncol(rcoord) < 2) {{
+            x_span <- diff(range(rcoord[, 1], na.rm = TRUE))
+            if (!is.finite(x_span) || x_span == 0) x_span <- 1.0
+            y_half <- x_span * 0.4
+            set.seed(42)
+            nr <- nrow(rcoord)
+            nc_c <- nrow(ccoord)
+            rcoord <- cbind(rcoord, runif(nr, -y_half, y_half))
+            ccoord <- cbind(ccoord, runif(nc_c, -y_half, y_half))
+        }}
+        write.csv(rcoord, '{row_coords_name}')
+        write.csv(ccoord, '{col_coords_name}')
+        # Save eigenvalues (inertia)
+        write.csv(res$sv^2 / sum(res$sv^2), '{inertia_name}')
+    }} else {{
+        cat("ERROR: Matrix dimensions too small for CA\n")
+    }}
+}} else {{
+    cat("ERROR: Matrix file not found\n")
+}}
+"""
+        analysis_script_path = self.output_dir / "chd_profiles_afc_script.R"
+        analysis_script_path.write_text(analysis_script, encoding="utf-8")
+        
+        self.r_executor.execute(str(analysis_script_path), str(self.output_dir))
+        
+        # 3. Plot using RVisualizer (IRaMuTeQ Style with stopoverlap)
+        row_coords_path = self.output_dir / row_coords_name
+        col_coords_path = self.output_dir / col_coords_name
+        inertia_path = self.output_dir / inertia_name
+        
+        if not row_coords_path.exists():
+            self._logger.warning("AFC output coordinates not found")
+            return None, None, None
+
+        row_coords = self._read_afc_coords(row_coords_path)
+        col_coords = self._read_afc_coords(col_coords_path)
+        if row_coords is None or row_coords.ndim != 2 or row_coords.shape[1] < 2:
+            self._logger.info(
+                "Skipping CHD AFC plot generation: insufficient AFC dimensions (%s).",
+                None if row_coords is None else row_coords.shape,
+            )
+            return None, row_coords, col_coords
+            
+        # Read inertia
+        inertia = []
+        if inertia_path.exists():
+            try:
+                with inertia_path.open("r", encoding="utf-8") as f:
+                    reader = csv.reader(f)
+                    next(reader, None) # skip header
+                    for row in reader:
+                        if len(row) >= 2:
+                            try:
+                                inertia.append(float(row[1]))
+                            except: pass
+            except Exception as e:
+                self._logger.warning(f"Failed to read inertia: {e}")
+        # Pad inertia to at least 2 values for 2D axis labels (2-class AFC yields nd=1)
+        while len(inertia) < 2:
+            inertia.append(0.0)
+
+        # Setup RVisualizer
+        typegraph = str(params.get("typegraph", "png")).strip().lower()
+        if typegraph == "svg": typegraph = "svg" 
+        else: typegraph = "png"
+            
+        output_graph_name = f"chd_profiles_afc.{typegraph}"
+        output_graph_path = self.output_dir / output_graph_name
+        
+        try:
+            viz = RVisualizer()
+            
+            if viz.r_available:
+                # Use bridge to execute afc_plot.R directly
+                args = {
+                    'coords_file': str(row_coords_path),
+                    'chi2_file': str(chi2_path),
+                    'col_coords_file': str(col_coords_path) if col_coords_path.exists() else None,
+                    'output_file': str(output_graph_path),
+                    'width': max(1400, int(params.get('width', 1600))),
+                    'height': max(1200, int(params.get('height', 1400))),
+                    'dpi': int(params.get('dpi', 180)),
+                    'axes': [1, 2],
+                    'max_words': int(params.get('max_words', self.DEFAULT_PARAMS.get('max_words', 600))),
+                    'nbbycl': int(params.get('nb_per_class', self.DEFAULT_PARAMS.get('nb_per_class', 80))),
+                    'inertia': inertia,
+                    'what': str(params.get('what', 'coord')),
+                    'col': bool(params.get('col', False)),
+                    'debsup': params.get('debsup', None),
+                    'gexf_output': params.get('gexf_output', None),
+                    'PARCEX': float(params.get('PARCEX', 1.0)),
+                    'adaptive_label_scaling': bool(params.get('adaptive_label_scaling', False)),
+                    'min_visible_words': int(params.get('min_visible_words', self.DEFAULT_PARAMS.get('min_visible_words', 80))),
+                }
+                
+                success, stdout, _ = viz.bridge.execute_script('afc_plot.R', args)
+                if not success:
+                    self._logger.warning(f"RVisualizer AFC plot failed: {stdout}")
+                else:
+                    self._logger.info(f"AFC plot generated successfully at {output_graph_path}")
+            else:
+                 self._logger.warning("RVisualizer not available (missing R or packages)")
+                 
+        except Exception as e:
+            self._logger.error(f"Error calling RVisualizer: {e}")
+        graph_ok = self._is_valid_graph_file(output_graph_path)
+        if not graph_ok:
+            detail = (
+                "AFC Perfis nao foi gerado (arquivo ausente, vazio ou formato invalido): "
+                f"{output_graph_path}"
+            )
+            if bool(params.get("require_profile_afc_output", False)):
+                raise CHDAnalysisError(
+                    what="Falha na geracao do AFC Perfis.",
+                    why=detail,
+                    how="Confirme os pacotes R essenciais e tente novamente.",
+                )
+            self._logger.warning(detail)
+
+        return ((output_graph_path if graph_ok else None),
+                row_coords, col_coords)
+
+
+    @staticmethod
+    def _read_afc_coords(path: Path) -> Optional[np.ndarray]:
+        """Le CSV de coordenadas AFC e converte para matriz numpy."""
+        if not path.exists():
+            return None
+
+        rows: List[List[float]] = []
+        with path.open("r", encoding="utf-8", newline="") as file:
+            sample = file.read(2048)
+            file.seek(0)
+            delimiter = ";"
+            try:
+                delimiter = csv.Sniffer().sniff(sample, delimiters=",;").delimiter
+            except csv.Error:
+                delimiter = "," if "," in sample else ";"
+
+            reader = csv.reader(file, delimiter=delimiter)
+            next(reader, None)  # header
+            for row in reader:
+                if len(row) <= 1:
+                    continue
+                numeric: List[float] = []
+                for value in row[1:]:
+                    try:
+                        text = str(value or "").strip().strip('"').replace(",", ".")
+                        if not text:
+                            continue
+                        numeric.append(float(text))
+                    except ValueError:
+                        numeric = []
+                        break
+                if numeric:
+                    rows.append(numeric)
+
+        if not rows:
+            return None
+        return np.array(rows, dtype=np.float64)
+
+    def _expand_class_map_to_uces(self, classif_mode: int) -> Dict[int, List[int]]:
+        """Expande mapa classe->documentos para classe->UCEs quando necessario."""
+        if classif_mode != 2:
+            return {
+                int(class_id): [int(uce_id) for uce_id in uce_ids]
+                for class_id, uce_ids in self._class_uce_map.items()
+            }
+
+        expanded: Dict[int, List[int]] = {}
+        for class_id, uci_ids in self._class_uce_map.items():
+            class_uces: List[int] = []
+            for uci_id in uci_ids:
+                uci = self.corpus.get_uci(int(uci_id))
+                if uci is None:
+                    continue
+                class_uces.extend(int(uce.ident) for uce in uci.uces)
+            expanded[int(class_id)] = class_uces
+        return expanded
+
+    @staticmethod
+    def _compute_antiprofiles(
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]],
+        top_n: int = 20,
+    ) -> Dict[int, List[Tuple[str, float, int, float, str]]]:
+        """Retorna antiperfis: palavras mais ausentes (chi2 negativo) por classe."""
+        antiprofiles: Dict[int, List[Tuple[str, float, int, float, str]]] = {}
+        for class_id, rows in profiles.items():
+            negatives = [row for row in rows if float(row[1]) < 0]
+            negatives.sort(key=lambda item: item[1])  # mais negativo primeiro
+            antiprofiles[class_id] = negatives[:top_n]
+        return antiprofiles
+
+    def _compute_typical_segments(
+        self,
+        class_uce_map: Dict[int, List[int]],
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]],
+        top_n: int = 10,
+    ) -> Dict[int, List[Tuple[str, float]]]:
+        """Ranqueia segmentos tipicos por classe via soma de chi2 das palavras presentes."""
+        typical: Dict[int, List[Tuple[str, float]]] = {}
+        token_pattern = re.compile(r"\b[a-zA-ZÀ-ÿ]+\b")
+
+        for class_id, uce_ids in class_uce_map.items():
+            if not uce_ids:
+                typical[class_id] = []
+                continue
+
+            weights = {
+                str(word).lower(): float(chi2)
+                for word, chi2, _freq, _pct, _sign in profiles.get(class_id, [])
+                if float(chi2) > 0
+            }
+            if not weights:
+                typical[class_id] = []
+                continue
+
+            scored_segments: List[Tuple[str, float]] = []
+            for _uce_id, text in self.corpus.getconcorde(uce_ids):
+                cleaned = str(text or "").strip()
+                if not cleaned:
+                    continue
+                tokens = {
+                    token
+                    for token in token_pattern.findall(cleaned.lower())
+                    if len(token) > 2
+                }
+                score = float(sum(weights.get(token, 0.0) for token in tokens))
+                if score > 0:
+                    scored_segments.append((cleaned, score))
+
+            scored_segments.sort(key=lambda item: item[1], reverse=True)
+            typical[class_id] = scored_segments[:top_n]
+        return typical
+
+    def _compute_repeated_segments(
+        self,
+        class_uce_map: Dict[int, List[int]],
+        min_n: int = 2,
+        max_n: int = 5,
+        min_freq: int = 3,
+        top_n: int = 20,
+    ) -> Dict[int, List[Tuple[str, int, float]]]:
+        """Extract repeated n-grams per class with specificity score."""
+        token_pattern = re.compile(r"\b[a-zA-ZÀ-ÿ]{3,}\b")
+
+        all_uce_ids: set[int] = set()
+        for uce_ids in class_uce_map.values():
+            all_uce_ids.update(int(uce_id) for uce_id in uce_ids)
+
+        if not all_uce_ids:
+            return {int(class_id): [] for class_id in class_uce_map.keys()}
+
+        uce_texts: Dict[int, str] = {}
+        for uce_id, text in self.corpus.getconcorde(sorted(all_uce_ids)):
+            uce_texts[int(uce_id)] = str(text or "").strip()
+
+        def extract_ngrams(text: str) -> List[str]:
+            tokens = [token.lower() for token in token_pattern.findall(text)]
+            ngrams: List[str] = []
+            for n in range(min_n, max_n + 1):
+                if len(tokens) < n:
+                    continue
+                for idx in range(len(tokens) - n + 1):
+                    ngrams.append(" ".join(tokens[idx: idx + n]))
+            return ngrams
+
+        total_ngrams_global: Dict[str, int] = {}
+        total_segments = 0
+        for text in uce_texts.values():
+            for ngram in extract_ngrams(text):
+                total_ngrams_global[ngram] = total_ngrams_global.get(ngram, 0) + 1
+                total_segments += 1
+
+        result: Dict[int, List[Tuple[str, int, float]]] = {}
+        for class_id, uce_ids in class_uce_map.items():
+            class_ngrams: Dict[str, int] = {}
+            class_total = 0
+
+            for uce_id in uce_ids:
+                text = uce_texts.get(int(uce_id), "")
+                if not text:
+                    continue
+                for ngram in extract_ngrams(text):
+                    class_ngrams[ngram] = class_ngrams.get(ngram, 0) + 1
+                    class_total += 1
+
+            scored: List[Tuple[str, int, float]] = []
+            for ngram, freq_class in class_ngrams.items():
+                if freq_class < min_freq:
+                    continue
+                freq_total = total_ngrams_global.get(ngram, freq_class)
+                if total_segments > 0 and class_total > 0:
+                    expected_class = freq_total * (class_total / total_segments)
+                    chi2 = ((freq_class - expected_class) ** 2) / expected_class if expected_class > 0 else 0.0
+                else:
+                    chi2 = 0.0
+                if chi2 > 0:
+                    scored.append((ngram, int(freq_class), float(chi2)))
+
+            scored.sort(key=lambda item: (item[2], item[1]), reverse=True)
+            result[int(class_id)] = scored[:top_n]
+
+        return result
+
+    def _export_colored_corpus(self, class_uce_map: Dict[int, List[int]]) -> Optional[Path]:
+        """Exporta corpus colorido por classe para HTML."""
+        if not class_uce_map:
+            return None
+        output_path = self.output_dir / "colored_corpus.html"
+        assignments: Dict[int, int] = {}
+        for class_id, uce_ids in class_uce_map.items():
+            for uce_id in uce_ids:
+                assignments[int(uce_id)] = int(class_id)
+
+        try:
+            from .colored_corpus import ColoredCorpusExporter
+
+            exporter = ColoredCorpusExporter()
+            exporter.export_html(self.corpus, assignments, output_path)
+        except Exception as exc:
+            self._logger.warning("Falha ao exportar corpus colorido: %s", exc)
+            return None
+
+        return output_path if output_path.exists() else None
+
+    def _compute_chi2_profiles(
+        self,
+        class_sizes: Dict[int, int],
+    ) -> Dict[int, List[Tuple[str, float, int, float, str]]]:
+        """Compute signed chi2 profiles lemma/form x class from DTM."""
+        if self.processor.dtm is None or not self.processor.vocabulary:
+            return {class_id: [] for class_id in class_sizes}
+
+        n_docs, _ = self.processor.dtm.shape
+        if n_docs == 0:
+            return {class_id: [] for class_id in class_sizes}
+
+        presence = (self.processor.dtm > 0).astype(np.int32).toarray()
+        doc_to_idx = {doc_id: idx for idx, doc_id in enumerate(self.processor.doc_ids)}
+        vocabulary = self.processor.vocabulary
+
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]] = {}
+        for class_id, class_doc_count in class_sizes.items():
+            class_mask = np.zeros(n_docs, dtype=bool)
+            for uce_id in self._class_uce_map.get(class_id, []):
+                doc_idx = doc_to_idx.get(uce_id)
+                if doc_idx is not None:
+                    class_mask[doc_idx] = True
+
+            class_size = int(class_mask.sum())
+            outside_size = n_docs - class_size
+            if class_size == 0 or outside_size <= 0:
+                profiles[class_id] = []
+                continue
+
+            in_class = presence[class_mask, :]
+            out_class = presence[~class_mask, :]
+
+            obs1 = in_class.sum(axis=0).astype(np.float64)
+            obs2 = out_class.sum(axis=0).astype(np.float64)
+            obs3 = class_size - obs1
+            obs4 = outside_size - obs2
+
+            row_has_word = obs1 + obs2
+            row_no_word = obs3 + obs4
+            col_class = float(class_size)
+            col_out = float(outside_size)
+            total = float(n_docs)
+
+            exp1 = (row_has_word * col_class) / total
+            exp2 = (row_has_word * col_out) / total
+            exp3 = (row_no_word * col_class) / total
+            exp4 = (row_no_word * col_out) / total
+
+            with np.errstate(divide="ignore", invalid="ignore"):
+                chi = np.where(exp1 > 0, ((obs1 - exp1) ** 2) / exp1, 0.0)
+                chi += np.where(exp2 > 0, ((obs2 - exp2) ** 2) / exp2, 0.0)
+                chi += np.where(exp3 > 0, ((obs3 - exp3) ** 2) / exp3, 0.0)
+                chi += np.where(exp4 > 0, ((obs4 - exp4) ** 2) / exp4, 0.0)
+
+            sign = np.where(obs1 >= exp1, 1.0, -1.0)
+            signed_chi = chi * sign
+            pct = np.where(class_size > 0, (obs1 / class_size) * 100.0, 0.0)
+
+            class_profile: List[Tuple[str, float, int, float, str]] = []
+            for idx, word in enumerate(vocabulary):
+                freq_in_class = int(obs1[idx])
+                total_presence = int(row_has_word[idx])
+                if total_presence <= 0:
+                    continue
+                value = float(signed_chi[idx])
+                marker = "+" if value >= 0 else "-"
+                class_profile.append(
+                    (word, value, freq_in_class, float(pct[idx]), marker)
+                )
+
+            class_profile.sort(key=lambda item: abs(item[1]), reverse=True)
+            profiles[class_id] = class_profile
+
+        return profiles
+
+    def get_class_profile(
+        self,
+        class_id: int,
+        top_n: int = 20,
+    ) -> List[Tuple[str, float, int, float, str]]:
+        """Retorna perfil lexical de uma classe (palavras com chi2)."""
+        if not self._last_result:
+            return []
+        profile = self._last_result.profiles.get(class_id, [])
+        return profile[:top_n]
+
+    def get_typical_segments(self, class_id: int, n: int = 10) -> List[Tuple[str, float]]:
+        """Retorna segmentos tipicos de uma classe com score de representatividade."""
+        if not self._last_result:
+            return []
+        segments = self._last_result.typical_segments.get(class_id, [])
+        return segments[: max(0, int(n))]
+
+    def get_antiprofiles(
+        self,
+        top_n: int = 20,
+    ) -> Dict[int, List[Tuple[str, float, int, float, str]]]:
+        """Retorna antiperfis (palavras com chi2 negativo) para todas as classes."""
+        if not self._last_result:
+            return {}
+        result: Dict[int, List[Tuple[str, float, int, float, str]]] = {}
+        for class_id, rows in self._last_result.antiprofiles.items():
+            result[class_id] = rows[: max(0, int(top_n))]
+        return result
+
+    def get_representative_segments(self, class_id: int, n: int = 5) -> List[str]:
+        """Compat: retorna apenas texto dos segmentos tipicos."""
+        return [text for text, _score in self.get_typical_segments(class_id, n=n)]
+
+    def export_class_texts(self, class_id: int, output_path: Path) -> Path:
+        """Exporta todas as UCEs de uma classe para um arquivo TXT."""
+        uce_ids = self._effective_class_uce_map.get(int(class_id), [])
+        if not uce_ids:
+            raise CHDAnalysisError(
+                what=f"Classe {class_id} sem segmentos para exportacao.",
+                why="Nao foram encontrados UCEs associados a esta classe.",
+                how="Execute uma analise CHD valida e tente novamente.",
+            )
+
+        output_file = Path(output_path)
+        output_file.parent.mkdir(parents=True, exist_ok=True)
+        with output_file.open("w", encoding="utf-8") as file:
+            for idx, (_uce_id, text) in enumerate(self.corpus.getconcorde(uce_ids), start=1):
+                cleaned = str(text or "").strip()
+                if not cleaned:
+                    continue
+                file.write(f"[{idx}] {cleaned}\n")
+        return output_file
+
+    def export_all_class_texts(
+        self,
+        output_dir: Path,
+        class_uce_map: Optional[Dict[int, List[int]]] = None,
+    ) -> Dict[int, Path]:
+        """Exporta todas as classes CHD em arquivos TXT separados."""
+        target_map = class_uce_map if class_uce_map is not None else self._effective_class_uce_map
+        exported: Dict[int, Path] = {}
+        folder = Path(output_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+
+        for class_id in sorted(target_map.keys()):
+            uce_ids = target_map.get(class_id, [])
+            if not uce_ids:
+                continue
+            class_path = folder / f"class_{class_id}.txt"
+            with class_path.open("w", encoding="utf-8") as file:
+                for idx, (_uce_id, text) in enumerate(self.corpus.getconcorde(uce_ids), start=1):
+                    cleaned = str(text or "").strip()
+                    if not cleaned:
+                        continue
+                    file.write(f"[{idx}] {cleaned}\n")
+            exported[int(class_id)] = class_path
+        return exported
+
+    def run_similarity_from_class(self, class_id: int, params: Optional[Dict[str, Any]] = None):
+        """Executa análise de similitude apenas com os segmentos de uma classe CHD."""
+        from ..core.corpus import Corpus
+        from .similarity import SimilarityAnalysis
+
+        uce_ids = self._effective_class_uce_map.get(int(class_id), [])
+        if not uce_ids:
+            raise CHDAnalysisError(
+                what=f"Nao foi possivel executar similitude da classe {class_id}.",
+                why="A classe selecionada nao possui UCEs disponiveis.",
+                how="Escolha outra classe ou rode CHD novamente.",
+            )
+
+        subset_dir = self.output_dir / f"class_{class_id}_similarity"
+        subset_dir.mkdir(parents=True, exist_ok=True)
+        subset_db = subset_dir / "subset_corpus.db"
+        if subset_db.exists():
+            subset_db.unlink()
+
+        subset = Corpus(
+            parametres=dict(self.corpus.parametres or {}),
+            lexicon=self.corpus.lexicon,
+        )
+        subset.connect(subset_db)
+
+        token_pattern = re.compile(r"\b[a-zA-ZÀ-ÿ]+\b")
+        source_uce_map = dict(self.corpus.getconcorde(uce_ids))
+        subset_uci = subset.add_uci(f"**** *class_{class_id}")
+        para_counter = 0
+
+        for uce_id in uce_ids:
+            text = source_uce_map.get(uce_id, "")
+            cleaned = str(text or "").strip()
+            if not cleaned:
+                continue
+            uce = subset.add_uce(subset_uci.ident, para_counter, cleaned)
+            para_counter += 1
+            for token in token_pattern.findall(cleaned.lower()):
+                if len(token) > 2:
+                    subset.add_word(token, uce_id=uce.ident)
+
+        if subset.getucenb() < 2:
+            subset.close()
+            raise CHDAnalysisError(
+                what=f"Nao foi possivel executar similitude da classe {class_id}.",
+                why="A classe possui menos de 2 segmentos validos para o grafo.",
+                how="Escolha uma classe com mais segmentos ou ajuste filtros.",
+            )
+
+        try:
+            analysis = SimilarityAnalysis(subset, subset_dir, r_executor=self.r_executor)
+            return analysis.run(params or {})
+        finally:
+            subset.close()

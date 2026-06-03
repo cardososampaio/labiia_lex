@@ -1,0 +1,30 @@
+ACORDO DE LICENÇA DE SOFTWARE (EULA)
+LabiiaLex
+
+Licença: GNU General Public License, versão 3 (GNU GPL v3) ou, a seu critério, qualquer versão posterior.
+
+Resumo em português brasileiro:
+1. Este software é livre: você pode usar, estudar, copiar, redistribuir e modificar.
+2. Distribuições deste software (originais ou modificadas) devem manter a mesma licença GNU GPL compatível.
+3. Este software é fornecido "NO ESTADO EM QUE SE ENCONTRA", SEM GARANTIAS, expressas ou implícitas, incluindo adequação a qualquer finalidade.
+4. Em nenhuma hipótese os autores ou colaboradores serão responsáveis por danos decorrentes do uso do software.
+
+Texto oficial da licença:
+A licença completa da GNU GPL v3 está disponível em:
+https://www.gnu.org/licenses/gpl-3.0.html
+
+Ao instalar, copiar ou utilizar este software, você concorda com os termos da GNU GPL v3 (ou versão posterior aplicável).
+
+-----------------------------------------------------------------------------
+
+Este software foi desenvolvido pelo professor Rafael Cardoso Sampaio, professor do departamento de Ciência Política da Universidade Federal de Pernambuco.
+
+O software foi todo desenvolvido por agentes de IA e pode conter erros. Os agentes utilizados foram ChatGPT Codex (v. 5.2 e 5.3), Claude Code Opus (v. 4.5 e 4.6), Gemini 3 Pro e Kimi 2.5.
+
+Boa parte desse software busca clonar o software open source Iramuteq, desenvolvido por Pierre Ratinaud (https://pratinaud.gitpages.huma-num.fr/iramuteq-website/). Trata-se de um dos melhores softwares para análise textual do mundo e agradeço a seu criador por o manter aberto e gratuito.
+
+Este software contou com os códigos e colaboração direta de Anderson Henrique (USP), Dalson Figueiredo (UFPE), Ian Batista (Carter Center), Nilton Sainz (UFPR), que são os especialistas em análise automatizada de fato. Agradeço imensamente a todos!
+
+Dúvidas, sugestões, problemas e, especialmente, elogios podem ser enviados por email para: cardososampaio@gmail.com. :)
+
+Este projeto gastou cerca de 80 horas investimento de tempo para ser realizado e dois meses de assinatura dos agentes de IA. Considere doar para ajudar o professor. O email acima é o pix! =))
