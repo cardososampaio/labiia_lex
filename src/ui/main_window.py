@@ -7468,7 +7468,9 @@ Dúvidas? Consulte a documentação.
                     chd_params = {
                         'analysis_mode': analysis_mode,
                         'nb_classes': target_classes,
-                        'min_classes': request_params.get('min_classes', target_classes),
+                        # Floor guard, not the target: default 2 so a legitimate
+                        # native run with fewer-than-target classes is not rejected.
+                        'min_classes': request_params.get('min_classes', 2),
                         'min_freq': request_params.get('min_freq', 2),
                         'min_uce': request_params.get('min_uce', 0),
                         'method': request_params.get('method', 'ward.D2'),
@@ -7482,7 +7484,10 @@ Dúvidas? Consulte a documentação.
                         'strict_iramuteq_clone': analysis_mode == 'strict',
                         'use_native_chd': request_params.get('use_native_chd', True),
                         'native_fallback_legacy': request_params.get('native_fallback_legacy', True),
-                        'nbcl_p1': int(request_params.get('n_classes', request_params.get('nbcl_p1', target_classes))),
+                        # Phase-1 over-segmentation DECOUPLED from the desired count.
+                        # Coupling nbcl_p1 to n_classes starved the split tree and
+                        # produced too few final classes. Default max(10, 2*target).
+                        'nbcl_p1': int(request_params.get('nbcl_p1', max(10, 2 * target_classes))),
                         'svd_method': request_params.get('svd_method', 'irlba'),
                         'prefer_readable_afc_profiles': request_params.get('prefer_readable_afc_profiles', False),
                         'nb_per_class': request_params.get('nb_per_class', 80),

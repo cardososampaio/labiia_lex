@@ -83,7 +83,10 @@ class CHDAnalysis:
     DEFAULT_PARAMS = {
         "analysis_mode": "strict",
         "nb_classes": 5,
-        "min_classes": 5,
+        # min_classes is a true FLOOR (degenerate guard), not the target.
+        # Keeping it at the target derailed legitimate native runs that
+        # emerge with fewer classes; 2 is the only genuinely degenerate bound.
+        "min_classes": 2,
         "max_classes": 5,
         "min_uce": 0,
         "min_freq": 2,
@@ -100,7 +103,10 @@ class CHDAnalysis:
         "use_native_chd": True,
         "native_fallback_legacy": True,
         "strict_iramuteq_clone": True,
-        "nbcl_p1": 5,
+        # Phase-1 over-segmentation target (IRaMuTeQ convention is 10).
+        # The final class count emerges from terminal pruning; phase 1 must
+        # explore MORE classes than desired so the cut has room to work.
+        "nbcl_p1": 10,
         "svd_method": "irlba",
         "auto_expand_actives": False,
         "min_actives_floor": 300,
@@ -246,7 +252,11 @@ class CHDAnalysis:
         if mode_raw not in {"strict", "legacy"}:
             mode_raw = "strict" if bool(config.get("strict_iramuteq_clone", True)) else "legacy"
         strict_mode = mode_raw == "strict"
-        min_classes_required = max(2, int(config.get("min_classes", 5) or 5))
+        # Floor guard only: defaults to 2 (degenerate bound). The user's desired
+        # count lives in nb_classes/target and is treated as a soft target — a
+        # native run that emerges with fewer classes is WARNED, not rejected.
+        min_classes_required = max(2, int(config.get("min_classes", 2) or 2))
+        target_classes = max(2, int(config.get("nb_classes", config.get("max_classes", 5)) or 5))
         config["analysis_mode"] = mode_raw
         config["strict_iramuteq_clone"] = strict_mode
         if strict_mode:
@@ -275,6 +285,7 @@ class CHDAnalysis:
                             ),
                             how="A análise será reexecutada com fallback legado para recuperar estabilidade.",
                         )
+                    self._warn_if_below_target(result, target_classes)
                     self._last_result = result
                     return result
                 except Exception as exc:
@@ -397,6 +408,7 @@ class CHDAnalysis:
                         result = self._run_single_pipeline(legacy_retry)
                     else:
                         raise exc
+            self._warn_if_below_target(result, target_classes)
             self._last_result = result
             return result
         except CHDAnalysisError:
@@ -407,6 +419,27 @@ class CHDAnalysis:
                 why=str(exc),
                 how="Verifique o corpus e os parametros fornecidos e tente novamente.",
             ) from exc
+
+    def _warn_if_below_target(self, result: "CHDResult", target_classes: int) -> None:
+        """Log a soft warning when CHD yields fewer-than-target (but valid) classes.
+
+        The desired class count is a target, not a hard requirement. A native
+        Reinert run that legitimately emerges with 2..target classes is a real,
+        usable result — we surface it transparently instead of triggering an
+        artificial fallback that would fabricate the missing classes.
+        """
+        try:
+            n = int(getattr(result, "n_classes", 0) or 0)
+        except (TypeError, ValueError):
+            return
+        target = max(0, int(target_classes or 0))
+        if 2 <= n < target:
+            self._logger.warning(
+                "CHD retornou %d classe(s), abaixo do alvo de %d. "
+                "Prosseguindo com o resultado real (sem fallback artificial).",
+                n,
+                target,
+            )
 
     def _can_use_ported_reinert(self, config: Dict[str, Any]) -> bool:
         """Return True when the ported Reinert engine has enough real UCEs to run."""
@@ -539,11 +572,14 @@ class CHDAnalysis:
         merged["nb_classes"] = target
         merged["n_classes"] = target
 
+        # min_classes is a FLOOR, never raised up to the target. A native CHD
+        # that legitimately emerges with fewer-than-target classes must not be
+        # rejected; the floor only guards against degenerate (<2) results.
         try:
-            min_classes = int(merged.get("min_classes", target) or target)
+            min_classes = int(merged.get("min_classes", 2) or 2)
         except (TypeError, ValueError):
-            min_classes = target
-        merged["min_classes"] = max(2, min(20, max(min_classes, target)))
+            min_classes = 2
+        merged["min_classes"] = max(2, min(target, min_classes))
 
         try:
             max_classes = int(merged.get("max_classes", target) or target)
@@ -551,8 +587,12 @@ class CHDAnalysis:
             max_classes = target
         merged["max_classes"] = max(target, min(20, max_classes))
 
+        # Phase-1 over-segmentation is DECOUPLED from the desired final count.
+        # IRaMuTeQ explores ~10 classes in phase 1 and prunes to the target;
+        # coupling nbcl_p1 to the target starved the split tree (nbt too small)
+        # and produced too few final classes. Default to max(10, 2*target).
         if "nbcl_p1" not in merged or merged.get("nbcl_p1") in (None, ""):
-            merged["nbcl_p1"] = target
+            merged["nbcl_p1"] = max(10, 2 * target)
         return merged
 
     def _run_single_pipeline(self, config: Dict[str, Any]) -> CHDResult:
@@ -1240,7 +1280,9 @@ class CHDAnalysis:
         """Le e parseia resultados do R."""
         class_sizes: Dict[int, int] = {}
         self._class_uce_map = {}
-        min_classes_required = max(2, int(params.get("min_classes", params.get("nb_classes", 5)) or 5))
+        # Floor guard only (default 2). A valid native n1.csv with fewer-than-target
+        # classes must NOT trigger the clusters.csv (hclust) fallback below.
+        min_classes_required = max(2, int(params.get("min_classes", 2) or 2))
         use_native = True if bool(params.get("strict_iramuteq_clone", True)) else bool(params.get("use_native_chd", True))
         classif_mode = int(params.get("classif_mode", 1))
 

@@ -27,7 +27,7 @@ class ConfigManager:
         "chd": {
             "analysis_mode": "strict",
             "n_classes": 5,
-            "min_classes": 5,
+            "min_classes": 2,
             "min_freq": 2,
             "method": "ward.D2",
             "classif_mode": 1,
@@ -39,7 +39,7 @@ class ConfigManager:
             "use_native_chd": True,
             "native_fallback_legacy": True,
             "strict_iramuteq_clone": True,
-            "nbcl_p1": 5,
+            "nbcl_p1": 10,
             "svd_method": "irlba",
             "auto_expand_actives": True,
             "min_actives_floor": 300,
@@ -836,9 +836,12 @@ class ConfigManager:
             merged["strict_iramuteq_clone"] = mode == "strict"
 
             merged["n_classes"] = max(2, min(20, int(self._to_number(merged.get("n_classes"), 5))))
+            # min_classes is a FLOOR (default 2), never raised up to the target.
+            # Forcing it to n_classes rejected legitimate native runs that emerge
+            # with fewer-than-target classes (root cause of the blank-AFC bug).
             merged["min_classes"] = max(
-                merged["n_classes"],
-                min(20, int(self._to_number(merged.get("min_classes"), merged["n_classes"]))),
+                2,
+                min(merged["n_classes"], int(self._to_number(merged.get("min_classes"), 2))),
             )
             merged["min_freq"] = max(1, int(self._to_number(merged.get("min_freq"), 2)))
             merged["classif_mode"] = max(0, min(2, int(self._to_number(merged.get("classif_mode"), 1))))
@@ -850,7 +853,13 @@ class ConfigManager:
                 stopword_policy = "aggressive_pt"
             merged["stopword_policy"] = stopword_policy
             merged["strict_stopword_filter"] = bool(merged.get("strict_stopword_filter", True))
-            merged["nbcl_p1"] = max(2, min(50, int(self._to_number(merged.get("nbcl_p1"), merged["n_classes"]))))
+            # Phase-1 over-segmentation DECOUPLED from the desired final count.
+            # Default max(10, 2*target) so the split tree has room to grow; the
+            # final class count emerges from terminal pruning, not from nbcl_p1.
+            merged["nbcl_p1"] = max(
+                2,
+                min(50, int(self._to_number(merged.get("nbcl_p1"), max(10, 2 * merged["n_classes"])))),
+            )
             merged["use_native_chd"] = bool(merged.get("use_native_chd", True))
             merged["native_fallback_legacy"] = bool(merged.get("native_fallback_legacy", True))
             merged["strict_iramuteq_clone"] = bool(merged.get("strict_iramuteq_clone", True))
