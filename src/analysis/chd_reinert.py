@@ -1975,6 +1975,11 @@ class CHDAnalysis:
         )
         self._execute_script(script_path)
 
+        # The R AFC plot guards each PlotAfc2dCoul in tryCatch and, on failure,
+        # leaves a BLANK PNG plus an afc2dXl_error.txt marker. Surface that as a
+        # hard error instead of silently shipping an empty AFC de Perfis.
+        self._raise_if_afc_plot_failed()
+
         outputs = {
             "contout": contout_path,
             "contsup": contsup_path,
@@ -2143,6 +2148,39 @@ class CHDAnalysis:
                     stale.unlink()
                 except OSError as exc:
                     self._logger.debug("Não foi possível remover %s: %s", stale, exc)
+
+    def _raise_if_afc_plot_failed(self) -> None:
+        """Fail when the primary AFC de Perfis plot (AFC2DL) was skipped in R.
+
+        AFC2DL carries the active terms — it is THE AFC de Perfis. If the R plot
+        aborted, an afc2dl_error.txt marker is present and the PNG is blank; we
+        must not present that. Supplementary plots (SL/EL/CL) only get a warning.
+        """
+        out_dir = Path(self.output_dir)
+        primary_marker = out_dir / "afc2dl_error.txt"
+        if primary_marker.exists():
+            try:
+                detail = primary_marker.read_text(encoding="utf-8", errors="replace").strip()
+            except OSError:
+                detail = ""
+            raise CHDAnalysisError(
+                what="Falha ao renderizar a AFC de Perfis (AFC2DL).",
+                why=(
+                    "O R abortou o desenho dos termos ativos da AFC"
+                    + (f": {detail}" if detail else ".")
+                ),
+                how=(
+                    "Verifique a coerência de n1/Contout/chistable e os pacotes R "
+                    "(ca, wordcloud) e execute a CHD novamente."
+                ),
+            )
+        for name in ("afc2dsl_error.txt", "afc2del_error.txt", "afc2dcl_error.txt"):
+            marker = out_dir / name
+            if marker.exists():
+                self._logger.warning(
+                    "Gráfico AFC suplementar não gerado (%s); seguindo com a AFC2DL principal.",
+                    name,
+                )
 
     def _read_profiles_from_reinert_tables(
         self,

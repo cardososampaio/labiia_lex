@@ -853,6 +853,13 @@ chistabletot <- rbind(tablesqrpact[2][[1]], tablesqrpsup[2][[1]])
 chistabletot <- rbind(chistabletot, tablesqrpet[2][[1]])
 ptabletot <- rbind(tablesqrpact[1][[1]], tablesqrpet[1][[1]])
 
+# Sanitize chi-square table: a class with zero UCEs makes the expected count 0
+# and the signed chi-square Inf/NaN. PlotAfc2dCoul then aborts mid-draw and
+# leaves a BLANK PNG. Replace non-finite cells with 0 so the plot completes;
+# the consistency guard in Python (Fix B) prevents this from masking a real
+# classification mismatch.
+chistabletot[!is.finite(as.matrix(chistabletot))] <- 0
+
 write.csv2(chistabletot, file = "${chisqtable_file}")
 write.csv2(ptabletot, file = "${ptable_file}")
 gbcluster <- n1
@@ -926,6 +933,7 @@ if (clnb >= 2) {
             ),
             error = function(e) {
                 cat("AFC2DL skipped:", e$message, "\\n")
+                writeLines(as.character(e$message), "afc2dl_error.txt")
                 NULL
             }
         )
@@ -944,7 +952,7 @@ if (clnb >= 2) {
                 } else {
                     PlotAfc2dCoul(afc, as.data.frame(chistabletot), "${afc2dsl_out}", what = "coord", deb = debsup, fin = (debet - 1), xlab = xlab, ylab = ylab, active = FALSE, width = ${afc_width}, height = ${afc_height})
                 }
-            }, error = function(e) cat("AFC2DSL skipped:", e$message, "\\n"))
+            }, error = function(e) { cat("AFC2DSL skipped:", e$message, "\\n"); writeLines(as.character(e$message), "afc2dsl_error.txt") })
         }
         if ((fin - debet) > 2) {
             tryCatch({
@@ -953,7 +961,7 @@ if (clnb >= 2) {
                 } else {
                     PlotAfc2dCoul(afc, as.data.frame(chistabletot), "${afc2del_out}", what = "coord", deb = debet, fin = fin, xlab = xlab, ylab = ylab, active = FALSE, width = ${afc_width}, height = ${afc_height})
                 }
-            }, error = function(e) cat("AFC2DEL skipped:", e$message, "\\n"))
+            }, error = function(e) { cat("AFC2DEL skipped:", e$message, "\\n"); writeLines(as.character(e$message), "afc2del_error.txt") })
         }
         tryCatch({
             if (has_bounds) {
@@ -961,7 +969,7 @@ if (clnb >= 2) {
             } else {
                 PlotAfc2dCoul(afc, as.data.frame(chistabletot), "${afc2dcl_out}", col = TRUE, what = "coord", xlab = xlab, ylab = ylab, active = FALSE, width = ${afc_width}, height = ${afc_height})
             }
-        }, error = function(e) cat("AFC2DCL skipped:", e$message, "\\n"))
+        }, error = function(e) { cat("AFC2DCL skipped:", e$message, "\\n"); writeLines(as.character(e$message), "afc2dcl_error.txt") })
     }
 }
 
