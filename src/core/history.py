@@ -210,6 +210,7 @@ class AnalysisHistory:
                 if target.exists():
                     shutil.rmtree(target)
                 shutil.copytree(source, target)
+                self._rewrite_copied_manifests(source, target)
                 return str(target)
             except OSError as exc:
                 self._logger.warning("Falha ao copiar pasta de artefatos para historico: %s", exc)
@@ -222,6 +223,58 @@ class AnalysisHistory:
         except OSError as exc:
             self._logger.warning("Falha ao copiar artefato para historico: %s", exc)
             return str(source)
+
+    def _rewrite_copied_manifests(self, source_dir: Path, target_dir: Path) -> None:
+        """Rewrite manifest paths copied from a temp analysis dir into history paths."""
+        source_dir = Path(source_dir)
+        target_dir = Path(target_dir)
+        try:
+            source_root = source_dir.resolve()
+            target_root = target_dir.resolve()
+        except Exception:
+            source_root = source_dir
+            target_root = target_dir
+
+        for manifest_path in target_dir.rglob("manifest.json"):
+            try:
+                payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+
+            changed = False
+
+            def transform(value: Any) -> Any:
+                nonlocal changed
+                if isinstance(value, dict):
+                    return {str(key): transform(item) for key, item in value.items()}
+                if isinstance(value, list):
+                    return [transform(item) for item in value]
+                if not isinstance(value, str) or not value.strip():
+                    return value
+                try:
+                    candidate = Path(value)
+                except Exception:
+                    return value
+                try:
+                    resolved = candidate.resolve()
+                    relative = resolved.relative_to(source_root)
+                except Exception:
+                    return value
+                rewritten = str(target_root / relative)
+                if rewritten != value:
+                    changed = True
+                return rewritten
+
+            rewritten_payload = transform(payload)
+            if not changed:
+                continue
+            try:
+                manifest_path.write_text(
+                    json.dumps(rewritten_payload, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+            except OSError as exc:
+                self._logger.warning("Falha ao reescrever manifest do historico (%s): %s", manifest_path, exc)
 
     def _persist_metadata_artifacts(self, entry_id: str, metadata: Any) -> Any:
         """Copy file paths found in metadata into the entry artifact folder."""

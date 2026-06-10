@@ -292,17 +292,13 @@ class SimilitudeAnalysis:
             config.vertex_scaling = "frequency"
             config.renderer_backend = "iramuteq_r"
             config.keep_punctuation = False
-            # IRaMuTeQ does NOT apply stopword filtering in similitude
-            # analysis — only min_freq + POS act flag.  Cap at 200 terms
-            # to match IRaMuTeQ's typical vocabulary selection (tvmax slider).
-            config.stopword_policy = "legacy"
+            # LabiiaLex keeps the IRaMuTeQ-style renderer/graph profile here,
+            # but still honors the cleaned corpus policy and manual word list.
+            # Otherwise normalized corpora leak stopwords back into similitude.
+            if config.stopword_policy not in {"legacy", "aggressive_pt"}:
+                config.stopword_policy = "aggressive_pt"
             config.max_terms = 200
             config.grayscale = True
-            # In strict mode, bypass the WordSelectorDialog's pre-filtered
-            # list so that ALL active forms pass through to the matrix.
-            # The vocabulary size is controlled only by min_freq + act flag,
-            # matching IRaMuTeQ's make_actives_limit() behavior.
-            config.selected_words = None
 
         return config
 

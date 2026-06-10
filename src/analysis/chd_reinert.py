@@ -6,6 +6,7 @@ Usa os scripts R do IRaMuTeQ via RExecutor.
 from __future__ import annotations
 
 import csv
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,12 +20,13 @@ from scipy.cluster.hierarchy import linkage, to_tree
 
 from ..core.corpus import Corpus
 from ..core.text_processor import TextProcessor
-from ..core.stopword_policy import is_visual_content_term
+from ..core.stopword_policy import is_chd_visual_content_term
 from ..core.r_script_generator import RScriptGenerator
 from ..core.r_executor import RExecutor, RExecutionError, RNotFoundError, RTimeoutError
 from ..utils.logger import get_logger
 from ..utils.paths import PathManager
 from ..visualization.r_integration import RVisualizer
+from .reinert import ReinertEngine, ReinertRunConfig, ReinertAnalysisResult
 
 
 # Colorblind-safe publication palette (CBFriend/ColorBrewer 10-color).
@@ -111,6 +113,7 @@ class CHDAnalysis:
         "min_visible_words": 80,
         "nb_per_class": 80,
         "max_words": 600,
+        "use_ported_reinert": True,
     }
 
     def __init__(self, corpus: Corpus, output_dir: Path, r_executor: Optional[RExecutor] = None):
@@ -205,6 +208,13 @@ class CHDAnalysis:
             "nao retornou classes validas",
             "classes insuficientes",
             "clusters insuficientes",
+            "too many dimensions",
+            "matriz chd nativa degenerada",
+            "matriz degenerada",
+            "linhas zeradas",
+            "colunas zeradas",
+            "linha(s)",
+            "nao vazias apos os filtros",
         )
         return any(fragment in text for fragment in known_fragments)
 
@@ -321,6 +331,33 @@ class CHDAnalysis:
                     config = {**config, "use_native_chd": False}
                     classif_mode = int(config.get("classif_mode", 1))
 
+            if classif_mode != 0 and self._can_use_ported_reinert(config):
+                try:
+                    result = self._run_legacy_reinert_pipeline(config)
+                    if result.n_classes < min_classes_required:
+                        raise CHDAnalysisError(
+                            what="Corpus não permitiu gerar o número esperado de classes CHD.",
+                            why=(
+                                f"Foram detectadas {result.n_classes} classe(s), "
+                                f"abaixo do mínimo esperado ({min_classes_required})."
+                            ),
+                            how="Use um corpus com mais segmentos distintos ou reduza o número desejado de classes.",
+                        )
+                    self._last_result = result
+                    return result
+                except CHDAnalysisError as exc:
+                    if "classe" in (exc.what or "").lower() or "corpus" in (exc.what or "").lower():
+                        raise
+                    self._logger.warning(
+                        "Ported Reinert CHD failed; falling back to R/native pipeline: %s",
+                        exc,
+                    )
+                except Exception as exc:
+                    self._logger.warning(
+                        "Ported Reinert CHD failed; falling back to R/native pipeline: %s",
+                        exc,
+                    )
+
             try:
                 if classif_mode == 0:
                     result = self._run_double_mode(config)
@@ -371,6 +408,124 @@ class CHDAnalysis:
                 how="Verifique o corpus e os parametros fornecidos e tente novamente.",
             ) from exc
 
+    def _can_use_ported_reinert(self, config: Dict[str, Any]) -> bool:
+        """Return True when the ported Reinert engine has enough real UCEs to run."""
+        if not bool(config.get("use_ported_reinert", True)):
+            return False
+        try:
+            uce_count = int(self.corpus.getucenb())
+        except Exception:
+            return False
+        try:
+            min_child_size = int(config.get("min_child_size", self.DEFAULT_PARAMS.get("min_uce", 0)) or 5)
+        except Exception:
+            min_child_size = 5
+        min_child_size = max(3, min_child_size)
+        return uce_count >= max(2, min_child_size * 2)
+
+    def _run_legacy_reinert_pipeline(self, config: Dict[str, Any]) -> CHDResult:
+        """Run the ported historical Python Reinert engine as CHD primary path."""
+        target_classes = int(config.get("nb_classes", config.get("max_classes", 5)) or 5)
+        try:
+            min_docfreq = int(config.get("min_freq", self.DEFAULT_PARAMS.get("min_freq", 2)) or 2)
+        except Exception:
+            min_docfreq = int(self.DEFAULT_PARAMS.get("min_freq", 2))
+        min_docfreq = max(1, min_docfreq)
+        if bool(config.get("strict_iramuteq_clone", True)) and min_docfreq < 3:
+            min_docfreq = 3
+        try:
+            max_profile_terms = int(config.get("nb_per_class", self.DEFAULT_PARAMS.get("nb_per_class", 80)) or 80)
+        except Exception:
+            max_profile_terms = 80
+        max_profile_terms = max(20, min(120, max_profile_terms))
+        try:
+            max_plot_terms = int(config.get("afc_label_limit", 240) or 240)
+        except Exception:
+            max_plot_terms = 240
+        max_plot_terms = max(80, min(360, max_plot_terms))
+        try:
+            min_child_size = int(config.get("min_child_size", self.DEFAULT_PARAMS.get("min_uce", 0)) or 5)
+        except Exception:
+            min_child_size = 5
+        min_child_size = max(3, min_child_size)
+
+        run_config = ReinertRunConfig(
+            min_docfreq=min_docfreq,
+            max_classes=max(2, min(20, target_classes)),
+            min_child_size=min_child_size,
+            min_characteristic_terms=1,
+            max_profile_terms=max_profile_terms,
+            max_plot_terms=max_plot_terms,
+            max_typical_segments=10,
+        )
+        try:
+            reinert_result = ReinertEngine(self.corpus, self.output_dir, run_config).run()
+        except ValueError as exc:
+            raise CHDAnalysisError(
+                what="Corpus não permitiu executar a CHD.",
+                why=str(exc),
+                how="Use mais segmentos, reduza a frequência mínima ou diminua o número de classes.",
+            ) from exc
+        return self._convert_reinert_result(reinert_result)
+
+    @staticmethod
+    def _convert_reinert_result(result: ReinertAnalysisResult) -> CHDResult:
+        """Convert the ported Reinert result to the public CHDResult contract."""
+        profiles = {
+            int(class_id): [
+                (
+                    row.term,
+                    float(row.chi2),
+                    int(row.freq),
+                    float(row.pct_in_class),
+                    row.sign,
+                )
+                for row in rows
+            ]
+            for class_id, rows in result.term_profiles.items()
+        }
+        antiprofiles = {
+            int(class_id): [
+                (
+                    row.term,
+                    float(row.chi2),
+                    int(row.freq),
+                    float(row.pct_in_class),
+                    row.sign,
+                )
+                for row in rows
+            ]
+            for class_id, rows in result.anti_profiles.items()
+        }
+        repeated = {
+            int(class_id): [
+                (row.text, int(row.count), float(row.score))
+                for row in rows
+            ]
+            for class_id, rows in result.repeated_segments.items()
+        }
+        return CHDResult(
+            n_classes=int(result.n_classes),
+            profiles=profiles,
+            class_sizes={int(k): int(v) for k, v in result.class_sizes.items()},
+            dendrogram_path=result.dendrogram_path,
+            contingency_table=result.term_profiles_path,
+            profile_afc_path=result.profile_afc_path,
+            afc_graph_path=result.profile_afc_path,
+            afc_row_coords=result.profile_ca.row_coords if result.profile_ca is not None else None,
+            afc_col_coords=result.profile_ca.col_coords if result.profile_ca is not None else None,
+            metadata_profiles_path=result.metadata_profiles_path,
+            typical_segments={
+                int(class_id): [(text, float(score)) for text, score in rows]
+                for class_id, rows in result.typical_segments.items()
+            },
+            antiprofiles=antiprofiles,
+            repeated_segments=repeated,
+            colored_corpus_path=result.colored_corpus_path,
+            class_text_paths=result.class_text_paths,
+            newick=result.tree_newick,
+        )
+
     @staticmethod
     def _normalize_class_targets(config: Dict[str, Any]) -> Dict[str, Any]:
         """Normalize CHD class targets so the default flow actively seeks 5 classes."""
@@ -403,6 +558,7 @@ class CHDAnalysis:
     def _run_single_pipeline(self, config: Dict[str, Any]) -> CHDResult:
         """Run one CHD script execution (native or legacy depending on config)."""
         files = self._prepare_data(config)
+        self._validate_native_chd_inputs(files, config)
         script_path = self._generate_script(files, config)
         self._execute_script(script_path)
         return self._parse_results(config)
@@ -955,6 +1111,131 @@ class CHDAnalysis:
                 how="Verifique se os pacotes R necessarios estao instalados.",
             ) from exc
 
+    def _validate_native_chd_inputs(self, files: Dict[str, Path], params: Dict[str, Any]) -> None:
+        """Validate native MatrixMarket inputs before running CHD.R."""
+        strict_mode = bool(params.get("strict_iramuteq_clone", True))
+        use_native = True if strict_mode else bool(params.get("use_native_chd", True))
+        classif_mode = int(params.get("classif_mode", 1))
+        if not use_native or classif_mode not in {0, 1, 2}:
+            return
+
+        matrix_roles = [("native_uc1", files.get("dtm"))]
+        if classif_mode == 0:
+            matrix_roles.append(("native_uc2", files.get("dtm2")))
+
+        for role, path in matrix_roles:
+            if not isinstance(path, Path):
+                continue
+            diagnostics = self._write_chd_matrix_diagnostics(path, role=role)
+            if diagnostics.get("degenerate"):
+                raise CHDAnalysisError(
+                    what="Matriz CHD nativa degenerada.",
+                    why=(
+                        f"A matriz {role} tem {diagnostics.get('non_empty_rows', 0)} linha(s) "
+                        f"e {diagnostics.get('non_empty_cols', 0)} coluna(s) nao vazias "
+                        f"apos os filtros."
+                    ),
+                    how=(
+                        "A analise sera reexecutada no caminho seguro. "
+                        "Se o problema persistir, reduza filtros ou revise a segmentacao do corpus."
+                    ),
+                )
+
+    def _write_chd_matrix_diagnostics(self, matrix_path: Path, *, role: str) -> Dict[str, Any]:
+        """Write diagnostics for a MatrixMarket CHD input and return the role entry."""
+        matrix_path = Path(matrix_path)
+        diagnostics = self._matrix_market_diagnostics(matrix_path)
+        diagnostics["role"] = str(role or "matrix")
+        diagnostics["path"] = str(matrix_path)
+
+        output_path = self.output_dir / "chd_matrix_diagnostics.json"
+        payload: Dict[str, Any] = {"matrices": {}}
+        if output_path.exists():
+            try:
+                existing = json.loads(output_path.read_text(encoding="utf-8"))
+                if isinstance(existing, dict):
+                    payload.update(existing)
+            except Exception:
+                payload = {"matrices": {}}
+        matrices = payload.setdefault("matrices", {})
+        if not isinstance(matrices, dict):
+            matrices = {}
+            payload["matrices"] = matrices
+        matrices[diagnostics["role"]] = diagnostics
+        payload["latest"] = diagnostics
+        output_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return diagnostics
+
+    @staticmethod
+    def _matrix_market_diagnostics(matrix_path: Path) -> Dict[str, Any]:
+        """Return basic shape/sparsity diagnostics for a coordinate MatrixMarket file."""
+        base = {
+            "exists": matrix_path.exists(),
+            "rows": 0,
+            "cols": 0,
+            "nnz": 0,
+            "non_empty_rows": 0,
+            "non_empty_cols": 0,
+            "empty_rows": 0,
+            "empty_cols": 0,
+            "degenerate": True,
+        }
+        if not matrix_path.exists():
+            return base
+
+        rows = cols = declared_nnz = 0
+        non_empty_rows: set[int] = set()
+        non_empty_cols: set[int] = set()
+        saw_shape = False
+        try:
+            with matrix_path.open("r", encoding="utf-8") as file:
+                for raw in file:
+                    line = str(raw or "").strip()
+                    if not line or line.startswith("%"):
+                        continue
+                    parts = line.split()
+                    if not saw_shape:
+                        if len(parts) >= 3:
+                            rows = int(float(parts[0]))
+                            cols = int(float(parts[1]))
+                            declared_nnz = int(float(parts[2]))
+                            saw_shape = True
+                        continue
+                    if len(parts) < 3:
+                        continue
+                    try:
+                        row_idx = int(float(parts[0]))
+                        col_idx = int(float(parts[1]))
+                        value = float(parts[2])
+                    except ValueError:
+                        continue
+                    if value == 0:
+                        continue
+                    non_empty_rows.add(row_idx)
+                    non_empty_cols.add(col_idx)
+        except Exception as exc:
+            base["error"] = str(exc)
+            return base
+
+        nnz = max(declared_nnz, len(non_empty_rows), len(non_empty_cols))
+        non_rows = len(non_empty_rows)
+        non_cols = len(non_empty_cols)
+        degenerate = rows < 2 or cols < 2 or declared_nnz <= 0 or non_rows < 2 or non_cols < 2
+        return {
+            "exists": True,
+            "rows": rows,
+            "cols": cols,
+            "nnz": declared_nnz if declared_nnz > 0 else nnz,
+            "non_empty_rows": non_rows,
+            "non_empty_cols": non_cols,
+            "empty_rows": max(0, rows - non_rows),
+            "empty_cols": max(0, cols - non_cols),
+            "degenerate": bool(degenerate),
+        }
+
     def _parse_results(self, params: Dict[str, Any]) -> CHDResult:
         """Le e parseia resultados do R."""
         class_sizes: Dict[int, int] = {}
@@ -1165,6 +1446,7 @@ class CHDAnalysis:
 
         afc_graph_path: Optional[Path] = None
         profile_afc_path: Optional[Path] = None
+        alternate_profile_afc_path: Optional[Path] = None
         afc_row_coords: Optional[np.ndarray] = None
         afc_col_coords: Optional[np.ndarray] = None
 
@@ -1229,8 +1511,9 @@ class CHDAnalysis:
             if isinstance(afc_col_path, Path):
                 afc_col_coords = self._read_afc_coords(afc_col_path)
 
-            # Render a readability-oriented AFC profile graph for UI tab "AFC Perfis".
-            # This keeps clone outputs intact while improving label coverage when overlap is high.
+            # Render a readability-oriented AFC profile graph only as fallback/alternative.
+            # The IRaMuTeQ/R AFC2DL artifact remains the primary "AFC Perfis" output
+            # whenever it exists and validates as a graph.
             fallback_graph = None
             fallback_row = None
             fallback_col = None
@@ -1263,7 +1546,10 @@ class CHDAnalysis:
                 afc_graph_path = None
 
             if fallback_graph is not None and self._is_valid_graph_file(fallback_graph):
-                profile_afc_path = fallback_graph
+                if profile_afc_path is None:
+                    profile_afc_path = fallback_graph
+                else:
+                    alternate_profile_afc_path = fallback_graph
                 if afc_graph_path is None:
                     afc_graph_path = fallback_graph
             elif profile_afc_path is None:
@@ -1317,7 +1603,7 @@ class CHDAnalysis:
 
         tree_newick = self._build_newick_from_profiles(profiles)
 
-        return CHDResult(
+        result = CHDResult(
             n_classes=len(class_sizes),
             profiles=profiles,
             class_sizes=class_sizes,
@@ -1335,6 +1621,59 @@ class CHDAnalysis:
             class_text_paths=class_text_paths,
             newick=tree_newick,
         )
+        if reinert_outputs:
+            artifact_attr_map = {
+                "contout": "contout_path",
+                "contsup": "contsup_path",
+                "contet": "contet_path",
+                "profiles": "profiles_path",
+                "antiprofiles": "antiprofiles_path",
+                "chistable": "chistable_path",
+                "ptable": "ptable_path",
+                "sbyclasse": "sbyclasse_path",
+                "afc_facteur": "afc_facteur_path",
+                "afc_row": "afc_row_path",
+                "afc_col": "afc_col_path",
+                "row_coords": "row_coords_path",
+                "col_coords": "col_coords_path",
+                "eigenvalues": "eigenvalues_path",
+                "afc2dl_notplotted": "afc2dl_notplotted_path",
+                "afc2dsl_notplotted": "afc2dsl_notplotted_path",
+                "afc2del_notplotted": "afc2del_notplotted_path",
+                "afc2dcl_notplotted": "afc2dcl_notplotted_path",
+                "rdata": "rdata_path",
+            }
+            native_artifacts: Dict[str, str] = {}
+            for key, attr_name in artifact_attr_map.items():
+                artifact = reinert_outputs.get(key)
+                if isinstance(artifact, Path) and artifact.exists():
+                    setattr(result, attr_name, artifact)
+                    native_artifacts[key] = str(artifact)
+            if native_artifacts:
+                manifest_path = self.output_dir / "manifest.json"
+                try:
+                    manifest_payload = {
+                        "version": "1.0.9",
+                        "analysis": "chd",
+                        "engine": "r_native_iramuteq_profiles",
+                        "profile_afc_primary": str(profile_afc_path) if profile_afc_path else None,
+                        "profile_afc_alternative": str(alternate_profile_afc_path) if alternate_profile_afc_path else None,
+                        "artifacts": native_artifacts,
+                    }
+                    manifest_path.write_text(
+                        json.dumps(manifest_payload, ensure_ascii=False, indent=2),
+                        encoding="utf-8",
+                    )
+                    setattr(result, "manifest_path", manifest_path)
+                except Exception as exc:
+                    self._logger.warning("Falha ao escrever manifest CHD nativo: %s", exc)
+        if alternate_profile_afc_path is not None:
+            try:
+                if profile_afc_path is None or alternate_profile_afc_path.resolve() != Path(profile_afc_path).resolve():
+                    setattr(result, "alternate_profile_afc_path", alternate_profile_afc_path)
+            except Exception:
+                setattr(result, "alternate_profile_afc_path", alternate_profile_afc_path)
+        return result
 
     @staticmethod
     def _is_valid_graph_file(path: Optional[Path]) -> bool:
@@ -1563,10 +1902,17 @@ class CHDAnalysis:
             "afc_facteur": self.output_dir / "afc_facteur.csv",
             "afc_col": self.output_dir / "afc_col.csv",
             "afc_row": self.output_dir / "afc_row.csv",
+            "row_coords": self.output_dir / "row_coords.csv",
+            "col_coords": self.output_dir / "col_coords.csv",
+            "eigenvalues": self.output_dir / "eigenvalues.csv",
             "afc2dl": self.output_dir / f"AFC2DL.{ext}",
+            "afc2dl_notplotted": self.output_dir / f"AFC2DL.{ext}_notplotted.csv",
             "afc2dsl": self.output_dir / f"AFC2DSL.{ext}",
+            "afc2dsl_notplotted": self.output_dir / f"AFC2DSL.{ext}_notplotted.csv",
             "afc2del": self.output_dir / f"AFC2DEL.{ext}",
+            "afc2del_notplotted": self.output_dir / f"AFC2DEL.{ext}_notplotted.csv",
             "afc2dcl": self.output_dir / f"AFC2DCL.{ext}",
+            "afc2dcl_notplotted": self.output_dir / f"AFC2DCL.{ext}_notplotted.csv",
             "rdata": self.output_dir / "RData.RData",
         }
         return outputs
@@ -1724,7 +2070,7 @@ class CHDAnalysis:
                 if len(item) < 1:
                     continue
                 term = str(item[0] or "").strip()
-                if not term or not is_visual_content_term(term):
+                if not term or not is_chd_visual_content_term(term):
                     continue
                 key = term.lower()
                 if key in seen:
@@ -2039,6 +2385,10 @@ class CHDAnalysis:
         """
         if not profiles:
             return None, None, None
+
+        profiles = self._select_profiles_for_profile_afc(profiles, params)
+        if not any(profiles.values()):
+            return None, None, None
             
         class_ids = sorted(profiles.keys())
         if len(class_ids) < 2:
@@ -2057,7 +2407,9 @@ class CHDAnalysis:
             # profile items: (word, chi2, freq, pct, sign)
             for item in profiles.get(cid, []):
                 if len(item) >= 3:
-                     word = item[0]
+                     word = str(item[0] or "").strip()
+                     if not word or not is_chd_visual_content_term(word):
+                         continue
                      chi = float(item[1])
                      freq = int(item[2])
                      if freq > 0:
@@ -2220,6 +2572,19 @@ if (file.exists(matrix_file)) {{
             self._logger.error(f"Error calling RVisualizer: {e}")
         graph_ok = self._is_valid_graph_file(output_graph_path)
         if not graph_ok:
+            fallback_path = self._render_post_chd_afc_python(
+                row_coords_path=row_coords_path,
+                col_coords_path=col_coords_path,
+                chi2_path=chi2_path,
+                output_path=output_graph_path,
+                params=params,
+                inertia=inertia,
+            )
+            graph_ok = self._is_valid_graph_file(fallback_path)
+            if graph_ok:
+                output_graph_path = fallback_path
+
+        if not graph_ok:
             detail = (
                 "AFC Perfis nao foi gerado (arquivo ausente, vazio ou formato invalido): "
                 f"{output_graph_path}"
@@ -2234,6 +2599,273 @@ if (file.exists(matrix_file)) {{
 
         return ((output_graph_path if graph_ok else None),
                 row_coords, col_coords)
+
+    def _select_profiles_for_profile_afc(
+        self,
+        profiles: Dict[int, List[Tuple[str, float, int, float, str]]],
+        params: Dict[str, Any],
+    ) -> Dict[int, List[Tuple[str, float, int, float, str]]]:
+        """Filter and cap CHD profiles before profile AFC matrix export."""
+        filtered = self._filter_profiles_for_visual_output(profiles)
+        try:
+            per_class_limit = int(params.get("nb_per_class", self.DEFAULT_PARAMS.get("nb_per_class", 80)))
+        except Exception:
+            per_class_limit = int(self.DEFAULT_PARAMS.get("nb_per_class", 80))
+        try:
+            max_words = int(params.get("max_words", self.DEFAULT_PARAMS.get("max_words", 600)))
+        except Exception:
+            max_words = int(self.DEFAULT_PARAMS.get("max_words", 600))
+        per_class_limit = max(1, min(120, per_class_limit))
+        max_words = max(10, min(400, max_words))
+
+        scored: Dict[str, Tuple[float, int, Tuple[str, float, int, float, str]]] = {}
+        result: Dict[int, List[Tuple[str, float, int, float, str]]] = {}
+        for class_id, rows in filtered.items():
+            ordered = sorted(
+                rows,
+                key=lambda item: (abs(float(item[1])), int(item[2]) if len(item) > 2 else 0),
+                reverse=True,
+            )
+            result[int(class_id)] = ordered[:per_class_limit]
+            for item in result[int(class_id)]:
+                word = str(item[0] or "").strip()
+                score = (abs(float(item[1])), int(item[2]) if len(item) > 2 else 0)
+                if word not in scored or score > scored[word][:2]:
+                    scored[word] = (score[0], score[1], item)
+
+        if len(scored) <= max_words:
+            return result
+
+        allowed = {
+            word
+            for word, _score in sorted(
+                scored.items(),
+                key=lambda entry: (entry[1][0], entry[1][1], entry[0]),
+                reverse=True,
+            )[:max_words]
+        }
+        capped: Dict[int, List[Tuple[str, float, int, float, str]]] = {}
+        for class_id, rows in result.items():
+            capped[int(class_id)] = [
+                item for item in rows
+                if str(item[0] or "").strip() in allowed
+            ]
+        return capped
+
+    def _render_post_chd_afc_python(
+        self,
+        *,
+        row_coords_path: Path,
+        col_coords_path: Path,
+        chi2_path: Path,
+        output_path: Path,
+        params: Dict[str, Any],
+        inertia: List[float],
+    ) -> Optional[Path]:
+        """Render a readable Python fallback for CHD profile AFC coordinates."""
+        rows = self._read_afc_coord_records(row_coords_path)
+        if not rows:
+            return None
+
+        class_by_word, class_labels = self._read_profile_afc_class_map(chi2_path)
+        cols = self._read_afc_coord_records(col_coords_path)
+        class_ids = sorted({cid for cid, _score in class_by_word.values()}) or [1]
+        palette = PUBLICATION_PALETTE
+        try:
+            from ..core.chart_theme import apply_theme, ggplot_hue
+
+            apply_theme()
+            palette = ggplot_hue(max(1, len(class_ids))) or PUBLICATION_PALETTE
+        except Exception:
+            pass
+
+        try:
+            import matplotlib
+
+            matplotlib.use("Agg")
+            import matplotlib.pyplot as plt
+            import matplotlib.patheffects as path_effects
+        except Exception as exc:
+            self._logger.warning("Matplotlib indisponivel para AFC Perfis fallback: %s", exc)
+            return None
+
+        width_px = max(1000, int(params.get("width", self.DEFAULT_PARAMS.get("width", 1400))))
+        height_px = max(760, int(params.get("height", self.DEFAULT_PARAMS.get("height", 1000))))
+        dpi = int(params.get("dpi", 160) or 160)
+        fig, ax = plt.subplots(figsize=(width_px / dpi, height_px / dpi), dpi=dpi)
+
+        class_color = {
+            cid: palette[idx % len(palette)]
+            for idx, cid in enumerate(class_ids)
+        }
+        max_score = max((score for _cid, score in class_by_word.values()), default=1.0) or 1.0
+
+        xs = [x for _label, x, _y in rows]
+        ys = [y for _label, _x, y in rows]
+        if xs and ys:
+            x_pad = max(0.15, (max(xs) - min(xs)) * 0.15)
+            y_pad = max(0.15, (max(ys) - min(ys)) * 0.15)
+            ax.set_xlim(min(xs) - x_pad, max(xs) + x_pad)
+            ax.set_ylim(min(ys) - y_pad, max(ys) + y_pad)
+
+        ax.axhline(0, color="#BDBDBD", linewidth=0.8, linestyle="--", zorder=0)
+        ax.axvline(0, color="#BDBDBD", linewidth=0.8, linestyle="--", zorder=0)
+
+        try:
+            max_total_labels = int(params.get("afc_label_limit", min(240, self.DEFAULT_PARAMS.get("max_words", 600))))
+        except Exception:
+            max_total_labels = 240
+        try:
+            max_labels_per_class = int(params.get("afc_labels_per_class", min(35, self.DEFAULT_PARAMS.get("nb_per_class", 80))))
+        except Exception:
+            max_labels_per_class = 35
+        max_total_labels = max(80, min(360, max_total_labels))
+        max_labels_per_class = max(10, min(90, max_labels_per_class))
+
+        label_words: set[str] = set()
+        per_class_labels: Dict[int, int] = {}
+        ranked_rows = sorted(
+            rows,
+            key=lambda row: (
+                class_by_word.get(row[0], (class_ids[0], 0.0))[1],
+                row[0],
+            ),
+            reverse=True,
+        )
+        for label, _x, _y in ranked_rows:
+            cid, _score = class_by_word.get(label, (class_ids[0], 0.0))
+            if per_class_labels.get(cid, 0) >= max_labels_per_class:
+                continue
+            label_words.add(label)
+            per_class_labels[cid] = per_class_labels.get(cid, 0) + 1
+            if len(label_words) >= max_total_labels:
+                break
+
+        text_artists = []
+        for label, x, y in rows:
+            cid, score = class_by_word.get(label, (class_ids[0], 1.0))
+            color = class_color.get(cid, "#2D2D2D")
+            size = 34.0 + 86.0 * min(1.0, max(0.0, float(score) / max_score))
+            if label not in label_words:
+                continue
+            text = ax.text(
+                x,
+                y,
+                str(label),
+                fontsize=6.8 if len(label_words) > 120 else 7.4,
+                color=color,
+                ha="center",
+                va="center",
+                zorder=3,
+                path_effects=[path_effects.withStroke(linewidth=2.8, foreground="white")],
+            )
+            text_artists.append(text)
+
+        # AFC Perfis is a dense word map. Class coordinates remain exported in
+        # CSV sidecars, but the UI graph intentionally draws words only.
+
+        try:
+            from adjustText import adjust_text
+
+            adjust_text(
+                text_artists,
+                ax=ax,
+                expand_text=(1.1, 1.18),
+                expand_points=(1.15, 1.2),
+                force_text=(0.6, 0.7),
+                force_points=(0.25, 0.35),
+                arrowprops=dict(arrowstyle="-", color="#BDBDBD", lw=0.45, alpha=0.55),
+            )
+        except Exception:
+            pass
+
+        def _axis_label(axis_idx: int) -> str:
+            if len(inertia) > axis_idx and np.isfinite(inertia[axis_idx]):
+                return f"Eixo {axis_idx + 1} ({float(inertia[axis_idx]) * 100:.1f}%)"
+            return f"Eixo {axis_idx + 1}"
+
+        ax.set_title("AFC Perfis pós-CHD", pad=14)
+        ax.set_xlabel(_axis_label(0))
+        ax.set_ylabel(_axis_label(1))
+        ax.grid(True, color="#E5E5E5", linewidth=0.6, alpha=0.75)
+
+        fig.tight_layout()
+        fmt = output_path.suffix.lower().lstrip(".") or "png"
+        try:
+            fig.savefig(output_path, format=fmt, dpi=dpi, facecolor="white", bbox_inches="tight")
+        finally:
+            plt.close(fig)
+
+        if self._is_valid_graph_file(output_path):
+            self._logger.info("AFC Perfis fallback Python gerado em %s", output_path)
+            return output_path
+        return None
+
+    @staticmethod
+    def _read_afc_coord_records(path: Path) -> List[Tuple[str, float, float]]:
+        """Read AFC coordinate CSV preserving row labels."""
+        if not path.exists():
+            return []
+        records: List[Tuple[str, float, float]] = []
+        with path.open("r", encoding="utf-8", newline="") as file:
+            sample = file.read(2048)
+            file.seek(0)
+            try:
+                delimiter = csv.Sniffer().sniff(sample, delimiters=",;").delimiter
+            except csv.Error:
+                delimiter = "," if "," in sample else ";"
+            reader = csv.reader(file, delimiter=delimiter)
+            next(reader, None)
+            for row in reader:
+                if len(row) < 3:
+                    continue
+                label = str(row[0] or "").strip().strip('"')
+                try:
+                    x = float(str(row[1] or "").strip().replace(",", "."))
+                    y = float(str(row[2] or "").strip().replace(",", "."))
+                except ValueError:
+                    continue
+                if label:
+                    records.append((label, x, y))
+        return records
+
+    @staticmethod
+    def _read_profile_afc_class_map(path: Path) -> Tuple[Dict[str, Tuple[int, float]], Dict[int, str]]:
+        """Map each word to the class with highest chi-square score."""
+        if not path.exists():
+            return {}, {}
+        result: Dict[str, Tuple[int, float]] = {}
+        labels: Dict[int, str] = {}
+        with path.open("r", encoding="utf-8", newline="") as file:
+            sample = file.read(2048)
+            file.seek(0)
+            try:
+                delimiter = csv.Sniffer().sniff(sample, delimiters=",;").delimiter
+            except csv.Error:
+                delimiter = "," if "," in sample else ";"
+            reader = csv.reader(file, delimiter=delimiter)
+            header = next(reader, [])
+            raw_classes = [str(item or "").strip().strip('"') for item in header[1:]]
+            class_ids = [CHDAnalysis._parse_class_id(item) or (idx + 1) for idx, item in enumerate(raw_classes)]
+            labels = {cid: f"classe {cid}" for cid in class_ids}
+            for row in reader:
+                if len(row) < 2:
+                    continue
+                label = str(row[0] or "").strip().strip('"')
+                scores: List[Tuple[int, float]] = []
+                for cid, value in zip(class_ids, row[1:]):
+                    try:
+                        scores.append((cid, float(str(value or "0").strip().replace(",", "."))))
+                    except ValueError:
+                        scores.append((cid, 0.0))
+                if label and scores:
+                    result[label] = max(scores, key=lambda item: item[1])
+        return result, labels
+
+    @staticmethod
+    def _parse_class_id(label: Any) -> int:
+        match = re.search(r"(\d+)", str(label or ""))
+        return int(match.group(1)) if match else 0
 
 
     @staticmethod

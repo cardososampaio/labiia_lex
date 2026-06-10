@@ -167,6 +167,7 @@ def create_figure(
     height: float = 6,
     with_legend_panel: bool = False,
     legend_entries: Optional[list[tuple[str, str]]] = None,
+    legend_gap: float = 0.04,
 ) -> tuple[Figure, Axes, Optional[Axes]]:
     """
     Cria figura pre-estilizada, opcionalmente com painel de legenda direito.
@@ -176,6 +177,7 @@ def create_figure(
         height: altura total em polegadas.
         with_legend_panel: se True, cria GridSpec 1x2 com painel direito.
         legend_entries: lista de (codigo, label) para auto-calcular largura.
+        legend_gap: espaco horizontal entre grafico e painel de legenda.
 
     Returns:
         (fig, ax_chart, ax_legend) — ax_legend e None se with_legend_panel=False.
@@ -188,7 +190,7 @@ def create_figure(
         gs = fig.add_gridspec(
             1, 2,
             width_ratios=[width, leg_w],
-            wspace=0.04,
+            wspace=max(0.04, float(legend_gap)),
             left=0.07, right=0.98, top=0.96, bottom=0.12,
         )
         ax = fig.add_subplot(gs[0])

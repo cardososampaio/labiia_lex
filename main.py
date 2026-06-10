@@ -69,15 +69,26 @@ def _write_json_output(path_str: str, payload: Dict[str, Any]) -> None:
 
 def _build_synthetic_profiles() -> Dict[int, list[tuple[str, float, int, float, str]]]:
     profiles: Dict[int, list[tuple[str, float, int, float, str]]] = {}
-    for class_id in range(1, 5):
+    class_prefixes = ("alfa", "beta", "gama", "delta")
+    term_suffixes = (
+        "analise", "arquivo", "campo", "debate", "escola", "fonte", "gestao",
+        "historia", "indice", "jornal", "leitura", "memoria", "narrativa",
+        "opiniao", "pesquisa", "questao", "registro", "sentido", "tecnica",
+        "unidade", "valor", "contexto", "documento", "expressao", "forma",
+        "grafico", "hipotese", "interprete", "linguagem", "metodo", "noçao",
+        "processo", "relato", "sistema", "tema", "variavel", "corpus",
+        "classe", "perfil", "matriz", "resultado", "coordenada", "frequencia",
+        "categoria", "segmento",
+    )
+    for class_id, class_prefix in enumerate(class_prefixes, start=1):
         rows: list[tuple[str, float, int, float, str]] = []
-        for i in range(1, 46):
-            term = f"classe{class_id}_termo{i}"
+        for i, suffix in enumerate(term_suffixes, start=1):
+            term = f"{class_prefix}{suffix}"
             chi2 = float(18.0 - (i * 0.18) + (class_id * 0.7))
             freq = max(1, 70 - i)
             pct = max(1.0, 100.0 - (i * 1.4))
             rows.append((term, chi2, freq, pct, "+"))
-        rows.append((f"classe{class_id}_ruido", -3.1, 3, 2.0, "-"))
+        rows.append((f"{class_prefix}ruido", -3.1, 3, 2.0, "-"))
         profiles[class_id] = rows
     return profiles
 

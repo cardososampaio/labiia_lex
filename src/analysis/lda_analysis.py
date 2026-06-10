@@ -628,6 +628,7 @@ class LDAAnalysis:
             height=fig_h,
             with_legend_panel=True,
             legend_entries=legend_entries,
+            legend_gap=0.18,
         )
 
         vmin, vmax = float(np.min(mat)), float(np.max(mat))

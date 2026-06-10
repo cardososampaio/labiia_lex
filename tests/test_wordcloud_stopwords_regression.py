@@ -57,3 +57,32 @@ def test_visual_content_filter_rejects_numeric_fragments_and_keeps_useful_acrony
 
     assert all(not is_visual_content_term(token) for token in rejected)
     assert all(is_visual_content_term(token) for token in accepted)
+
+
+def test_user_reported_portuguese_stopwords_are_never_visual_terms() -> None:
+    from src.core.stopword_policy import is_stopword_like, is_visual_content_term
+
+    reported = {
+        "de", "a", "o", "que", "e", "do", "da", "em", "um", "para",
+        "com", "uma", "os", "no", "se", "na", "por", "mais", "as",
+        "dos", "como", "mas", "foi", "ao", "ele", "das", "tem", "à",
+        "seu", "sua", "ou", "ser", "quando", "muito", "há", "nos",
+        "já", "está", "eu", "também", "só", "pelo", "pela", "até",
+        "isso", "ela", "entre", "depois", "sem", "mesmo", "aos",
+        "ter", "seus", "quem", "nas", "me", "esse", "eles", "estão",
+        "você", "tinha", "foram", "essa", "num", "nem", "suas", "meu",
+        "às", "minha", "têm", "numa", "pelos", "elas", "havia",
+        "seja", "qual", "será", "nós", "tenho", "lhe", "deles",
+        "essas", "esses", "pelas", "este", "fosse", "aquilo", "estava",
+        "comigo", "contigo", "conosco", "vosco", "tudo", "todos",
+        "todas", "nada", "cada", "outros", "outra", "outras", "isto",
+        "aquele", "aquela", "aqueles", "aquelas", "meus", "minhas",
+        "teu", "tua", "teus", "tuas", "nosso", "nossa", "nossos",
+        "nossas", "vos", "lhes", "delas", "disto", "desta", "deste",
+        "bem", "mal", "após", "antes", "sob", "sobre", "contra",
+        "durante", "enquanto", "além", "então", "assim", "porque",
+        "aqui", "ali", "ainda", "coisa", "são",
+    }
+
+    assert all(is_stopword_like(token) for token in reported)
+    assert all(not is_visual_content_term(token) for token in reported)

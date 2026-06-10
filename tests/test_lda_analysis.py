@@ -232,6 +232,55 @@ class TestLDAAnalysis:
         assert means == pytest.approx([0.8, 0.1266667, 0.0733333], abs=1e-6)
         assert sum(means) == pytest.approx(1.0, abs=1e-6)
 
+    def test_lda_doc_topic_heatmap_keeps_legend_away_from_colorbar(self, tmp_path, monkeypatch):
+        """A legenda do heatmap Doc-Tópico não deve colidir com a barra de cores."""
+        import src.analysis.lda_analysis as lda_module
+
+        captured = {}
+
+        def _capture_figure(fig, path, dpi=120):
+            captured["fig"] = fig
+            Path(path).write_bytes(b"placeholder")
+
+        monkeypatch.setattr(lda_module, "save_figure", _capture_figure)
+
+        model_result = LDAModelResult(
+            topic_terms=[
+                TopicTerms(topic_id=i, label=f"T{i + 1}", terms=[("termo", 1.0)])
+                for i in range(5)
+            ],
+            doc_topic_rows=[
+                DocTopicRow(doc_id=0, doc_label="Doc_0", topic_probabilities=[0.0, 0.43, 0.13, 0.33, 0.11]),
+                DocTopicRow(doc_id=1, doc_label="Doc_1", topic_probabilities=[0.27, 0.36, 0.26, 0.0, 0.10]),
+                DocTopicRow(doc_id=2, doc_label="Doc_2", topic_probabilities=[0.20, 0.33, 0.02, 0.0, 0.45]),
+            ],
+            perplexity=None,
+            n_topics=5,
+            topic_labels=[
+                "curitiba / anderson / pensar",
+                "falar / achar / sampaio",
+                "vacina / achar / pagar",
+                "camila / oesterreich / santo",
+                "lula / filho / casa",
+            ],
+            doc_topic_matrix=np.array(
+                [
+                    [0.0, 0.43, 0.13, 0.33, 0.11],
+                    [0.27, 0.36, 0.26, 0.0, 0.10],
+                    [0.20, 0.33, 0.02, 0.0, 0.45],
+                ]
+            ),
+        )
+
+        LDAAnalysis()._write_heatmap(model_result, tmp_path / "heatmap.png")
+
+        fig = captured["fig"]
+        colorbar_ax = next(ax for ax in fig.axes if ax.get_ylabel() == "P(Tópico | Doc)")
+        legend_ax = fig.axes[1]
+        gap = legend_ax.get_position().x0 - colorbar_ax.get_position().x1
+
+        assert gap >= 0.065
+
     def test_python_lda_fallback_uses_sklearn_when_lda_package_is_absent(self):
         dtm = np.array(
             [

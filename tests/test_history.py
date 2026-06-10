@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 
 import pytest
 
@@ -56,6 +57,46 @@ def test_history_save_result_copies_directory_artifacts(tmp_path):
     assert copied_dir != output_dir
     assert (copied_dir / "dendrogram.png").exists()
     assert (copied_dir / "profiles.csv").exists()
+
+
+def test_history_rewrites_manifest_paths_inside_copied_directory(tmp_path):
+    history = AnalysisHistory(
+        history_path=tmp_path / "history.json",
+        artifacts_dir=tmp_path / "artifacts",
+    )
+    output_dir = tmp_path / "chd"
+    output_dir.mkdir()
+    dendrogram = output_dir / "dendrogramme.png"
+    profiles = output_dir / "profiles_terms.csv"
+    dendrogram.write_text("png", encoding="utf-8")
+    profiles.write_text("csv", encoding="utf-8")
+    manifest = output_dir / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "files": {
+                    "dendrogram": str(dendrogram),
+                    "profiles_terms": str(profiles),
+                }
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    saved = history.save_result(
+        analysis_type="chd",
+        params={"n_classes": 5},
+        result_path=output_dir,
+    )
+
+    copied_dir = Path(saved.result_path)
+    copied_manifest = copied_dir / "manifest.json"
+    payload = json.loads(copied_manifest.read_text(encoding="utf-8"))
+    for value in payload["files"].values():
+        copied_path = Path(value)
+        assert copied_path.exists()
+        assert copied_dir in copied_path.parents
 
 
 def test_history_missing_entry_raises_key_error(tmp_path):

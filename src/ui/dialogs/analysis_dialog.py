@@ -671,6 +671,7 @@ class CHDDialog(BaseAnalysisDialog):
             'tailleuc2': self.tailleuc2_var.get(),
             'max_actives': self.max_actives_var.get(),
             'strict_iramuteq_clone': strict_mode,
+            'prefer_readable_afc_profiles': False,
             'dendro_type': self.dendro_type_var.get(),
             'bw': self.bw_var.get(),
             'lab': labels,

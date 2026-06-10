@@ -88,6 +88,8 @@ class EmotionsAnalysis:
         "width":  1200,
         "height":  900,
     }
+    MIN_PLOT_WIDTH = 900
+    MIN_PLOT_HEIGHT = 650
 
     _REQUIRED_PACKAGES: List[str] = ["syuzhet"]
 
@@ -146,6 +148,7 @@ class EmotionsAnalysis:
         words_summary_out = self.output_dir / "emotions_words_summary.csv"
 
         # --- 3. Generate & execute R script -----------------------------
+        plot_width, plot_height = self._safe_plot_dimensions(config)
         script_params: Dict[str, Any] = {
             "pathout":     str(self.output_dir),
             "corpus_file": str(corpus_txt_path),
@@ -155,8 +158,8 @@ class EmotionsAnalysis:
             "stats_out":   str(stats_out),
             "words_out":   str(words_out),
             "words_summary_out": str(words_summary_out),
-            "width":       int(config.get("width",  1200)),
-            "height":      int(config.get("height",  900)),
+            "width":       plot_width,
+            "height":      plot_height,
         }
 
         script_path = self.script_generator.generate_and_save(
@@ -184,13 +187,21 @@ class EmotionsAnalysis:
                 how="Tente com um corpus menor ou aumente o timeout nas configurações.",
             ) from exc
         except RExecutionError as exc:
+            why = str(exc)
+            how = (
+                "Verifique se o pacote 'syuzhet' está instalado no R. "
+                "No R, execute: install.packages('syuzhet')"
+            )
+            if "figure margins too large" in why.lower():
+                how = (
+                    "O LabiiaLex ajusta automaticamente o tamanho mínimo dos gráficos; "
+                    "se o erro persistir, limpe parâmetros antigos da análise de emoções "
+                    "ou aumente largura/altura do gráfico."
+                )
             raise EmotionsAnalysisError(
                 what="Falha na execução do script de emoções.",
-                why=str(exc),
-                how=(
-                    "Verifique se o pacote 'syuzhet' está instalado no R. "
-                    "No R, execute: install.packages('syuzhet')"
-                ),
+                why=why,
+                how=how,
             ) from exc
         except Exception as exc:
             raise EmotionsAnalysisError(
@@ -215,6 +226,19 @@ class EmotionsAnalysis:
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
+
+    @classmethod
+    def _safe_plot_dimensions(cls, params: Dict[str, Any]) -> tuple[int, int]:
+        """Clamp chart dimensions so R base plots have enough margin space."""
+        def _coerce(value: Any, default: int) -> int:
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return int(default)
+
+        width = _coerce((params or {}).get("width"), cls.DEFAULT_PARAMS["width"])
+        height = _coerce((params or {}).get("height"), cls.DEFAULT_PARAMS["height"])
+        return max(cls.MIN_PLOT_WIDTH, width), max(cls.MIN_PLOT_HEIGHT, height)
 
     def _build_corpus_text(self) -> str:
         """Extract all text from the corpus UCIs into a single string.

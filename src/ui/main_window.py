@@ -5639,6 +5639,32 @@ Dúvidas? Consulte a documentação.
             add(label, self._result_attr(result, attr))
 
         if analysis_type_key == "chd":
+            alternate_afc_path = (
+                meta.get("chd_alternative_profile_afc_path")
+                or meta.get("alternate_profile_afc_path")
+                or getattr(result, "alternate_profile_afc_path", None)
+                or meta.get("polished_profile_afc_path")
+                or getattr(result, "polished_profile_afc_path", None)
+                or meta.get("publication_profile_afc_path")
+                or getattr(result, "publication_profile_afc_path", None)
+            )
+            resolved_alternate_afc = self._resolve_existing_file_path(alternate_afc_path)
+            resolved_primary_afc = self._resolve_existing_file_path(
+                meta.get("chd_profile_afc_path")
+                or meta.get("profile_afc_path")
+                or getattr(result, "profile_afc_path", None)
+            )
+            if resolved_alternate_afc is not None:
+                try:
+                    same_afc = (
+                        resolved_primary_afc is not None
+                        and resolved_alternate_afc.resolve() == resolved_primary_afc.resolve()
+                    )
+                except Exception:
+                    same_afc = resolved_primary_afc == resolved_alternate_afc
+                if not same_afc:
+                    add("AFC Perfis alternativo", resolved_alternate_afc)
+
             polished_path = (
                 meta.get("polished_dendrogram_path")
                 or getattr(result, "polished_dendrogram_path", None)
@@ -6457,8 +6483,26 @@ Dúvidas? Consulte a documentação.
             candidates = [
                 self._result_attr(result, "metadata_profiles_path"),
                 self._result_attr(result, "colored_corpus_path"),
+                self._result_attr(result, "chistable_path"),
+                self._result_attr(result, "afc_row_path"),
+                self._result_attr(result, "afc_col_path"),
+                self._result_attr(result, "row_coords_path"),
+                self._result_attr(result, "col_coords_path"),
+                self._result_attr(result, "afc_facteur_path"),
+                self._result_attr(result, "afc2dl_notplotted_path"),
+                self._result_attr(result, "eigenvalues_path"),
+                self._result_attr(result, "manifest_path"),
                 meta.get("chd_metadata_profiles_path"),
                 meta.get("chd_colored_corpus_path"),
+                meta.get("chd_chistable_path"),
+                meta.get("chd_afc_row_path"),
+                meta.get("chd_afc_col_path"),
+                meta.get("chd_row_coords_path"),
+                meta.get("chd_col_coords_path"),
+                meta.get("chd_afc_facteur_path"),
+                meta.get("chd_afc2dl_notplotted_path"),
+                meta.get("chd_eigenvalues_path"),
+                meta.get("chd_manifest_path"),
             ]
             class_text_paths = self._result_attr(result, "class_text_paths", {})
             if isinstance(class_text_paths, dict):
@@ -7498,6 +7542,7 @@ Dúvidas? Consulte a documentação.
                         'graph_word': request_params.get('graph_word'),
                         'gexf_output': request_params.get('gexf_output', ''),
                         'renderer_backend': request_params.get('renderer_backend', 'iramuteq_r'),
+                        'stopword_policy': request_params.get('stopword_policy', 'aggressive_pt'),
                         'typegraph': request_params.get('typegraph', 'png'),
                         'selected_words': request_params.get('selected_words'),
                         'selected_words_explicit': request_params.get('selected_words_explicit', False),
@@ -9521,12 +9566,47 @@ Dúvidas? Consulte a documentação.
                 metadata["chd_profile_afc_path"] = str(
                     getattr(result, "profile_afc_path", None) or ""
                 )
+                metadata["chd_alternative_profile_afc_path"] = str(
+                    getattr(result, "alternate_profile_afc_path", None) or ""
+                )
                 metadata["chd_metadata_profiles_path"] = str(
                     getattr(result, "metadata_profiles_path", None) or ""
                 )
                 metadata["chd_colored_corpus_path"] = str(
                     getattr(result, "colored_corpus_path", None) or ""
                 )
+                metadata["chd_manifest_path"] = str(
+                    getattr(result, "manifest_path", None) or ""
+                )
+                metadata["chd_profile_ca_coords_path"] = str(
+                    getattr(result, "profile_ca_coords_path", None) or ""
+                )
+                metadata["chd_profile_matrix_path"] = str(
+                    getattr(result, "profile_matrix_path", None) or ""
+                )
+                metadata["chd_profile_chi2_path"] = str(
+                    getattr(result, "profile_chi2_path", None) or ""
+                )
+                metadata["chd_vocabulary_path"] = str(
+                    getattr(result, "vocabulary_path", None) or ""
+                )
+                metadata["chd_matrix_uce_term_path"] = str(
+                    getattr(result, "matrix_uce_term_path", None) or ""
+                )
+                metadata["chd_uce_table_path"] = str(
+                    getattr(result, "uce_table_path", None) or ""
+                )
+                for attr_name, metadata_key in (
+                    ("chistable_path", "chd_chistable_path"),
+                    ("afc_row_path", "chd_afc_row_path"),
+                    ("afc_col_path", "chd_afc_col_path"),
+                    ("row_coords_path", "chd_row_coords_path"),
+                    ("col_coords_path", "chd_col_coords_path"),
+                    ("afc_facteur_path", "chd_afc_facteur_path"),
+                    ("afc2dl_notplotted_path", "chd_afc2dl_notplotted_path"),
+                    ("eigenvalues_path", "chd_eigenvalues_path"),
+                ):
+                    metadata[metadata_key] = str(getattr(result, attr_name, None) or "")
                 class_text_paths = getattr(result, "class_text_paths", {}) or {}
                 metadata["chd_class_text_paths"] = {
                     str(class_id): str(path)

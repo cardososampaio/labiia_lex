@@ -26,7 +26,8 @@ from src.core.analysis_executor import (
 )
 from src.analysis.statistics import StatisticsAnalysis
 from src.analysis.similarity import SimilarityAnalysis
-from src.analysis.chd_reinert import CHDAnalysis
+from src.analysis.chd_reinert import CHDAnalysis, CHDResult
+from src.analysis.emotions import EmotionsAnalysis
 
 
 # =============================================================================
@@ -99,6 +100,21 @@ class TestTextProcessor:
         assert dtm.shape[0] == 4  # 4 UCEs
         assert dtm.shape[1] > 0  # Some words
         assert dtm.nnz > 0  # Non-empty
+
+    def test_build_dtm_uses_internal_form_indices_when_text_differs_from_vocabulary(self):
+        """DTM must use corpus word indexes, not only raw text splitting."""
+        corpus = Corpus({'ucemethod': 0, 'ucesize': 100})
+        corpus.add_uci("**** *doc_1")
+        uce = corpus.add_uce(0, 0, "Análise QUALITATIVA apareceu no corpus.")
+        corpus.add_word("analise", gram="noun", lem="analise", uce_id=uce.ident)
+        corpus.add_word("qualitativa", gram="noun", lem="qualitativa", uce_id=uce.ident)
+
+        processor = TextProcessor(corpus)
+        dtm = processor.build_dtm(min_freq=1, use_lemmas=True, active_only=True)
+
+        assert processor.vocabulary == ["analise", "qualitativa"]
+        assert dtm.shape == (1, 2)
+        assert dtm.nnz == 2
     
     def test_dtm_sparsity(self, sample_corpus):
         """Test DTM is truly sparse."""
@@ -559,6 +575,13 @@ class TestRScriptGenerator:
         assert 'main      = "Polaridade — Léxico NRC"' in script
         assert 'png(polarity_out,' in script
 
+    def test_emotions_analysis_clamps_small_plot_dimensions_before_r_script(self):
+        """Small persisted UI dimensions must not create R 'figure margins too large' plots."""
+        width, height = EmotionsAnalysis._safe_plot_dimensions({"width": 500, "height": 300})
+
+        assert width >= 900
+        assert height >= 650
+
 
 # =============================================================================
 # Analysis Modules Tests
@@ -1012,6 +1035,171 @@ class TestCHDProfiles:
             assert result.afc_col_coords.shape[1] >= 2
             assert result.typical_segments.get(1)
 
+    def test_post_chd_afc_renders_python_fallback_when_r_visualizer_does_not_plot(self, sample_corpus, monkeypatch):
+        """AFC Perfis still gets an XY word plot when CA coords exist but R plotting fails."""
+
+        class DummyRExecutor:
+            def execute(self, script_path, working_dir, timeout=600):
+                working = Path(working_dir)
+                (working / "chd_profiles_afc_row_coords.csv").write_text(
+                    '"","Dim1","Dim2"\n"vacina",0.25,-0.10\n"governo",-0.40,0.15\n',
+                    encoding="utf-8",
+                )
+                (working / "chd_profiles_afc_col_coords.csv").write_text(
+                    '"","Dim1","Dim2"\n"class_1",0.55,0.01\n"class_2",-0.55,-0.01\n',
+                    encoding="utf-8",
+                )
+                (working / "chd_profiles_afc_inertia.csv").write_text(
+                    '"","x"\n"1",0.7\n"2",0.3\n',
+                    encoding="utf-8",
+                )
+                return None
+
+        class UnavailableRVisualizer:
+            r_available = False
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monkeypatch.setattr("src.analysis.chd_reinert.RVisualizer", UnavailableRVisualizer)
+            analysis = CHDAnalysis(
+                sample_corpus,
+                Path(tmpdir),
+                r_executor=DummyRExecutor(),
+            )
+
+            graph_path, row_coords, col_coords = analysis._run_post_chd_afc(
+                {
+                    1: [("vacina", 8.0, 5, 70.0, "+")],
+                    2: [("governo", 7.0, 4, 65.0, "+")],
+                },
+                {"typegraph": "png", "width": 900, "height": 700},
+            )
+
+            assert graph_path is not None
+            assert graph_path.exists()
+            assert graph_path.name == "chd_profiles_afc.png"
+            assert row_coords is not None and row_coords.shape[1] >= 2
+            assert col_coords is not None and col_coords.shape[1] >= 2
+
+    def test_post_chd_afc_filters_visual_noise_before_matrix_export(self, sample_corpus, monkeypatch):
+        """AFC profile matrix should not contain numbers, stopwords or fused n-artifacts."""
+
+        class DummyRExecutor:
+            def execute(self, script_path, working_dir, timeout=600):
+                working = Path(working_dir)
+                (working / "chd_profiles_afc_row_coords.csv").write_text(
+                    '"","Dim1","Dim2"\n"vacina",0.25,-0.10\n"governo",-0.40,0.15\n',
+                    encoding="utf-8",
+                )
+                (working / "chd_profiles_afc_col_coords.csv").write_text(
+                    '"","Dim1","Dim2"\n"class_1",0.55,0.01\n"class_2",-0.55,-0.01\n',
+                    encoding="utf-8",
+                )
+                return None
+
+        class UnavailableRVisualizer:
+            r_available = False
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monkeypatch.setattr("src.analysis.chd_reinert.RVisualizer", UnavailableRVisualizer)
+            output_dir = Path(tmpdir)
+            analysis = CHDAnalysis(sample_corpus, output_dir, r_executor=DummyRExecutor())
+            profiles = {
+                1: [
+                    ("vacina", 8.0, 5, 70.0, "+"),
+                    ("mp3", 7.0, 5, 65.0, "+"),
+                    ("nvoce", 6.0, 4, 60.0, "+"),
+                    ("então", 5.0, 4, 55.0, "+"),
+                ],
+                2: [
+                    ("governo", 7.0, 4, 65.0, "+"),
+                    ("ntranscrever", 6.0, 4, 60.0, "+"),
+                    ("0", 5.0, 4, 55.0, "+"),
+                    ("ainda", 4.0, 3, 50.0, "+"),
+                ],
+            }
+
+            graph_path, _row_coords, _col_coords = analysis._run_post_chd_afc(
+                profiles,
+                {"typegraph": "png", "width": 900, "height": 700},
+            )
+
+            assert graph_path is not None
+            matrix_rows = {
+                row[0]
+                for row in csv.reader((output_dir / "chd_profile_matrix.csv").open(encoding="utf-8"), delimiter=";")
+                if row and row[0]
+            }
+            chi2_rows = {
+                row[0]
+                for row in csv.reader((output_dir / "chd_profile_chi2.csv").open(encoding="utf-8"))
+                if row and row[0]
+            }
+            assert "vacina" in matrix_rows
+            assert "governo" in matrix_rows
+            for noisy in ["mp3", "nvoce", "ntranscrever", "então", "0", "ainda"]:
+                assert noisy not in matrix_rows
+                assert noisy not in chi2_rows
+
+    def test_native_chd_matrix_preflight_writes_diagnostics_and_detects_empty_rows(self, sample_corpus):
+        """Degenerate native CHD matrix should be detected before R gets called."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_dir = Path(tmpdir)
+            matrix = output_dir / "TableUc1.csv"
+            matrix.write_text(
+                "%%MatrixMarket matrix coordinate integer general\n"
+                "3 4 1\n"
+                "2 1 1\n",
+                encoding="utf-8",
+            )
+            analysis = CHDAnalysis(sample_corpus, output_dir)
+
+            diagnostics = analysis._write_chd_matrix_diagnostics(matrix, role="native_uc1")
+
+            assert diagnostics["rows"] == 3
+            assert diagnostics["cols"] == 4
+            assert diagnostics["nnz"] == 1
+            assert diagnostics["non_empty_rows"] == 1
+            assert diagnostics["degenerate"] is True
+            assert (output_dir / "chd_matrix_diagnostics.json").exists()
+
+    def test_strict_chd_retries_legacy_when_native_r_reports_too_many_dimensions(self, sample_corpus, monkeypatch):
+        """Native R 'Too many dimensions!' should be treated as recoverable."""
+        from src.analysis.chd_reinert import CHDAnalysisError, CHDResult
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            analysis = CHDAnalysis(sample_corpus, Path(tmpdir))
+            calls = {"count": 0}
+
+            def fake_single(config):
+                calls["count"] += 1
+                if calls["count"] == 1:
+                    raise CHDAnalysisError(
+                        what="Falha na execucao do script CHD.",
+                        why="Error in boostana(...): Too many dimensions!",
+                        how="Verifique os pacotes R necessarios.",
+                    )
+                return CHDResult(
+                    n_classes=5,
+                    profiles={cid: [("termo", 4.0, 6, 30.0, "+")] for cid in range(1, 6)},
+                    class_sizes={cid: 2 for cid in range(1, 6)},
+                )
+
+            monkeypatch.setattr(analysis, "_run_single_pipeline", fake_single)
+
+            result = analysis.run(
+                {
+                    "analysis_mode": "strict",
+                    "strict_iramuteq_clone": True,
+                    "use_native_chd": True,
+                    "classif_mode": 1,
+                    "nb_classes": 5,
+                    "min_classes": 5,
+                }
+            )
+
+            assert result.n_classes == 5
+            assert calls["count"] == 2
+
     def test_build_result_keeps_native_artifacts_and_exposes_phylogram_in_official_profile(self, sample_corpus, monkeypatch):
         """Official/native CHD keeps the native dendrogram primary and exposes the readable phylogram separately."""
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -1083,15 +1271,52 @@ class TestCHDProfiles:
                     "strict_iramuteq_clone": True,
                     "parity_profile": "official_0_8a7",
                     "render_profile": "native",
+                    "prefer_readable_afc_profiles": True,
                 },
                 dendrogram_path=native_dendro,
             )
 
             assert result.dendrogram_path == polished_dendro
             assert result.profile_afc_path == native_profile
+            assert getattr(result, "alternate_profile_afc_path", None) == polished_profile
             assert result.antiprofiles == {}
             assert result.colored_corpus_path is None
             assert result.class_text_paths == {}
+
+    def test_strict_native_chd_runs_r_pipeline_before_ported_reinert(self, sample_corpus, tmp_path, monkeypatch):
+        """Strict/native CHD must prefer the R/IRaMuTeQ path over the ported Python engine."""
+        analysis = CHDAnalysis(sample_corpus, tmp_path)
+        calls = []
+
+        def fake_single(config):
+            calls.append("native")
+            return CHDResult(
+                n_classes=5,
+                profiles={cid: [("termo", 4.0, 6, 30.0, "+")] for cid in range(1, 6)},
+                class_sizes={cid: 2 for cid in range(1, 6)},
+            )
+
+        def fake_ported(config):
+            calls.append("ported")
+            raise AssertionError("Ported Reinert should not run before native R CHD")
+
+        monkeypatch.setattr(analysis, "_can_use_ported_reinert", lambda config: True)
+        monkeypatch.setattr(analysis, "_run_single_pipeline", fake_single)
+        monkeypatch.setattr(analysis, "_run_legacy_reinert_pipeline", fake_ported)
+
+        result = analysis.run(
+            {
+                "analysis_mode": "strict",
+                "strict_iramuteq_clone": True,
+                "use_native_chd": True,
+                "classif_mode": 1,
+                "nb_classes": 5,
+                "min_classes": 5,
+            }
+        )
+
+        assert result.n_classes == 5
+        assert calls == ["native"]
 
     def test_run_similarity_from_class_uses_class_subset(self, sample_corpus):
         """CHD can run similarity only for one selected class."""

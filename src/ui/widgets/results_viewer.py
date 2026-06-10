@@ -427,14 +427,15 @@ class ResultsViewer(ctk.CTkFrame):
             pass
         self._apply_tabview_selected_text_theme(self.voyant_graph_tabview)
 
-        self.image_canvas_container = tk.Frame(self.tab_image, bg=COLORS["surface"])
+        image_bg = "#FFFFFF"
+        self.image_canvas_container = tk.Frame(self.tab_image, bg=image_bg)
         self.image_canvas_container.pack(fill="both", expand=True, padx=2, pady=2)
         self.image_canvas_container.grid_rowconfigure(0, weight=1)
         self.image_canvas_container.grid_columnconfigure(0, weight=1)
 
         self.image_canvas = tk.Canvas(
             self.image_canvas_container,
-            bg=COLORS["surface"], # Usa cor suave definida em styles.py
+            bg=image_bg,
             highlightthickness=0,
             borderwidth=0,
         )
@@ -458,7 +459,7 @@ class ResultsViewer(ctk.CTkFrame):
         self.image_scroll_y.grid_remove()
         self.image_scroll_x.grid_remove()
 
-        self.image_inner = tk.Frame(self.image_canvas, bg=COLORS["surface"])
+        self.image_inner = tk.Frame(self.image_canvas, bg=image_bg)
         self._image_canvas_window = self.image_canvas.create_window(
             (0, 0),
             window=self.image_inner,

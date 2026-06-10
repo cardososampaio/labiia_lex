@@ -12,6 +12,7 @@ from typing import Dict, List, Optional, Any
 
 from ..core.corpus import Corpus
 from ..core.text_processor import TextProcessor
+from ..core.stopword_policy import is_visual_content_term
 from ..core.r_script_generator import RScriptGenerator
 from ..core.r_executor import RExecutor, RExecutionError, RNotFoundError, RTimeoutError
 from ..core.network_renderer import render_similarity_network
@@ -180,6 +181,7 @@ class SimilarityAnalysis:
         "gexf_output": "",
         "typegraph": "png",
         "renderer_backend": "iramuteq_r",
+        "stopword_policy": "aggressive_pt",
         "width": 1000,
         "height": 1000,
         "use_new_engine": True,
@@ -410,6 +412,7 @@ class SimilarityAnalysis:
             "width": int(config.get("width", 1000)),
             "height": int(config.get("height", 1000)),
             "renderer_backend": renderer_backend,
+            "stopword_policy": str(config.get("stopword_policy", "aggressive_pt")),
             "selected_words": list(config.get("selected_words", [])) or None,
             "strict_iramuteq_style": strict_mode,
             "keep_punctuation": bool(config.get("keep_punctuation", False)),
@@ -529,6 +532,11 @@ class SimilarityAnalysis:
         if config["strict_iramuteq_style"]:
             config.update(STRICT_IRAMUTEQ_OVERRIDES)
 
+        stopword_policy = str(config.get("stopword_policy", "aggressive_pt")).strip().lower()
+        if stopword_policy not in {"legacy", "aggressive_pt"}:
+            stopword_policy = "aggressive_pt"
+        config["stopword_policy"] = stopword_policy
+
         if config.get("show_halo", False):
             config["detect_communities"] = True
         if not config.get("detect_communities", False):
@@ -539,10 +547,9 @@ class SimilarityAnalysis:
         config.setdefault("analysis_mode", "strict" if strict else "legacy")
         config.setdefault("parity_profile", "official_0_8a7" if strict else "default")
         config.setdefault("render_profile", "native")
-        selected_words = config.get("selected_words")
-        config["selected_words_explicit"] = bool(
-            selected_words and len(list(selected_words)) > 0
-        )
+        selected_words = cls._sanitize_selected_words(config.get("selected_words"))
+        config["selected_words"] = selected_words
+        config["selected_words_explicit"] = bool(selected_words)
         effective_mode = config.get("analysis_mode", "strict")
         config.setdefault("edge_threshold_enabled", effective_mode != "strict")
 
@@ -622,6 +629,28 @@ class SimilarityAnalysis:
             method,
             COMMUNITY_METHOD_ALIASES.get(method.lower(), "edge_betweenness"),
         )
+
+    @staticmethod
+    def _sanitize_selected_words(value: Any) -> List[str]:
+        """Keep only displayable content terms from manual similitude selection."""
+        if isinstance(value, (str, bytes)):
+            raw_items = [value]
+        elif isinstance(value, (list, tuple, set)):
+            raw_items = list(value)
+        else:
+            raw_items = []
+
+        selected: List[str] = []
+        seen: set[str] = set()
+        for item in raw_items:
+            token = str(item or "").strip().lower()
+            if not token or token in seen:
+                continue
+            if not is_visual_content_term(token):
+                continue
+            seen.add(token)
+            selected.append(token)
+        return selected
 
     def _normalize_selected_lemmas(self, selected_words: set[str]) -> set[str]:
         """Map selected forms to lemmas when lemma mode is enabled."""

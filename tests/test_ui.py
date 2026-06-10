@@ -1250,8 +1250,9 @@ class TestMainWindowImageGallery:
         dendro_runtime = tmp_path / "dendro_runtime.png"
         afc_meta = tmp_path / "afc_meta.png"
         afc_runtime = tmp_path / "afc_runtime.png"
+        afc_alternate = tmp_path / "afc_alternate.png"
         artifact = tmp_path / "artifact.png"
-        for path in (dendro_meta, dendro_runtime, afc_meta, afc_runtime, artifact):
+        for path in (dendro_meta, dendro_runtime, afc_meta, afc_runtime, afc_alternate, artifact):
             make_png(path)
 
         result = SimpleNamespace(
@@ -1259,6 +1260,7 @@ class TestMainWindowImageGallery:
             polished_dendrogram_path=str(dendro_runtime),
             afc_graph_path=str(afc_meta),
             profile_afc_path=str(afc_runtime),
+            alternate_profile_afc_path=str(afc_alternate),
         )
         metadata = {
             "graph_gallery": {
@@ -1267,6 +1269,7 @@ class TestMainWindowImageGallery:
             },
             "chd_afc_graph_path": str(afc_meta),
             "chd_profile_afc_path": str(afc_runtime),
+            "chd_alternative_profile_afc_path": str(afc_alternate),
             "native_dendrogram_path": str(dendro_meta),
             "polished_dendrogram_path": str(dendro_runtime),
             "dendrogram_path": str(dendro_meta),
@@ -1283,6 +1286,7 @@ class TestMainWindowImageGallery:
         assert "Dendrograma" in gallery
         assert "Phylograma" in gallery
         assert "AFC Perfis" in gallery
+        assert "AFC Perfis alternativo" in gallery
         assert "AFC" not in gallery
         assert "Principal" not in gallery
         assert "Dendrograma (2)" not in gallery
@@ -1304,6 +1308,48 @@ class TestMainWindowImageGallery:
         MainWindow._apply_graph_default_zoom_for_analysis(window, "wordcloud")
 
         assert calls == [(60, False, True)]
+
+    def test_chd_data_export_sources_include_native_afc_artifacts(self, tmp_path):
+        from src.ui.main_window import MainWindow
+
+        filenames = [
+            "chd_metadata_profiles.csv",
+            "colored_corpus.txt",
+            "chistable.csv",
+            "afc_row.csv",
+            "afc_col.csv",
+            "row_coords.csv",
+            "col_coords.csv",
+            "afc_facteur.csv",
+            "AFC2DL.png_notplotted.csv",
+            "eigenvalues.csv",
+            "manifest.json",
+        ]
+        paths = {}
+        for name in filenames:
+            path = tmp_path / name
+            path.write_text("data", encoding="utf-8")
+            paths[name] = path
+
+        result = SimpleNamespace(
+            metadata_profiles_path=paths["chd_metadata_profiles.csv"],
+            colored_corpus_path=paths["colored_corpus.txt"],
+            chistable_path=paths["chistable.csv"],
+            afc_row_path=paths["afc_row.csv"],
+            afc_col_path=paths["afc_col.csv"],
+            row_coords_path=paths["row_coords.csv"],
+            col_coords_path=paths["col_coords.csv"],
+            afc_facteur_path=paths["afc_facteur.csv"],
+            afc2dl_notplotted_path=paths["AFC2DL.png_notplotted.csv"],
+            eigenvalues_path=paths["eigenvalues.csv"],
+            manifest_path=paths["manifest.json"],
+            class_text_paths={},
+        )
+        window = MainWindow.__new__(MainWindow)
+        sources = window._get_data_export_sources("chd", result=result, metadata={})
+
+        exported_names = {source.name for source in sources}
+        assert set(filenames).issubset(exported_names)
 
     def test_get_image_gallery_for_lda_uses_fixed_labels(self, tmp_path):
         from PIL import Image

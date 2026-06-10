@@ -16,13 +16,24 @@ CONVERSATIONAL_PT_STOPWORDS: Set[str] = {
     "agora",
     "ai",
     "aí",
+    "além",
+    "alem",
     "ali",
     "assim",
     "aqui",
+    "coisa",
+    "coisas",
+    "comigo",
+    "conosco",
+    "contigo",
     "daí",
     "dai",
+    "desta",
+    "deste",
+    "disto",
     "entao",
     "então",
+    "enquanto",
     "gente",
     "hoje",
     "la",
@@ -38,6 +49,7 @@ CONVERSATIONAL_PT_STOPWORDS: Set[str] = {
     "sim",
     "tipo",
     "tudo",
+    "vosco",
 }
 
 _TOKEN_CHARS = re.compile(r"^[\wÀ-ÿ_-]+$", re.UNICODE)
@@ -55,6 +67,15 @@ VISUAL_ALLOWLIST: Set[str] = {
 VISUAL_EXTRA_STOPWORDS: Set[str] = {
     "ainda",
     "si",
+}
+
+CHD_N_PREFIX_ARTIFACT_SUFFIXES: Set[str] = {
+    "acho",
+    "palestrante",
+    "terminar",
+    "transcrever",
+    "voce",
+    "voces",
 }
 
 
@@ -184,3 +205,23 @@ def is_visual_content_term(
         return len(content_parts) >= max(1, len(folded_parts) - 1)
 
     return not is_stopword_like(normalized, extra_stopwords=extra_stopwords, lexicon=lexicon)
+
+
+def is_chd_visual_content_term(
+    token: object,
+    *,
+    extra_stopwords: Optional[Iterable[object]] = None,
+    lexicon: Optional[Lexicon] = None,
+) -> bool:
+    """Strict visual gate for CHD profiles and AFC labels."""
+    normalized = normalize_policy_token(token)
+    folded = fold_policy_token(normalized)
+    if not is_visual_content_term(normalized, extra_stopwords=extra_stopwords, lexicon=lexicon):
+        return False
+    if folded.startswith("nao") and len(folded) > 3:
+        return False
+    if folded.startswith("n") and len(folded) > 4:
+        suffix = folded[1:]
+        if suffix in default_stopwords() or suffix in CHD_N_PREFIX_ARTIFACT_SUFFIXES:
+            return False
+    return True

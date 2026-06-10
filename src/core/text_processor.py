@@ -143,6 +143,7 @@ class TextProcessor:
         # Build document index
         self.doc_ids = [uce_id for uce_id, _ in uce_texts]
         self._doc_to_idx = {doc_id: idx for idx, doc_id in enumerate(self.doc_ids)}
+        use_index_counts = self._has_reliable_uce_index(self.doc_ids)
         
         # Build sparse matrix using COO format for efficiency
         rows = []
@@ -150,7 +151,12 @@ class TextProcessor:
         data = []
         
         for doc_idx, (uce_id, text) in enumerate(uce_texts):
-            word_counts = self._count_words(text, use_lemmas)
+            word_counts = self._count_words_for_uce(
+                uce_id,
+                text,
+                use_lemmas,
+                prefer_index=use_index_counts,
+            )
             for word, count in word_counts.items():
                 if word in self._word_to_idx:
                     rows.append(doc_idx)
@@ -370,6 +376,62 @@ class TextProcessor:
         self.vocabulary.sort()
         self._word_to_idx = {word: idx for idx, word in enumerate(self.vocabulary)}
     
+    def _has_reliable_uce_index(self, doc_ids: List[int]) -> bool:
+        """Return True when corpus word->UCE indexes cover the current DTM rows."""
+        index = getattr(self.corpus, "idformesuces", None) or {}
+        if not index or not doc_ids:
+            return False
+        expected = {int(doc_id) for doc_id in doc_ids}
+        indexed: set[int] = set()
+        for uce_counts in index.values():
+            for raw_uce_id, count in (uce_counts or {}).items():
+                try:
+                    if int(count or 0) > 0:
+                        indexed.add(int(raw_uce_id))
+                except Exception:
+                    continue
+        covered = len(expected.intersection(indexed))
+        if len(expected) <= 2:
+            return covered == len(expected)
+        return covered / max(1, len(expected)) >= 0.8
+
+    def _count_words_for_uce(
+        self,
+        uce_id: int,
+        text: str,
+        use_lemmas: bool,
+        *,
+        prefer_index: bool = True,
+    ) -> Dict[str, int]:
+        """Count words for a UCE using corpus indexes when available."""
+        indexed_counts = self._count_indexed_words_for_uce(int(uce_id), use_lemmas) if prefer_index else {}
+        if prefer_index and indexed_counts:
+            return indexed_counts
+        return self._count_words(text, use_lemmas)
+
+    def _count_indexed_words_for_uce(self, uce_id: int, use_lemmas: bool) -> Dict[str, int]:
+        """Count terms from corpus.idformesuces, preserving normalized vocabulary."""
+        counts: Dict[str, int] = defaultdict(int)
+        index = getattr(self.corpus, "idformesuces", None) or {}
+        if not index:
+            return {}
+        idformes = self.corpus.make_idformes()
+        for forme_id, uce_counts in index.items():
+            try:
+                count = int((uce_counts or {}).get(int(uce_id), 0) or 0)
+            except Exception:
+                count = 0
+            if count <= 0:
+                continue
+            word = idformes.get(int(forme_id))
+            if word is None:
+                continue
+            token = getattr(word, "lem", None) if use_lemmas else getattr(word, "forme", None)
+            token = str(token or "").strip().lower()
+            if token:
+                counts[token] += count
+        return dict(counts)
+
     def _count_words(self, text: str, use_lemmas: bool) -> Dict[str, int]:
         """Count word occurrences in text."""
         counts: Dict[str, int] = defaultdict(int)

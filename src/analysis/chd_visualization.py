@@ -15,7 +15,7 @@ import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 
 from src.core.chart_theme import ggplot_hue, save_figure
-from src.core.stopword_policy import is_visual_content_term
+from src.core.stopword_policy import is_chd_visual_content_term
 
 
 ProfileRow = Tuple[str, float, int, float, str]
@@ -98,26 +98,29 @@ def _tree_depth(node: Optional[_TreeNode]) -> int:
     return 1 + max((_tree_depth(child) for child in node.children or []), default=0)
 
 
-def _filter_profile_rows(rows: Iterable[ProfileRow], *, limit: int) -> tuple[List[str], int]:
+def _filter_profile_rows(rows: Iterable[ProfileRow], *, limit: int) -> tuple[List[str], int, int]:
     visible: List[str] = []
     removed = 0
+    hidden = 0
     seen: set[str] = set()
+    limit = max(1, min(int(limit), 18))
     for item in rows or []:
         if len(item) < 2:
             continue
         word = str(item[0] or "").strip()
         if not word:
             continue
-        if not is_visual_content_term(word):
+        if not is_chd_visual_content_term(word):
             removed += 1
             continue
         if word.lower() in seen:
             continue
         seen.add(word.lower())
-        visible.append(word)
-        if len(visible) >= limit:
-            break
-    return visible, removed
+        if len(visible) < limit:
+            visible.append(word)
+        else:
+            hidden += 1
+    return visible, removed, hidden
 
 
 def _draw_tree(
@@ -155,7 +158,7 @@ def render_chd_dendrogram(
     output_path: Path,
     layout_path: Path,
     newick: Optional[str] = None,
-    max_terms_per_class: int = 18,
+    max_terms_per_class: int = 16,
 ) -> Path:
     """Render a readable CHD dendrogram and write layout diagnostics."""
     output_path = Path(output_path)
@@ -185,7 +188,7 @@ def render_chd_dendrogram(
     total_segments = float(sum(max(0, int(class_sizes.get(cid, 0))) for cid in order)) or 1.0
 
     fig_width = max(11.0, 2.25 * n_classes)
-    fig_height = 8.8
+    fig_height = max(8.8, 7.2 + min(2.4, max_terms_per_class * 0.05))
     fig, ax = plt.subplots(figsize=(fig_width, fig_height))
     fig.patch.set_facecolor("#FFFFFF")
     ax.set_facecolor("#FFFFFF")
@@ -204,7 +207,7 @@ def render_chd_dendrogram(
         x = x_by_class[cid]
         color = color_by_class[cid]
         pct = (float(class_sizes.get(cid, 0)) / total_segments) * 100.0
-        visible_terms, removed = _filter_profile_rows(
+        visible_terms, removed, hidden_terms_count = _filter_profile_rows(
             profiles.get(cid, []),
             limit=max_terms_per_class,
         )
@@ -244,8 +247,10 @@ def render_chd_dendrogram(
         )
 
         y = 0.43
+        visible_count = max(1, len(visible_terms))
+        term_step = min(0.036, max(0.019, 0.405 / visible_count))
         for rank, word in enumerate(visible_terms):
-            size = max(8.0, 13.5 - rank * 0.22)
+            size = max(7.2, min(11.4, 11.0 - rank * 0.055))
             ax.text(
                 x - rect_w / 2,
                 y,
@@ -255,7 +260,7 @@ def render_chd_dendrogram(
                 fontsize=size,
                 color=color,
             )
-            y -= 0.033
+            y -= term_step
             if y < 0.035:
                 break
 
@@ -267,6 +272,7 @@ def render_chd_dendrogram(
                 "box_center_x": float(x),
                 "percentage": round(float(pct), 4),
                 "visible_terms": visible_terms,
+                "hidden_terms_count": int(hidden_terms_count),
                 "color": color,
             }
         )
