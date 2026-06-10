@@ -1229,7 +1229,7 @@ class TestCHDProfiles:
             monkeypatch.setattr(
                 analysis,
                 "_run_reinert_post_processing",
-                lambda class_sizes, ucecl, params: {
+                lambda class_sizes, ucecl, params, **kwargs: {
                     "chistable": chistable,
                     "contout": contout,
                     "afc2dl": native_profile,

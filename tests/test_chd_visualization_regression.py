@@ -87,8 +87,13 @@ def test_chd_dendrogram_limits_visible_terms_to_readable_count(tmp_path) -> None
         assert abs(float(row["leaf_x"]) - float(row["label_center_x"])) <= 1.0
 
 
-def test_chd_rejects_three_classes_when_target_is_five(tmp_path, monkeypatch) -> None:
-    from src.analysis.chd_reinert import CHDAnalysis, CHDAnalysisError, CHDResult
+def test_chd_accepts_three_classes_when_target_is_five(tmp_path, monkeypatch, caplog) -> None:
+    """A native run that legitimately emerges with fewer-than-target classes is a
+    real result: it must be accepted (with a warning), never rejected. Rejecting
+    it triggered the artificial hclust fallback that produced the blank AFC."""
+    import logging
+
+    from src.analysis.chd_reinert import CHDAnalysis, CHDResult
 
     analysis = CHDAnalysis(MagicMock(), tmp_path)
 
@@ -101,8 +106,8 @@ def test_chd_rejects_three_classes_when_target_is_five(tmp_path, monkeypatch) ->
 
     monkeypatch.setattr(analysis, "_run_single_pipeline", fake_pipeline)
 
-    with pytest.raises(CHDAnalysisError) as excinfo:
-        analysis.run(
+    with caplog.at_level(logging.WARNING):
+        result = analysis.run(
             {
                 "analysis_mode": "strict",
                 "strict_iramuteq_clone": True,
@@ -113,4 +118,34 @@ def test_chd_rejects_three_classes_when_target_is_five(tmp_path, monkeypatch) ->
             }
         )
 
-    assert "abaixo do mínimo esperado (5)" in str(excinfo.value)
+    assert result.n_classes == 3
+    # The shortfall is surfaced transparently, not silently nor as an error.
+    assert any("abaixo do alvo de 5" in rec.getMessage() for rec in caplog.records)
+
+
+def test_chd_rejects_single_class_as_degenerate(tmp_path, monkeypatch) -> None:
+    """Fewer than 2 classes is genuinely degenerate and must still raise."""
+    from src.analysis.chd_reinert import CHDAnalysis, CHDAnalysisError, CHDResult
+
+    analysis = CHDAnalysis(MagicMock(), tmp_path)
+
+    def fake_pipeline(_config):
+        return CHDResult(
+            n_classes=1,
+            profiles={1: [("termo", 4.0, 6, 30.0, "+")]},
+            class_sizes={1: 25},
+        )
+
+    monkeypatch.setattr(analysis, "_run_single_pipeline", fake_pipeline)
+
+    with pytest.raises(CHDAnalysisError):
+        analysis.run(
+            {
+                "analysis_mode": "strict",
+                "strict_iramuteq_clone": True,
+                "use_native_chd": True,
+                "native_fallback_legacy": False,
+                "classif_mode": 1,
+                "nb_classes": 5,
+            }
+        )

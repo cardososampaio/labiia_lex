@@ -597,6 +597,9 @@ class CHDAnalysis:
 
     def _run_single_pipeline(self, config: Dict[str, Any]) -> CHDResult:
         """Run one CHD script execution (native or legacy depending on config)."""
+        # Drop any IRaMuTeQ artifacts from a previous attempt so this run's
+        # freshly written n1/Contout/AFC cannot be mixed with stale files.
+        self._clear_stale_iramuteq_artifacts()
         files = self._prepare_data(config)
         self._validate_native_chd_inputs(files, config)
         script_path = self._generate_script(files, config)
@@ -613,6 +616,9 @@ class CHDAnalysis:
         3) Run CHD in R for each matrix.
         4) Cross class assignments (class_a, class_b) to form final classes.
         """
+        # Double mode runs R in double_a/ and double_b/ subdirs; n1/Contout are
+        # rebuilt in the main output_dir. Clear stale family artifacts first.
+        self._clear_stale_iramuteq_artifacts()
         strict_mode = bool(params.get("strict_iramuteq_clone", True))
         min_freq = int(params.get("min_freq", 2))
         active_only = bool(params.get("active_only", True))
@@ -1298,6 +1304,10 @@ class CHDAnalysis:
                     if uce_ids
                 }
 
+        # True only when the classification came from the native R n1.csv just
+        # written in this output_dir; that file may then be trusted verbatim.
+        from_native_n1 = bool(class_sizes)
+
         clusters_path = self.output_dir / "clusters.csv"
         should_try_clusters = (
             (not class_sizes)
@@ -1332,6 +1342,9 @@ class CHDAnalysis:
             ):
                 class_sizes = cluster_sizes
                 self._class_uce_map = cluster_map
+                # clusters.csv is NOT the native n1.csv classification; n1 must
+                # be regenerated from this map before post-processing.
+                from_native_n1 = False
 
         dendro_name = str(params.get("graph_out", "dendrogramme.png"))
         dendrogram_path = self.output_dir / dendro_name
@@ -1342,7 +1355,9 @@ class CHDAnalysis:
         if not dendrogram_path.exists():
             dendrogram_path = None
 
-        return self._build_result(class_sizes, params, dendrogram_path)
+        return self._build_result(
+            class_sizes, params, dendrogram_path, trust_existing_n1=from_native_n1
+        )
 
     @staticmethod
     def _read_assignment_rows(path: Path) -> List[Tuple[Optional[int], int]]:
@@ -1443,8 +1458,14 @@ class CHDAnalysis:
         class_sizes: Dict[int, int],
         params: Dict[str, Any],
         dendrogram_path: Optional[Path],
+        trust_existing_n1: bool = False,
     ) -> CHDResult:
-        """Build final CHD result with profiles and metadata associations."""
+        """Build final CHD result with profiles and metadata associations.
+
+        ``trust_existing_n1`` is True only when the native R pipeline just wrote
+        a consistent n1.csv in this output_dir; every other path regenerates it
+        from the current classification (see _run_reinert_post_processing).
+        """
         # CHD class ids start at 1. Drop class 0 / negatives (unclassified noise).
         class_sizes = {
             int(class_id): int(count)
@@ -1498,6 +1519,8 @@ class CHDAnalysis:
                 class_sizes=class_sizes,
                 ucecl=ucecl,
                 params=params,
+                trust_existing_n1=trust_existing_n1,
+                sorted_class_ids=sorted_class_ids,
             )
         except CHDAnalysisError as exc:
             if strict_clone:
@@ -1841,6 +1864,8 @@ class CHDAnalysis:
         class_sizes: Dict[int, int],
         ucecl: List[List[int]],
         params: Dict[str, Any],
+        trust_existing_n1: bool = False,
+        sorted_class_ids: Optional[List[int]] = None,
     ) -> Dict[str, Path]:
         """
         Execute IRaMuTeQ Reinert post-processing (profiles + AFC2D*).
@@ -1848,6 +1873,14 @@ class CHDAnalysis:
         Mirrors textreinert.py second stage:
         - build Contout / ContSupOut / ContEtOut,
         - run ReinertTxtProf-equivalent R script.
+
+        n1.csv MUST describe the SAME classification used to build Contout.
+        - trust_existing_n1=True: the native R pipeline just wrote a consistent
+          n1.csv in this output_dir (reference path) — keep it verbatim.
+        - trust_existing_n1=False: any other path (double mode, ported engine,
+          retry) regenerates n1.csv from the current class map so a stale n1.csv
+          from an earlier attempt cannot corrupt the chi-square table (the root
+          cause of the blank-AFC bug). Either way we validate consistency below.
         """
         clnb = len([cid for cid in class_sizes.keys() if int(cid) > 0])
         if clnb <= 0:
@@ -1858,14 +1891,24 @@ class CHDAnalysis:
             )
 
         n1_path = self.output_dir / "n1.csv"
-        if not n1_path.exists():
-            self._write_n1_from_class_map(n1_path)
+        if not trust_existing_n1 or not n1_path.exists():
+            # Regenerate n1 from the EXACT ucecl used to build Contout, so class
+            # labels (1..clnb) line up with the Contout columns.
+            if sorted_class_ids is None:
+                sorted_class_ids = [cid for cid in sorted(class_sizes) if int(cid) > 0]
+            self._write_n1_from_ucecl(n1_path, ucecl, sorted_class_ids)
         if not n1_path.exists():
             raise CHDAnalysisError(
                 what="Arquivo base da CHD não encontrado para pós-processamento.",
                 why=f"Arquivo ausente: {n1_path}",
                 how="Execute a CHD novamente para regenerar os artefatos de classificação.",
             )
+
+        # Hard consistency guard: n1 classes must be exactly {1..clnb} and the
+        # row count must match the number of UCEs that feed Contout. A mismatch
+        # means artifacts from different classifications got mixed — fail loudly
+        # instead of producing Inf chi-square and a blank AFC.
+        self._validate_n1_consistency(n1_path, clnb, ucecl)
 
         min_freq = int(params.get("min_freq", self.DEFAULT_PARAMS.get("min_freq", 2)))
         if bool(params.get("strict_iramuteq_clone", True)) and min_freq < 3:
@@ -1977,6 +2020,129 @@ class CHDAnalysis:
             writer.writerow(["", "x"])
             for idx, (_uce_id, class_id) in enumerate(assignments, start=1):
                 writer.writerow([idx, class_id])
+
+    def _write_n1_from_ucecl(
+        self,
+        output_path: Path,
+        ucecl: List[List[int]],
+        sorted_class_ids: List[int],
+    ) -> None:
+        """Write n1.csv from the SAME ucecl used to build Contout.
+
+        Class labels are remapped to contiguous 1..clnb in the order of
+        ``sorted_class_ids`` so they line up with the Contout columns (which
+        are emitted in that same order). This is what keeps the chi-square
+        table finite: every Contout column has a matching, non-empty n1 class.
+        """
+        assignments: List[Tuple[int, int]] = []
+        for position, uce_ids in enumerate(ucecl, start=1):
+            for uce_id in uce_ids:
+                try:
+                    assignments.append((int(uce_id), position))
+                except (TypeError, ValueError):
+                    continue
+        if not assignments:
+            return
+        assignments.sort(key=lambda item: item[0])
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        with output_path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file, delimiter=";")
+            writer.writerow(["", "x"])
+            for idx, (_uce_id, class_label) in enumerate(assignments, start=1):
+                writer.writerow([idx, class_label])
+
+    def _validate_n1_consistency(
+        self,
+        n1_path: Path,
+        clnb: int,
+        ucecl: List[List[int]],
+    ) -> None:
+        """Fail loudly when n1.csv does not match the Contout classification.
+
+        Guards against the blank-AFC bug: a stale n1.csv (from a previous CHD
+        attempt) paired with a freshly built Contout produced empty classes,
+        Inf chi-square and an aborted (blank) AFC plot. Here we refuse to run
+        the R post-processing unless n1 is internally coherent.
+        """
+        distinct: set = set()
+        n_rows = 0
+        try:
+            with n1_path.open("r", encoding="utf-8", newline="") as file:
+                reader = csv.reader(file, delimiter=";")
+                next(reader, None)  # header
+                for row in reader:
+                    if not row:
+                        continue
+                    try:
+                        cls = int(str(row[-1]).strip())
+                    except (TypeError, ValueError):
+                        continue
+                    n_rows += 1
+                    if cls > 0:
+                        distinct.add(cls)
+        except OSError as exc:
+            raise CHDAnalysisError(
+                what="Não foi possível ler n1.csv para validação do pós-processamento.",
+                why=str(exc),
+                how="Execute a CHD novamente para regenerar os artefatos de classificação.",
+            ) from exc
+
+        expected = set(range(1, int(clnb) + 1))
+        if distinct != expected:
+            raise CHDAnalysisError(
+                what="Artefatos CHD inconsistentes para o pós-processamento.",
+                why=(
+                    f"n1.csv contém as classes {sorted(distinct)} mas o perfil espera "
+                    f"clnb={clnb} (classes {sorted(expected)}). Os artefatos vêm de "
+                    "classificações diferentes."
+                ),
+                how="Reexecute a CHD para regenerar n1/Contout a partir da mesma classificação.",
+            )
+
+        expected_rows = sum(len(uces) for uces in ucecl)
+        if expected_rows and n_rows != expected_rows:
+            raise CHDAnalysisError(
+                what="Contagem de UCEs inconsistente entre n1.csv e Contout.",
+                why=f"n1.csv tem {n_rows} linhas mas a classificação corrente tem {expected_rows} UCEs.",
+                how="Reexecute a CHD para regenerar n1/Contout a partir da mesma classificação.",
+            )
+
+    # Output artifacts of the IRaMuTeQ CHD/AFC family. Cleared at the start of
+    # each pipeline attempt so a previous run's files cannot leak into the next.
+    _IRAMUTEQ_STALE_ARTIFACTS = (
+        "n1.csv", "n1-1.csv", "uce.csv", "clusters.csv",
+        "Contout.csv", "ContSupOut.csv", "ContEtOut.csv",
+        "chistable.csv", "ptable.csv", "Profiles.csv", "Antiprofile.csv",
+        "sbyClasseOut.csv", "afc_facteur.csv", "afc_col.csv", "afc_row.csv",
+        "row_coords.csv", "col_coords.csv", "eigenvalues.csv", "RData.RData",
+        "afc2dl_error.txt", "afc2dsl_error.txt", "afc2del_error.txt", "afc2dcl_error.txt",
+    )
+    _IRAMUTEQ_STALE_GLOBS = (
+        "AFC2D*.png", "AFC2D*.svg", "AFC2D*_notplotted.csv",
+    )
+
+    def _clear_stale_iramuteq_artifacts(self) -> None:
+        """Remove leftover IRaMuTeQ CHD/AFC output files from a prior attempt.
+
+        Only OUTPUT artifacts are removed; CHD inputs (TableUc1.csv, listuce1.csv,
+        generated R scripts) are left untouched. Missing files are ignored.
+        """
+        out_dir = self.output_dir
+        if not out_dir or not Path(out_dir).exists():
+            return
+        for name in self._IRAMUTEQ_STALE_ARTIFACTS:
+            try:
+                (Path(out_dir) / name).unlink()
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                self._logger.debug("Não foi possível remover artefato antigo %s: %s", name, exc)
+        for pattern in self._IRAMUTEQ_STALE_GLOBS:
+            for stale in Path(out_dir).glob(pattern):
+                try:
+                    stale.unlink()
+                except OSError as exc:
+                    self._logger.debug("Não foi possível remover %s: %s", stale, exc)
 
     def _read_profiles_from_reinert_tables(
         self,

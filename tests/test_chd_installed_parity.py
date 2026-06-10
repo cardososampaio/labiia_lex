@@ -14,7 +14,11 @@ from src.core.config_manager import ConfigManager
 def test_chd_defaults_match_installed_baseline():
     defaults = ConfigManager.DEFAULT_ANALYSIS_DEFAULTS["chd"]
     assert defaults["n_classes"] == 5
-    assert defaults["min_classes"] == 5
+    # min_classes is a FLOOR (degenerate guard), not the target. The installed
+    # baseline ran with no explicit min_classes and nbcl_p1=10; coupling the
+    # floor to the target was the WIP regression that broke the dense AFC.
+    assert defaults["min_classes"] == 2
+    assert defaults["nbcl_p1"] == 10
     assert defaults["use_native_chd"] is True
     assert defaults["native_fallback_legacy"] is True
     assert defaults["strict_iramuteq_clone"] is True
@@ -25,7 +29,9 @@ def test_chd_defaults_match_installed_baseline():
 def test_chd_runtime_defaults_match_installed_baseline():
     defaults = CHDAnalysis.DEFAULT_PARAMS
     assert defaults["nb_classes"] == 5
-    assert defaults["min_classes"] == 5
+    # Floor of 2 + phase-1 over-segmentation of 10 (IRaMuTeQ convention).
+    assert defaults["min_classes"] == 2
+    assert defaults["nbcl_p1"] == 10
     assert defaults["native_fallback_legacy"] is True
     assert defaults["width"] == 1400
     assert defaults["height"] == 1000
