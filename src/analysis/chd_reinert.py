@@ -56,6 +56,10 @@ class CHDResult:
     colored_corpus_path: Optional[Path] = None
     class_text_paths: Dict[int, Path] = field(default_factory=dict)
     newick: Optional[str] = None
+    # Which engine produced the classification: "native" (R/IRaMuTeQ Reinert)
+    # or "ported_reinert" (pure-Python Reinert fallback). Surfaced for method
+    # transparency; never "hclust" — that pseudo-CHD was removed from the flow.
+    classification_engine: str = "native"
 
 
 class CHDAnalysisError(Exception):
@@ -138,6 +142,9 @@ class CHDAnalysis:
         self._effective_class_uce_map: Dict[int, List[int]] = {}
         self._last_listuce1_path: Optional[Path] = None
         self._last_listuce2_path: Optional[Path] = None
+        # True when the result came from the ported Reinert engine because the
+        # native R pipeline failed — surfaced in the manifest for transparency.
+        self._fallback_via_ported: bool = False
 
     def _apply_adaptive_active_terms(self, config: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -194,47 +201,10 @@ class CHDAnalysis:
 
         return merged
 
-    @staticmethod
-    def _should_retry_legacy_from_strict(exc: Exception) -> bool:
-        """
-        Return True when strict mode should retry in legacy-safe mode.
-
-        This targets known strict-mode failure classes where a controlled
-        fallback restores historical CHD behavior without changing defaults.
-        """
-        text = str(exc or "").strip().lower()
-        if not text:
-            return False
-        known_fragments = (
-            "strict_stopword_filter=true",
-            "lexico nao esta carregado",
-            "filtro agressivo de stopwords",
-            "nenhuma classe chd valida foi gerada",
-            "pipeline chd nativo retornou classes insuficientes",
-            "nao retornou classes validas",
-            "classes insuficientes",
-            "clusters insuficientes",
-            "too many dimensions",
-            "matriz chd nativa degenerada",
-            "matriz degenerada",
-            "linhas zeradas",
-            "colunas zeradas",
-            "linha(s)",
-            "nao vazias apos os filtros",
-        )
-        return any(fragment in text for fragment in known_fragments)
-
-    def _build_legacy_retry_config(self, config: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Build a controlled retry configuration for strict CHD failures.
-        """
-        fallback = dict(config or {})
-        fallback["analysis_mode"] = "legacy"
-        fallback["strict_iramuteq_clone"] = False
-        fallback["use_native_chd"] = False
-        fallback["native_fallback_legacy"] = True
-        fallback["strict_stopword_filter"] = False
-        return fallback
+    # NOTE: _should_retry_legacy_from_strict / _build_legacy_retry_config were
+    # removed. They routed strict-mode failures into a generic hclust/cutree
+    # "CHD" that fabricated the requested class count and corrupted the AFC de
+    # Perfis. The fallback is now the ported Reinert engine (see run()).
 
     def run(self, params: Optional[Dict[str, Any]] = None) -> CHDResult:
         """
@@ -271,146 +241,108 @@ class CHDAnalysis:
         try:
             classif_mode = int(config.get("classif_mode", 1))
             use_native = bool(config.get("use_native_chd", True))
-            native_fallback = bool(config.get("native_fallback_legacy", True))
 
+            # ----------------------------------------------------------------
+            # CHD fallback policy (Reinert only — NEVER a generic hclust/cutree
+            # pseudo-CHD). Order:
+            #   1) Native R Reinert (IRaMuTeQ scripts)   — primary path
+            #   2) Ported Reinert engine (pure Python)   — true fallback
+            #   3) CHDAnalysisError                       — no third fallback
+            # The hclust template that used to "guarantee" the class count is no
+            # longer reachable from the CHD flow; it fabricated degenerate
+            # classes and corrupted the AFC de Perfis.
+            # ----------------------------------------------------------------
+            native_error: Optional[Exception] = None
             if use_native and classif_mode in {0, 1, 2}:
                 try:
-                    result = self._run_single_pipeline(config)
-                    if result.n_classes < min_classes_required:
+                    result = self._run_native_chd(config, classif_mode)
+                    if result.n_classes < 2:
                         raise CHDAnalysisError(
-                            what="Pipeline CHD nativo retornou classes insuficientes.",
-                            why=(
-                                f"Foram detectadas {result.n_classes} classe(s), "
-                                f"abaixo do mínimo esperado ({min_classes_required})."
-                            ),
-                            how="A análise será reexecutada com fallback legado para recuperar estabilidade.",
+                            what="CHD nativo não gerou classes válidas.",
+                            why=f"Foram detectadas {result.n_classes} classe(s) (mínimo 2).",
+                            how="Ajuste filtros de frequência/segmentação e execute novamente.",
                         )
                     self._warn_if_below_target(result, target_classes)
                     self._last_result = result
                     return result
                 except Exception as exc:
-                    if strict_mode and classif_mode == 0:
-                        # Compatibility fallback for explicit double-mode executions:
-                        # keep strict native as first attempt, but if native artifacts are
-                        # incomplete, retry with the dedicated two-run double pipeline.
+                    # A missing lexicon makes the aggressive (strict) stopword
+                    # filter fail. That is NOT a reason to abandon native Reinert:
+                    # retry once with the filter relaxed (still native Reinert,
+                    # never hclust) before falling back to the ported engine.
+                    if self._is_relaxable_strict_failure(exc):
                         self._logger.warning(
-                            "Native CHD double-mode failed under strict. Retrying explicit double pipeline: %s",
+                            "Filtro estrito de stopwords falhou; repetindo CHD nativo "
+                            "com filtro relaxado: %s",
                             exc,
                         )
+                        relaxed = {
+                            **config,
+                            "strict_stopword_filter": False,
+                            "strict_iramuteq_clone": False,
+                            "analysis_mode": "legacy",
+                        }
                         try:
-                            result = self._run_double_mode(config)
-                            self._last_result = result
-                            return result
-                        except Exception as strict_double_exc:
-                            if self._should_retry_legacy_from_strict(strict_double_exc):
-                                legacy_retry = self._build_legacy_retry_config(config)
-                                self._logger.warning(
-                                    "Strict->legacy fallback acionado no CHD double-mode: %s",
-                                    strict_double_exc,
-                                )
-                                result = self._run_double_mode(legacy_retry)
+                            result = self._run_native_chd(relaxed, classif_mode)
+                            if result.n_classes >= 2:
+                                self._warn_if_below_target(result, target_classes)
                                 self._last_result = result
                                 return result
-                            raise
-                    if strict_mode and self._should_retry_legacy_from_strict(exc):
-                        legacy_retry = self._build_legacy_retry_config(config)
-                        self._logger.warning(
-                            "Strict->legacy fallback acionado no CHD: %s",
-                            exc,
-                        )
-                        if classif_mode == 0:
-                            result = self._run_double_mode(legacy_retry)
-                        else:
-                            result = self._run_single_pipeline(legacy_retry)
-                        if result.n_classes < min_classes_required:
-                            raise CHDAnalysisError(
-                                what="CHD fallback legado retornou classes insuficientes.",
-                                why=(
-                                    f"Foram detectadas {result.n_classes} classe(s), "
-                                    f"abaixo do mínimo esperado ({min_classes_required})."
-                                ),
-                                how="Revise o corpus e os parâmetros de segmentação/frequência.",
+                            native_error = CHDAnalysisError(
+                                what="CHD nativo não gerou classes válidas.",
+                                why=f"Foram detectadas {result.n_classes} classe(s) (mínimo 2).",
+                                how="Ajuste filtros de frequência/segmentação e execute novamente.",
                             )
-                        self._last_result = result
-                        return result
-                    if not native_fallback:
-                        raise
-                    self._logger.warning(
-                        "Native CHD failed, falling back to legacy pipeline: %s",
-                        exc,
-                    )
-                    config = {**config, "use_native_chd": False}
-                    classif_mode = int(config.get("classif_mode", 1))
+                        except Exception as relaxed_exc:
+                            native_error = relaxed_exc
+                    else:
+                        native_error = exc
+                    if native_error is not None:
+                        self._logger.warning(
+                            "CHD nativo (R/IRaMuTeQ) falhou; tentando o engine Reinert "
+                            "portado (Python) como fallback: %s",
+                            native_error,
+                        )
 
-            if classif_mode != 0 and self._can_use_ported_reinert(config):
+            # True Reinert fallback. Works in single mode; an explicit double-mode
+            # request degrades to single-mode Reinert here, which is still a real
+            # Reinert classification (unlike the removed hclust path).
+            if self._can_use_ported_reinert(config):
                 try:
                     result = self._run_legacy_reinert_pipeline(config)
-                    if result.n_classes < min_classes_required:
+                    if result.n_classes < 2:
                         raise CHDAnalysisError(
-                            what="Corpus não permitiu gerar o número esperado de classes CHD.",
-                            why=(
-                                f"Foram detectadas {result.n_classes} classe(s), "
-                                f"abaixo do mínimo esperado ({min_classes_required})."
-                            ),
-                            how="Use um corpus com mais segmentos distintos ou reduza o número desejado de classes.",
+                            what="CHD (engine Reinert portado) não gerou classes válidas.",
+                            why=f"Foram detectadas {result.n_classes} classe(s) (mínimo 2).",
+                            how="Use um corpus com mais segmentos distintos ou reduza o número de classes.",
                         )
+                    self._fallback_via_ported = native_error is not None
+                    self._warn_if_below_target(result, target_classes)
                     self._last_result = result
                     return result
-                except CHDAnalysisError as exc:
-                    if "classe" in (exc.what or "").lower() or "corpus" in (exc.what or "").lower():
-                        raise
-                    self._logger.warning(
-                        "Ported Reinert CHD failed; falling back to R/native pipeline: %s",
-                        exc,
-                    )
-                except Exception as exc:
-                    self._logger.warning(
-                        "Ported Reinert CHD failed; falling back to R/native pipeline: %s",
-                        exc,
-                    )
-
-            try:
-                if classif_mode == 0:
-                    result = self._run_double_mode(config)
-                else:
-                    result = self._run_single_pipeline(config)
-                if result.n_classes < min_classes_required:
-                    raise CHDAnalysisError(
-                        what="CHD retornou classes insuficientes.",
-                        why=(
-                            f"Foram detectadas {result.n_classes} classe(s), "
-                            f"abaixo do mínimo esperado ({min_classes_required})."
-                        ),
-                        how="Ajuste parâmetros de segmentação/frequência e execute novamente.",
-                    )
-            except Exception as exc:
-                if classif_mode != 0:
+                except CHDAnalysisError:
                     raise
-                self._logger.warning(
-                    "Double CHD mode failed. Retrying in simple native mode (classif_mode=1)."
-                )
-                safe_config = {
-                    **config,
-                    "classif_mode": 1,
-                    "use_native_chd": True,
-                    "native_fallback_legacy": True,
-                }
-                try:
-                    result = self._run_single_pipeline(safe_config)
-                except Exception as safe_exc:
-                    if strict_mode and self._should_retry_legacy_from_strict(safe_exc):
-                        legacy_retry = self._build_legacy_retry_config(config)
-                        legacy_retry["classif_mode"] = 1
-                        self._logger.warning(
-                            "Strict->legacy fallback acionado apos retry native simples: %s",
-                            safe_exc,
-                        )
-                        result = self._run_single_pipeline(legacy_retry)
-                    else:
-                        raise exc
-            self._warn_if_below_target(result, target_classes)
-            self._last_result = result
-            return result
+                except Exception as exc:
+                    raise CHDAnalysisError(
+                        what="Falha ao executar a CHD (engine Reinert portado).",
+                        why=str(exc),
+                        how="Verifique o corpus e os parâmetros e execute novamente.",
+                    ) from exc
+
+            # Nothing usable remained — surface the original native failure.
+            if isinstance(native_error, CHDAnalysisError):
+                raise native_error
+            if native_error is not None:
+                raise CHDAnalysisError(
+                    what="Falha ao executar a analise CHD.",
+                    why=str(native_error),
+                    how="Verifique o corpus e os parametros fornecidos e tente novamente.",
+                ) from native_error
+            raise CHDAnalysisError(
+                what="Nenhum pipeline CHD pôde ser executado.",
+                why="O caminho nativo está desativado e o engine portado não é aplicável a este corpus.",
+                how="Habilite o CHD nativo ou forneça um corpus com mais segmentos.",
+            )
         except CHDAnalysisError:
             raise
         except Exception as exc:
@@ -557,6 +489,7 @@ class CHDAnalysis:
             colored_corpus_path=result.colored_corpus_path,
             class_text_paths=result.class_text_paths,
             newick=result.tree_newick,
+            classification_engine="ported_reinert",
         )
 
     @staticmethod
@@ -605,6 +538,31 @@ class CHDAnalysis:
         script_path = self._generate_script(files, config)
         self._execute_script(script_path)
         return self._parse_results(config)
+
+    def _run_native_chd(self, config: Dict[str, Any], classif_mode: int) -> CHDResult:
+        """Dispatch the native R Reinert pipeline (single or double mode)."""
+        if classif_mode == 0:
+            return self._run_double_mode(config)
+        return self._run_single_pipeline(config)
+
+    @staticmethod
+    def _is_relaxable_strict_failure(exc: Exception) -> bool:
+        """True for strict-mode failures fixable by relaxing the stopword filter.
+
+        These are environment/lexicon issues (not a degenerate corpus), so the
+        correct response is to retry NATIVE Reinert with the aggressive stopword
+        filter disabled — never to switch to a generic hclust pseudo-CHD.
+        """
+        text = str(exc or "").strip().lower()
+        if not text:
+            return False
+        fragments = (
+            "strict_stopword_filter=true",
+            "lexico nao esta carregado",
+            "léxico nao esta carregado",
+            "filtro agressivo de stopwords",
+        )
+        return any(fragment in text for fragment in fragments)
 
     def _run_double_mode(self, params: Dict[str, Any]) -> CHDResult:
         """

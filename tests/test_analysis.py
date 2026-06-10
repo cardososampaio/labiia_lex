@@ -1162,29 +1162,36 @@ class TestCHDProfiles:
             assert diagnostics["degenerate"] is True
             assert (output_dir / "chd_matrix_diagnostics.json").exists()
 
-    def test_strict_chd_retries_legacy_when_native_r_reports_too_many_dimensions(self, sample_corpus, monkeypatch):
-        """Native R 'Too many dimensions!' should be treated as recoverable."""
+    def test_strict_chd_falls_back_to_ported_reinert_when_native_fails(self, sample_corpus, monkeypatch):
+        """Native R 'Too many dimensions!' is recoverable via the PORTED Reinert
+        engine — never via a generic hclust pseudo-CHD."""
         from src.analysis.chd_reinert import CHDAnalysisError, CHDResult
 
         with tempfile.TemporaryDirectory() as tmpdir:
             analysis = CHDAnalysis(sample_corpus, Path(tmpdir))
-            calls = {"count": 0}
+            native_calls = {"count": 0}
+            ported_calls = {"count": 0}
 
             def fake_single(config):
-                calls["count"] += 1
-                if calls["count"] == 1:
-                    raise CHDAnalysisError(
-                        what="Falha na execucao do script CHD.",
-                        why="Error in boostana(...): Too many dimensions!",
-                        how="Verifique os pacotes R necessarios.",
-                    )
+                native_calls["count"] += 1
+                raise CHDAnalysisError(
+                    what="Falha na execucao do script CHD.",
+                    why="Error in boostana(...): Too many dimensions!",
+                    how="Verifique os pacotes R necessarios.",
+                )
+
+            def fake_ported(config):
+                ported_calls["count"] += 1
                 return CHDResult(
                     n_classes=5,
                     profiles={cid: [("termo", 4.0, 6, 30.0, "+")] for cid in range(1, 6)},
                     class_sizes={cid: 2 for cid in range(1, 6)},
+                    classification_engine="ported_reinert",
                 )
 
             monkeypatch.setattr(analysis, "_run_single_pipeline", fake_single)
+            monkeypatch.setattr(analysis, "_can_use_ported_reinert", lambda config: True)
+            monkeypatch.setattr(analysis, "_run_legacy_reinert_pipeline", fake_ported)
 
             result = analysis.run(
                 {
@@ -1193,12 +1200,15 @@ class TestCHDProfiles:
                     "use_native_chd": True,
                     "classif_mode": 1,
                     "nb_classes": 5,
-                    "min_classes": 5,
                 }
             )
 
             assert result.n_classes == 5
-            assert calls["count"] == 2
+            # Native attempted once (no hclust retry), then the ported engine ran.
+            assert native_calls["count"] == 1
+            assert ported_calls["count"] == 1
+            assert result.classification_engine == "ported_reinert"
+            assert analysis._fallback_via_ported is True
 
     def test_build_result_keeps_native_artifacts_and_exposes_phylogram_in_official_profile(self, sample_corpus, monkeypatch):
         """Official/native CHD keeps the native dendrogram primary and exposes the readable phylogram separately."""
