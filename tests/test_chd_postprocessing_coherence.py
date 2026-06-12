@@ -87,6 +87,41 @@ def test_validate_n1_consistency_raises_on_row_count_mismatch(tmp_path):
         chd._validate_n1_consistency(n1, clnb=3, ucecl=[[1, 2], [3, 4], [5, 6, 7]])
 
 
+def test_native_n1_with_class_zero_rows_is_accepted(tmp_path):
+    """Regression for the real-corpus run of 2026-06-12: the NATIVE n1.csv keeps
+    class-0 (unclassified) rows, so its row count never matches ucecl (which has
+    classified UCEs only). With check_row_count=False it must validate fine —
+    rejecting it sent a perfectly good 5-class native run into the ported
+    fallback and the overlapped matplotlib AFC."""
+    import csv as _csv
+
+    chd = _StubCHD(tmp_path)
+    n1 = tmp_path / "n1.csv"
+    # Mimic the native file: 12 rows, classes {0,0,0, 1,1, 2,2, 3,3, 4,4, 5}
+    rows = [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5]
+    with n1.open("w", encoding="utf-8", newline="") as f:
+        writer = _csv.writer(f, delimiter=";")
+        writer.writerow(["", "V1"])
+        for idx, cls in enumerate(rows, start=1):
+            writer.writerow([idx, cls])
+
+    # ucecl holds only the 9 classified UCEs (12 rows - 3 class-0).
+    ucecl = [[10, 11], [20, 21], [30, 31], [40, 41], [50]]
+
+    # Native path (check_row_count=False): must NOT raise.
+    chd._validate_n1_consistency(n1, clnb=5, ucecl=ucecl, check_row_count=False)
+
+    # And the class-set guard still works on the native path: a stale n1 with
+    # only 3 classes against clnb=5 keeps raising even without the row check.
+    with n1.open("w", encoding="utf-8", newline="") as f:
+        writer = _csv.writer(f, delimiter=";")
+        writer.writerow(["", "V1"])
+        for idx, cls in enumerate([0, 1, 1, 2, 2, 3], start=1):
+            writer.writerow([idx, cls])
+    with pytest.raises(CHDAnalysisError):
+        chd._validate_n1_consistency(n1, clnb=5, ucecl=ucecl, check_row_count=False)
+
+
 def test_clear_stale_artifacts_removes_only_family(tmp_path):
     chd = _StubCHD(tmp_path)
     # IRaMuTeQ family (should be removed)

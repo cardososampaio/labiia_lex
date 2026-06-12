@@ -1849,7 +1849,8 @@ class CHDAnalysis:
             )
 
         n1_path = self.output_dir / "n1.csv"
-        if not trust_existing_n1 or not n1_path.exists():
+        n1_regenerated = not trust_existing_n1 or not n1_path.exists()
+        if n1_regenerated:
             # Regenerate n1 from the EXACT ucecl used to build Contout, so class
             # labels (1..clnb) line up with the Contout columns.
             if sorted_class_ids is None:
@@ -1862,11 +1863,14 @@ class CHDAnalysis:
                 how="Execute a CHD novamente para regenerar os artefatos de classificação.",
             )
 
-        # Hard consistency guard: n1 classes must be exactly {1..clnb} and the
-        # row count must match the number of UCEs that feed Contout. A mismatch
-        # means artifacts from different classifications got mixed — fail loudly
-        # instead of producing Inf chi-square and a blank AFC.
-        self._validate_n1_consistency(n1_path, clnb, ucecl)
+        # Hard consistency guard: n1 classes must be exactly {1..clnb} —
+        # a mismatch means artifacts from different classifications got mixed
+        # (the Inf-chi-square / blank-AFC bug). The row-count check only applies
+        # to a regenerated n1: the NATIVE n1 legitimately keeps class-0 rows
+        # (unclassified units), so its length differs from ucecl by design.
+        self._validate_n1_consistency(
+            n1_path, clnb, ucecl, check_row_count=n1_regenerated
+        )
 
         min_freq = int(params.get("min_freq", self.DEFAULT_PARAMS.get("min_freq", 2)))
         if bool(params.get("strict_iramuteq_clone", True)) and min_freq < 3:
@@ -2019,6 +2023,7 @@ class CHDAnalysis:
         n1_path: Path,
         clnb: int,
         ucecl: List[List[int]],
+        check_row_count: bool = True,
     ) -> None:
         """Fail loudly when n1.csv does not match the Contout classification.
 
@@ -2026,6 +2031,13 @@ class CHDAnalysis:
         attempt) paired with a freshly built Contout produced empty classes,
         Inf chi-square and an aborted (blank) AFC plot. Here we refuse to run
         the R post-processing unless n1 is internally coherent.
+
+        ``check_row_count`` must be False for the NATIVE n1.csv: that file
+        legitimately keeps class-0 (unclassified) rows and, in double/UC modes,
+        is indexed by classification units rather than UCEs — so its row count
+        is NOT comparable to ``ucecl`` (which holds classified UCEs only). The
+        class-set check below still applies to both paths and is what catches
+        artifacts mixed from different classifications.
         """
         distinct: set = set()
         n_rows = 0
@@ -2062,13 +2074,14 @@ class CHDAnalysis:
                 how="Reexecute a CHD para regenerar n1/Contout a partir da mesma classificação.",
             )
 
-        expected_rows = sum(len(uces) for uces in ucecl)
-        if expected_rows and n_rows != expected_rows:
-            raise CHDAnalysisError(
-                what="Contagem de UCEs inconsistente entre n1.csv e Contout.",
-                why=f"n1.csv tem {n_rows} linhas mas a classificação corrente tem {expected_rows} UCEs.",
-                how="Reexecute a CHD para regenerar n1/Contout a partir da mesma classificação.",
-            )
+        if check_row_count:
+            expected_rows = sum(len(uces) for uces in ucecl)
+            if expected_rows and n_rows != expected_rows:
+                raise CHDAnalysisError(
+                    what="Contagem de UCEs inconsistente entre n1.csv e Contout.",
+                    why=f"n1.csv tem {n_rows} linhas mas a classificação corrente tem {expected_rows} UCEs.",
+                    how="Reexecute a CHD para regenerar n1/Contout a partir da mesma classificação.",
+                )
 
     # Output artifacts of the IRaMuTeQ CHD/AFC family. Cleared at the start of
     # each pipeline attempt so a previous run's files cannot leak into the next.
