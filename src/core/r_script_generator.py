@@ -597,6 +597,17 @@ source("${script_chdtxt}", encoding = "utf8")
 source("${script_anacor}", encoding = "utf8")
 source("${script_rgraph}", encoding = "utf8")
 
+# Paleta de classes padrao do produto (ggplot hue: HCL C=100, L=65) — mesma de
+# chart_theme.ggplot_hue (YAKE/LDA/heatmap). Sobrescreve o rainbow() usado por
+# plot.dendropr para que as cores das classes no dendrograma R coincidam com a
+# AFC de Perfis e com os graficos Python, sem alterar o clone Rgraph.R.
+rainbow <- function(n, ...) {
+    h <- (15 + 360 * (seq_len(n) - 1) / n) * pi / 180
+    lab <- cbind(65, 100 * cos(h), 100 * sin(h))
+    rgb01 <- grDevices::convertColor(lab, from = "Lab", to = "sRGB", clip = TRUE)
+    grDevices::rgb(rgb01[, 1], rgb01[, 2], rgb01[, 3])
+}
+
 ensure_package <- function(pkg) {
     if (!requireNamespace(pkg, quietly = TRUE)) {
         .lexi_install_pkg(pkg, repos = "https://cloud.r-project.org")
@@ -879,6 +890,17 @@ if (clnb >= 2) {
     ensure_package("ca")
     ensure_package("wordcloud")
     source("${script_rgraph}", encoding = "utf8")
+
+    # Paleta de classes padrao do produto (ggplot hue: HCL C=100, L=65),
+    # identica a chart_theme.ggplot_hue usada em YAKE/LDA/heatmap/dendrograma.
+    # Sobrescreve o rainbow() chamado por make_afc_graph SEM alterar o clone
+    # Rgraph.R (a resolucao do simbolo acontece no ambiente global do script).
+    rainbow <- function(n, ...) {
+        h <- (15 + 360 * (seq_len(n) - 1) / n) * pi / 180
+        lab <- cbind(65, 100 * cos(h), 100 * sin(h))
+        rgb01 <- grDevices::convertColor(lab, from = "Lab", to = "sRGB", clip = TRUE)
+        grDevices::rgb(rgb01[, 1], rgb01[, 2], rgb01[, 3])
+    }
 
     colnames(dataact) <- paste("classe", 1:clnb, sep = " ")
     colnames(datasup) <- paste("classe", 1:clnb, sep = " ")

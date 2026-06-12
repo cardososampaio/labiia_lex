@@ -88,3 +88,16 @@ def test_template_sanitizes_chistabletot_and_writes_markers():
     assert 'writeLines(as.character(e$message), "afc2dl_error.txt")' in src
     for name in ("afc2dsl_error.txt", "afc2del_error.txt", "afc2dcl_error.txt"):
         assert name in src
+
+
+def test_templates_use_product_palette_for_class_colors():
+    """A paleta de classes dos gráficos R (AFC2D* e dendrograma nativo) deve ser
+    a mesma ggplot_hue (Lab, C=100, L=65) usada por YAKE/LDA/heatmap — injetada
+    como override de rainbow() nos scripts gerados, sem alterar Rgraph.R."""
+    src = (ROOT / "src" / "core" / "r_script_generator.py").read_text(encoding="utf-8")
+    assert src.count('grDevices::convertColor(lab, from = "Lab", to = "sRGB", clip = TRUE)') == 2, (
+        "override de rainbow() deve existir nos templates de perfis E do CHD nativo"
+    )
+    # O clone validado Rgraph.R permanece intocado (regra do planejamento).
+    rgraph = (ROOT / "Rscripts" / "Rgraph.R").read_text(encoding="utf-8", errors="replace")
+    assert "convertColor" not in rgraph
