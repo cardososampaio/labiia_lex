@@ -12,7 +12,12 @@ import re
 import unicodedata
 from typing import Dict, List, Optional, Set
 
-from ..core.lexicon import build_portuguese_stopwords_from_lexicon
+from ..core.language_profile import UnsupportedLanguageError, normalize_language
+from ..core.lexicon import (
+    FALLBACK_STOPWORDS_EN,
+    FALLBACK_STOPWORDS_ES,
+    build_stopwords_from_lexicon,
+)
 from ..utils.logger import get_logger
 
 
@@ -165,25 +170,13 @@ class GeneralCleaner:
         'próprios', 'proprios', 'próprias', 'proprias',
     }
     
-    # Stopwords em inglês
-    STOPWORDS_EN: Set[str] = {
-        'a', 'about', 'above', 'after', 'again', 'against', 'all', 'am', 'an', 'and',
-        'any', 'are', 'as', 'at', 'be', 'because', 'been', 'before', 'being', 'below',
-        'between', 'both', 'but', 'by', 'can', 'could', 'did', 'do', 'does', 'doing',
-        'down', 'during', 'each', 'few', 'for', 'from', 'further', 'had', 'has', 'have',
-        'having', 'he', 'her', 'here', 'hers', 'herself', 'him', 'himself', 'his', 'how',
-        'i', 'if', 'in', 'into', 'is', 'it', 'its', 'itself', 'just', 'me', 'more', 'most',
-        'my', 'myself', 'no', 'nor', 'not', 'now', 'of', 'off', 'on', 'once', 'only', 'or',
-        'other', 'our', 'ours', 'ourselves', 'out', 'over', 'own', 'same', 'she', 'should',
-        'so', 'some', 'such', 'than', 'that', 'the', 'their', 'theirs', 'them', 'themselves',
-        'then', 'there', 'these', 'they', 'this', 'those', 'through', 'to', 'too', 'under',
-        'until', 'up', 'very', 'was', 'we', 'were', 'what', 'when', 'where', 'which', 'while',
-        'who', 'whom', 'why', 'will', 'with', 'would', 'you', 'your', 'yours', 'yourself',
-        'yourselves',
-        # Referencias web/academicas
-        'http', 'https', 'www', 'doi', 'issn', 'isbn', 'url', 'html', 'pdf',
-    }
-    
+    # Stopwords em ingles e espanhol - centralizadas em core/lexicon.py
+    # (FALLBACK_STOPWORDS_EN / FALLBACK_STOPWORDS_ES) para evitar duas listas
+    # divergindo com o tempo. STOPWORDS_PT segue sendo a lista historica
+    # desta classe, mantida para nao alterar o comportamento em portugues.
+    STOPWORDS_EN: Set[str] = set(FALLBACK_STOPWORDS_EN)
+    STOPWORDS_ES: Set[str] = set(FALLBACK_STOPWORDS_ES)
+
     # Sufixos para lematização básica em português
     SUFIXOS_PT: List[tuple] = [
         # Verbos
@@ -230,7 +223,8 @@ class GeneralCleaner:
         Inicializa o limpador geral.
         
         Args:
-            idioma: Idioma do texto ('pt' ou 'en').
+            idioma: Idioma do texto ('pt', 'en' ou 'es'). Vazio/None usa 'pt';
+                codigo desconhecido levanta ValueError.
             remover_stopwords: Se True, remove stopwords.
             lematizar: Se True, aplica lematização básica.
             minusculas: Se True, converte para minúsculas.
@@ -240,29 +234,36 @@ class GeneralCleaner:
             stopwords_extras: Conjunto de stopwords adicionais.
         """
         self._logger = get_logger(__name__)
-        self.idioma = idioma
+        # Idioma desconhecido e NAO vazio -> erro explicito (fim do fallback
+        # silencioso para PT). Vazio/None -> "pt", preservando GeneralCleaner().
+        # strict=bool(idioma): so exige codigo valido quando algo foi passado.
+        try:
+            self.idioma = normalize_language(idioma, default="pt", strict=bool(idioma))
+        except UnsupportedLanguageError as exc:
+            raise ValueError(str(exc)) from exc
         self.remover_stopwords = remover_stopwords
         self.lematizar = lematizar
         self.minusculas = minusculas
         self.remover_numeros = remover_numeros
         self.remover_acentos = remover_acentos
         self.tamanho_minimo = tamanho_minimo
-        
-        # Configura stopwords
-        if idioma == 'pt':
-            self.stopwords = self.STOPWORDS_PT.copy()
-            try:
-                self.stopwords.update(build_portuguese_stopwords_from_lexicon())
-            except Exception:
-                self._logger.debug(
-                    "Falha ao carregar stopwords ampliadas do lexico PT.",
-                    exc_info=True,
-                )
-        elif idioma == 'en':
+
+        # Configura stopwords (base por idioma + ampliacao vinda do lexico).
+        if self.idioma == 'en':
             self.stopwords = self.STOPWORDS_EN.copy()
-        else:
+        elif self.idioma == 'es':
+            self.stopwords = self.STOPWORDS_ES.copy()
+        else:  # 'pt' (e 'fr', que ainda usa base PT ate ter lista propria)
             self.stopwords = self.STOPWORDS_PT.copy()
-        
+        try:
+            self.stopwords.update(build_stopwords_from_lexicon(self.idioma))
+        except Exception:
+            self._logger.debug(
+                "Falha ao carregar stopwords ampliadas do lexico %s.",
+                self.idioma,
+                exc_info=True,
+            )
+
         if stopwords_extras:
             self.stopwords.update(stopwords_extras)
     

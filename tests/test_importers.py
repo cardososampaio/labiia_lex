@@ -158,7 +158,31 @@ class TestCorpusCleaner(unittest.TestCase):
     
     def setUp(self) -> None:
         self.cleaner = CorpusCleaner()
-    
+
+    def test_spanish_corpus_does_not_inherit_portuguese_expressions(self) -> None:
+        """Corpus espanhol nao pode receber substituicoes de frases portuguesas."""
+        cleaner = CorpusCleaner(idioma='es', usar_expressoes_padrao=True)
+        origens = [expr for expr, _ in cleaner.expressoes_compostas]
+
+        self.assertNotIn('política pública', origens)
+        self.assertNotIn('saúde pública', origens)
+
+    def test_portuguese_corpus_keeps_its_default_expressions(self) -> None:
+        """Guarda anti-regressao do comportamento PT."""
+        cleaner = CorpusCleaner(idioma='pt', usar_expressoes_padrao=True)
+        origens = [expr for expr, _ in cleaner.expressoes_compostas]
+
+        self.assertIn('política pública', origens)
+
+    def test_symbol_labels_are_localized_per_language(self) -> None:
+        pt = CorpusCleaner(idioma='pt', usar_expressoes_padrao=False)
+        en = CorpusCleaner(idioma='en', usar_expressoes_padrao=False)
+        es = CorpusCleaner(idioma='es', usar_expressoes_padrao=False)
+
+        self.assertIn('por_cento', pt.limpar('50% dos casos'))
+        self.assertIn('percent', en.limpar('50% of cases'))
+        self.assertIn('por_ciento', es.limpar('50% de los casos'))
+
     def test_remove_forbidden_chars(self) -> None:
         """Testa remoção de caracteres proibidos."""
         texto = 'Texto com "aspas" e & comercial'
@@ -378,7 +402,32 @@ class TestGeneralCleaner(unittest.TestCase):
     
     def setUp(self) -> None:
         self.cleaner = GeneralCleaner(idioma='pt')
-    
+
+    def test_default_language_is_portuguese(self) -> None:
+        self.assertEqual(GeneralCleaner().idioma, 'pt')
+
+    def test_spanish_cleaner_removes_spanish_stopwords(self) -> None:
+        cleaner = GeneralCleaner(idioma='es')
+        limpo = cleaner.limpar("El gato esta sobre la mesa del comedor.")
+
+        self.assertNotIn(' el ', ' ' + limpo + ' ')
+        self.assertNotIn(' la ', ' ' + limpo + ' ')
+        self.assertIn('gato', limpo)
+        self.assertIn('mesa', limpo)
+
+    def test_english_cleaner_removes_english_stopwords(self) -> None:
+        cleaner = GeneralCleaner(idioma='en')
+        limpo = cleaner.limpar("The cat is on the table because it wants food.")
+
+        self.assertNotIn(' the ', ' ' + limpo + ' ')
+        self.assertNotIn(' because ', ' ' + limpo + ' ')
+        self.assertIn('cat', limpo)
+        self.assertIn('table', limpo)
+
+    def test_unknown_language_raises_instead_of_silently_using_portuguese(self) -> None:
+        with self.assertRaises(ValueError):
+            GeneralCleaner(idioma='klingon')
+
     def test_tokenization(self) -> None:
         """Testa tokenização básica."""
         texto = "Palavra1, palavra2 e palavra3!"

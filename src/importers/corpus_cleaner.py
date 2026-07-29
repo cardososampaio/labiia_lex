@@ -17,6 +17,7 @@ import re
 import unicodedata
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from ..core.language_profile import normalize_language
 from ..core.lexicon import Lexicon, resolve_expression_path
 from .internet_cleaner import clean_internet_artifacts
 from ..utils.logger import get_logger
@@ -88,6 +89,34 @@ class CorpusCleaner:
         '\ufeff': '',      # BOM
     }
     
+    # Rotulos localizados para simbolos que carregam significado semantico
+    # (percentual, comparadores, fracoes). Os demais simbolos do dicionario
+    # acima (aspas, colchetes, etc.) sao removidos/normalizados de forma
+    # identica em qualquer idioma e nao precisam de variante.
+    _SYMBOL_LABELS_PT: Dict[str, str] = {
+        '%': ' por_cento', '°': ' graus', '½': ' meio', '¼': ' um_quarto',
+        '¾': ' tres_quartos', '≠': ' diferente_de ', '≤': ' menor_ou_igual ',
+        '≥': ' maior_ou_igual ', '±': ' mais_ou_menos ', '×': ' vezes ',
+        '÷': ' dividido_por ', '&': ' e ',
+    }
+    _SYMBOL_LABELS_EN: Dict[str, str] = {
+        '%': ' percent', '°': ' degrees', '½': ' half', '¼': ' one_quarter',
+        '¾': ' three_quarters', '≠': ' not_equal ', '≤': ' less_or_equal ',
+        '≥': ' greater_or_equal ', '±': ' plus_minus ', '×': ' times ',
+        '÷': ' divided_by ', '&': ' and ',
+    }
+    _SYMBOL_LABELS_ES: Dict[str, str] = {
+        '%': ' por_ciento', '°': ' grados', '½': ' medio', '¼': ' un_cuarto',
+        '¾': ' tres_cuartos', '≠': ' distinto_de ', '≤': ' menor_o_igual ',
+        '≥': ' mayor_o_igual ', '±': ' mas_menos ', '×': ' por ',
+        '÷': ' dividido_entre ', '&': ' y ',
+    }
+    _SYMBOL_LABELS_BY_LANGUAGE: Dict[str, Dict[str, str]] = {
+        "pt": _SYMBOL_LABELS_PT,
+        "en": _SYMBOL_LABELS_EN,
+        "es": _SYMBOL_LABELS_ES,
+    }
+
     # Expressões compostas padrão em português
     EXPRESSOES_COMPOSTAS_PADRAO: List[Tuple[str, str]] = [
         # Políticas públicas e governo
@@ -181,7 +210,14 @@ class CorpusCleaner:
         self.remover_acentos = remover_acentos
         self.limpar_dados_internet = bool(limpar_dados_internet)
         self.idioma = idioma
-        
+        self._idioma_canonico = normalize_language(idioma, default="pt")
+        self._caracteres_proibidos_resolvidos: Dict[str, str] = {
+            **self.CARACTERES_PROIBIDOS,
+            **self._SYMBOL_LABELS_BY_LANGUAGE.get(
+                self._idioma_canonico, self._SYMBOL_LABELS_PT
+            ),
+        }
+
         # Combina expressoes em arquivo com customizadas
         if usar_expressoes_padrao:
             self.expressoes_compostas = self._load_default_expressions(idioma)
@@ -199,16 +235,21 @@ class CorpusCleaner:
 
     def _load_default_expressions(self, idioma: str) -> List[Tuple[str, str]]:
         """Carrega expressoes compostas do dicionario externo."""
-        expression_path = resolve_expression_path(idioma or "portuguese")
+        canonical = normalize_language(idioma, default="pt")
+        expression_path = resolve_expression_path(canonical)
         lexicon = Lexicon()
         loaded_map = lexicon.load_expressions(expression_path)
         if loaded_map:
-            # Mantém base interna completa e aplica overrides/adicoes do arquivo externo.
-            merged_map: Dict[str, str] = {
-                str(expr): str(repl)
-                for expr, repl in self.EXPRESSOES_COMPOSTAS_PADRAO
-                if str(expr).strip() and str(repl).strip()
-            }
+            merged_map: Dict[str, str] = {}
+            if canonical == "pt":
+                # Only the Portuguese fallback list is merged as a base: it was
+                # authored for Portuguese corpora and must never leak into
+                # other languages just because their expression file is sparse.
+                merged_map = {
+                    str(expr): str(repl)
+                    for expr, repl in self.EXPRESSOES_COMPOSTAS_PADRAO
+                    if str(expr).strip() and str(repl).strip()
+                }
             for expr, repl in loaded_map.items():
                 key = str(expr or "").strip()
                 value = str(repl or "").strip()
@@ -223,11 +264,23 @@ class CorpusCleaner:
             )
             return list(merged_map.items())
 
-        self._logger.warning(
-            "Arquivo de expressoes nao encontrado ou vazio em %s. Usando fallback interno.",
+        if canonical == "pt":
+            self._logger.warning(
+                "Arquivo de expressoes nao encontrado ou vazio em %s. Usando fallback interno.",
+                expression_path,
+            )
+            return list(self.EXPRESSOES_COMPOSTAS_PADRAO)
+
+        # For non-Portuguese corpora, an empty/missing expression file means
+        # "no default compound expressions". Falling back to the
+        # Portuguese-authored list would corrupt the corpus by substituting
+        # Portuguese phrases inside Spanish/English text.
+        self._logger.info(
+            "Nenhuma expressao composta padrao disponivel para o idioma '%s' (%s vazio ou ausente).",
+            canonical,
             expression_path,
         )
-        return list(self.EXPRESSOES_COMPOSTAS_PADRAO)
+        return []
     
     def limpar(self, texto: str) -> str:
         """
@@ -376,7 +429,7 @@ class CorpusCleaner:
     
     def _substituir_caracteres_proibidos(self, texto: str) -> str:
         """Substitui caracteres não suportados pelo IRaMuTeQ."""
-        for char, substituto in self.CARACTERES_PROIBIDOS.items():
+        for char, substituto in self._caracteres_proibidos_resolvidos.items():
             texto = texto.replace(char, substituto)
         return texto
     
