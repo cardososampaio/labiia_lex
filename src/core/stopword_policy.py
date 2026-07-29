@@ -5,9 +5,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from functools import lru_cache
-from typing import Iterable, Optional, Set
+from typing import Dict, Iterable, Optional, Set
 
-from .lexicon import Lexicon, build_portuguese_stopwords_from_lexicon
+from .language_profile import normalize_language
+from .lexicon import Lexicon, build_stopwords_from_lexicon
 from .stopword_layers import MANDATORY_EXTRA_STOPWORDS, expand_stopword_entry
 
 
@@ -50,6 +51,58 @@ CONVERSATIONAL_PT_STOPWORDS: Set[str] = {
     "tipo",
     "tudo",
     "vosco",
+}
+
+CONVERSATIONAL_EN_STOPWORDS: Set[str] = {
+    "actually",
+    "basically",
+    "guys",
+    "gonna",
+    "gotta",
+    "kinda",
+    "like",
+    "literally",
+    "okay",
+    "ok",
+    "really",
+    "right",
+    "sorta",
+    "stuff",
+    "thing",
+    "things",
+    "uh",
+    "um",
+    "wanna",
+    "well",
+    "yeah",
+}
+
+CONVERSATIONAL_ES_STOPWORDS: Set[str] = {
+    "aja",
+    "ajá",
+    "bueno",
+    "claro",
+    "cosa",
+    "cosas",
+    "digamos",
+    "eh",
+    "entonces",
+    "gente",
+    "mira",
+    "nada",
+    "osea",
+    "oye",
+    "pues",
+    "sea",
+    "tipo",
+    "vale",
+    "ya",
+}
+
+CONVERSATIONAL_STOPWORDS_BY_LANGUAGE: Dict[str, Set[str]] = {
+    "pt": CONVERSATIONAL_PT_STOPWORDS,
+    "en": CONVERSATIONAL_EN_STOPWORDS,
+    "es": CONVERSATIONAL_ES_STOPWORDS,
 }
 
 _TOKEN_CHARS = re.compile(r"^[\wÀ-ÿ_-]+$", re.UNICODE)
@@ -98,18 +151,37 @@ def fold_policy_token(value: object) -> str:
     return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
 
 
-@lru_cache(maxsize=1)
-def default_stopwords() -> frozenset[str]:
-    """Return the bundled PT stopwords plus mandatory conversational noise."""
+@lru_cache(maxsize=8)
+def default_stopwords(language: str = "pt") -> frozenset[str]:
+    """Return the bundled stopwords for `language` plus conversational noise.
+
+    Calling with no argument reproduces the exact Portuguese set this
+    function always returned before multilingual support was added.
+    """
+    canonical = normalize_language(language, default="pt")
     words: Set[str] = set()
-    for token in build_portuguese_stopwords_from_lexicon():
+    for token in build_stopwords_from_lexicon(canonical):
         words.add(normalize_policy_token(token))
         words.add(fold_policy_token(token))
-    for token in MANDATORY_EXTRA_STOPWORDS | CONVERSATIONAL_PT_STOPWORDS:
+    conversational = CONVERSATIONAL_STOPWORDS_BY_LANGUAGE.get(
+        canonical, CONVERSATIONAL_PT_STOPWORDS
+    )
+    for token in MANDATORY_EXTRA_STOPWORDS | conversational:
         for expanded in expand_stopword_entry(token):
             words.add(normalize_policy_token(expanded))
             words.add(fold_policy_token(expanded))
     return frozenset(word for word in words if word)
+
+
+def resolve_stopword_policy_for_language(language: str) -> str:
+    """Pick the TextProcessor stopword_policy matching a corpus language.
+
+    Portuguese keeps the exact "aggressive_pt" behavior (zero regression risk
+    for the overwhelming majority of existing corpora). Every other supported
+    language routes to the generalized "aggressive_lexicon" policy.
+    """
+    canonical = normalize_language(language, default="pt")
+    return "aggressive_pt" if canonical == "pt" else "aggressive_lexicon"
 
 
 def expand_extra_stopwords(values: Optional[Iterable[object]]) -> Set[str]:
@@ -127,13 +199,15 @@ def is_stopword_like(
     *,
     extra_stopwords: Optional[Iterable[object]] = None,
     lexicon: Optional[Lexicon] = None,
+    language: str = "pt",
 ) -> bool:
     """Return True when token should be treated as functional/noise."""
     normalized = normalize_policy_token(token)
     folded = fold_policy_token(normalized)
     if not normalized:
         return True
-    if normalized in default_stopwords() or folded in default_stopwords():
+    stops = default_stopwords(language)
+    if normalized in stops or folded in stops:
         return True
     extras = expand_extra_stopwords(extra_stopwords)
     if normalized in extras or folded in extras:
@@ -148,6 +222,7 @@ def is_content_term(
     *,
     extra_stopwords: Optional[Iterable[object]] = None,
     lexicon: Optional[Lexicon] = None,
+    language: str = "pt",
 ) -> bool:
     """Conservative content-term gate for clouds, semantic maps and keyphrases."""
     normalized = normalize_policy_token(token)
@@ -159,7 +234,12 @@ def is_content_term(
         return False
     if not _TOKEN_CHARS.match(normalized):
         return False
-    if is_stopword_like(normalized, extra_stopwords=extra_stopwords, lexicon=lexicon):
+    if is_stopword_like(
+        normalized,
+        extra_stopwords=extra_stopwords,
+        lexicon=lexicon,
+        language=language,
+    ):
         return False
     return True
 
@@ -173,6 +253,7 @@ def is_visual_content_term(
     *,
     extra_stopwords: Optional[Iterable[object]] = None,
     lexicon: Optional[Lexicon] = None,
+    language: str = "pt",
 ) -> bool:
     """Strict gate for terms displayed in charts, labels and interpretation tables."""
     normalized = normalize_policy_token(token)
@@ -189,7 +270,9 @@ def is_visual_content_term(
         return False
     if not _TOKEN_CHARS.match(normalized):
         return False
-    visual_stops = default_stopwords() | {fold_policy_token(item) for item in VISUAL_EXTRA_STOPWORDS}
+    visual_stops = default_stopwords(language) | {
+        fold_policy_token(item) for item in VISUAL_EXTRA_STOPWORDS
+    }
     if folded in visual_stops or normalized in visual_stops:
         return False
 
@@ -204,7 +287,12 @@ def is_visual_content_term(
         ]
         return len(content_parts) >= max(1, len(folded_parts) - 1)
 
-    return not is_stopword_like(normalized, extra_stopwords=extra_stopwords, lexicon=lexicon)
+    return not is_stopword_like(
+        normalized,
+        extra_stopwords=extra_stopwords,
+        lexicon=lexicon,
+        language=language,
+    )
 
 
 def is_chd_visual_content_term(
@@ -212,16 +300,29 @@ def is_chd_visual_content_term(
     *,
     extra_stopwords: Optional[Iterable[object]] = None,
     lexicon: Optional[Lexicon] = None,
+    language: str = "pt",
 ) -> bool:
     """Strict visual gate for CHD profiles and AFC labels."""
+    canonical_language = normalize_language(language, default="pt")
     normalized = normalize_policy_token(token)
     folded = fold_policy_token(normalized)
-    if not is_visual_content_term(normalized, extra_stopwords=extra_stopwords, lexicon=lexicon):
+    if not is_visual_content_term(
+        normalized,
+        extra_stopwords=extra_stopwords,
+        lexicon=lexicon,
+        language=canonical_language,
+    ):
         return False
+    # The "n"/"nao" prefix rules below strip Portuguese transcription
+    # artifacts (e.g. "naoacho" glued by the segmenter). They are Portuguese
+    # morphology and must not fire on English/Spanish words such as
+    # "nature" or "naciones".
+    if canonical_language != "pt":
+        return True
     if folded.startswith("nao") and len(folded) > 3:
         return False
     if folded.startswith("n") and len(folded) > 4:
         suffix = folded[1:]
-        if suffix in default_stopwords() or suffix in CHD_N_PREFIX_ARTIFACT_SUFFIXES:
+        if suffix in default_stopwords(canonical_language) or suffix in CHD_N_PREFIX_ARTIFACT_SUFFIXES:
             return False
     return True
