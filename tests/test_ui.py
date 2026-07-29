@@ -113,6 +113,59 @@ class TestDialogImports:
             except Exception:
                 pass
     
+    def test_multiword_dialog_keeps_apply_buttons_visible_when_short(self):
+        """Os botoes Aplicar/Cancelar nao podem ser cortados em telas baixas.
+
+        Regressao: a lista expansivel era empacotada ANTES do rodape. Em Tk,
+        o que e empacotado por ultimo e cortado quando falta altura, entao o
+        rodape sumia e o dialogo ficava sem como confirmar.
+        """
+        from src.ui.dialogs.multiword_selection_dialog import MultiwordSelectionDialog
+
+        try:
+            root = customtkinter.CTk()
+        except Exception as exc:
+            pytest.skip(f"Tk indisponível no ambiente atual: {exc}")
+
+        candidates = [
+            {
+                "expression": f"palavra {i}",
+                "replacement": f"palavra_{i}",
+                "n_tokens": 2,
+                "frequency": 10,
+                "doc_count": 3,
+                "score": 0.9,
+                "is_norm": 0.9,
+            }
+            for i in range(20)
+        ]
+
+        try:
+            root.withdraw()
+            with patch.object(MultiwordSelectionDialog, "wait_window", lambda _self: None):
+                dialog = MultiwordSelectionDialog(root, candidates)
+                try:
+                    for height in (700, 800, 940):
+                        dialog.geometry(f"1080x{height}")
+                        dialog.update_idletasks()
+
+                        main_frame = dialog.winfo_children()[0]
+                        footer = main_frame.winfo_children()[-1]
+                        footer_bottom = footer.winfo_y() + footer.winfo_height()
+
+                        assert footer.winfo_y() > 0, height
+                        assert footer_bottom <= main_frame.winfo_height(), (
+                            f"rodape cortado em {height}px: "
+                            f"fim={footer_bottom} > area={main_frame.winfo_height()}"
+                        )
+                finally:
+                    dialog.destroy()
+        finally:
+            try:
+                root.destroy()
+            except Exception:
+                pass
+
     def test_import_analysis_dialogs(self):
         """Analysis dialogs podem ser importados."""
         from src.ui.dialogs.analysis_dialog import (
@@ -1363,7 +1416,8 @@ class TestMainWindowImageGallery:
         top = tmp_path / "lda_top_terms.png"
         heat = tmp_path / "lda_doc_topic_heatmap.png"
         tune = tmp_path / "lda_tuning_plot.png"
-        for path in (dist, top, heat, tune):
+        diagnostics = tmp_path / "lda_diagnostics.png"
+        for path in (dist, top, heat, tune, diagnostics):
             make_png(path)
 
         result = SimpleNamespace(
@@ -1372,6 +1426,7 @@ class TestMainWindowImageGallery:
             heatmap_image_path=str(heat),
             tuning_image_path=str(tune),
             timeline_image_path=None,
+            diagnostics_image_path=str(diagnostics),
         )
         window = MainWindow.__new__(MainWindow)
         gallery = window._get_image_gallery(
@@ -1385,6 +1440,48 @@ class TestMainWindowImageGallery:
         assert "Top Termos por Tópico" in gallery
         assert "Heatmap Doc-Tópico" in gallery
         assert "Tuning de k" in gallery
+        assert "Diagnóstico Avançado" in gallery
+
+    def test_lda_data_export_sources_include_complete_flow(self, tmp_path):
+        from src.ui.main_window import MainWindow
+
+        filenames = [
+            "lda_terms_beta.csv",
+            "lda_documents_gamma.csv",
+            "lda_doc_topic.csv",
+            "lda_topics.csv",
+            "lda_representative_sentences.csv",
+            "lda_tuning.csv",
+            "lda_topic_diagnostics.csv",
+            "lda_document_mixing.csv",
+            "lda_k_quality.csv",
+            "lda_stability.csv",
+            "lda_summary.json",
+        ]
+        paths = {}
+        for name in filenames:
+            path = tmp_path / name
+            path.write_text("data", encoding="utf-8")
+            paths[name] = path
+
+        result = SimpleNamespace(
+            terms_beta_csv_path=paths["lda_terms_beta.csv"],
+            documents_gamma_csv_path=paths["lda_documents_gamma.csv"],
+            doc_topic_csv_path=paths["lda_doc_topic.csv"],
+            topics_csv_path=paths["lda_topics.csv"],
+            representative_sentences_csv_path=paths["lda_representative_sentences.csv"],
+            tuning_csv_path=paths["lda_tuning.csv"],
+            topic_diagnostics_csv_path=paths["lda_topic_diagnostics.csv"],
+            document_mixing_csv_path=paths["lda_document_mixing.csv"],
+            k_quality_csv_path=paths["lda_k_quality.csv"],
+            stability_csv_path=paths["lda_stability.csv"],
+            summary_json_path=paths["lda_summary.json"],
+        )
+        window = MainWindow.__new__(MainWindow)
+        sources = window._get_data_export_sources("lda", result=result, metadata={})
+
+        exported_names = {source.name for source in sources}
+        assert set(filenames).issubset(exported_names)
 
     def test_show_voyant_suite_creates_fixed_graph_subtabs(self, tmp_path):
         from PIL import Image

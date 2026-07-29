@@ -44,6 +44,7 @@ from .widgets.tooltip import CTkTooltip
 from ..core.corpus import Corpus, decouperlist
 from ..core.config_manager import ConfigManager
 from ..core.history import AnalysisHistory, HistoryError
+from ..core.language_profile import get_corpus_language, normalize_language
 from ..core.lexicon import Lexicon, resolve_expression_path, resolve_lexicon_path
 from ..core.project import Project, ProjectManager, ProjectError
 from ..core.import_processing_cache import ImportProcessingCache
@@ -3563,6 +3564,18 @@ Dúvidas? Consulte a documentação.
                     "min_freq": max(1, int(options.get("bigram_min_freq", 3) or 3)),
                     "ngram_max": min(3, max(2, int(options.get("ngram_max", 3) or 3))),
                     "min_is_norm": max(0.0, float(options.get("min_is_norm", 0.35) or 0.35)),
+                    # Idioma do corpus: decide quais palavras funcionais podem
+                    # abrir/fechar um bigrama candidato. Sem isto, um corpus
+                    # espanhol seria filtrado por stopwords portuguesas.
+                    "language": normalize_language(
+                        options.get(
+                            "corpus_language",
+                            self.config.get("corpus_language", "pt")
+                            if isinstance(self.__dict__.get("config"), ConfigManager)
+                            else "pt",
+                        ),
+                        default="pt",
+                    ),
                 }
                 cache_key = hashlib.sha256(
                     json.dumps(
@@ -3594,6 +3607,7 @@ Dúvidas? Consulte a documentação.
                         min_freq=detection_options["min_freq"],
                         ngram_max=detection_options["ngram_max"],
                         min_is_norm=detection_options["min_is_norm"],
+                        language=detection_options["language"],
                     )
                     detection_cache[cache_key] = list(candidates)
                     disk_cache.put(cache_key, {"candidates": list(candidates)})

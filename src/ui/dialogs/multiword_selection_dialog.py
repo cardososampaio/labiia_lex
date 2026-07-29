@@ -72,7 +72,11 @@ class MultiwordSelectionDialog(ctk.CTkToplevel):
             return
 
         target_w = min(1180, max(1020, int(screen_w * 0.66)))
-        target_h = min(880, max(720, int(screen_h * 0.78)))
+        # Altura generosa: o dialogo tem lista + contextos + dois blocos de
+        # botoes. Mesmo assim, o rodape nao depende disto -- ver a ordem de
+        # empacotamento em _create_widgets, que o mantem visivel em qualquer
+        # altura.
+        target_h = min(940, max(760, int(screen_h * 0.82)))
         target_w = min(target_w, screen_w - 48)
         target_h = min(target_h, screen_h - 72)
         self.geometry(f"{target_w}x{target_h}")
@@ -97,7 +101,6 @@ class MultiwordSelectionDialog(ctk.CTkToplevel):
         main_frame.pack(fill="both", expand=True, padx=20, pady=20)
 
         header_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        header_frame.pack(fill="x", pady=(0, 10))
 
         ctk.CTkLabel(
             header_frame,
@@ -121,7 +124,6 @@ class MultiwordSelectionDialog(ctk.CTkToplevel):
         self.status_label.pack(anchor="w", pady=(8, 0))
 
         list_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        list_frame.pack(fill="both", expand=True, pady=10)
 
         style = ttk.Style()
         style.configure("Multiword.Treeview", font=("Segoe UI", 13), rowheight=30)
@@ -162,7 +164,6 @@ class MultiwordSelectionDialog(ctk.CTkToplevel):
         self.tree.bind("<<TreeviewSelect>>", self._show_selected_context)
 
         context_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        context_frame.pack(fill="x", pady=(0, 10))
         ctk.CTkLabel(
             context_frame,
             text="Contextos",
@@ -175,7 +176,6 @@ class MultiwordSelectionDialog(ctk.CTkToplevel):
         self.context_box.configure(state="disabled")
 
         action_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        action_frame.pack(fill="x", pady=(0, 10))
         ctk.CTkButton(
             action_frame,
             text="Marcar sugeridas",
@@ -208,10 +208,8 @@ class MultiwordSelectionDialog(ctk.CTkToplevel):
             font=("Segoe UI", 13, "bold"),
             text_color=COLORS.get("text_secondary", "gray"),
         )
-        self.summary_label.pack(fill="x", pady=(5, 10))
 
         btn_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        btn_frame.pack(fill="x", pady=(10, 0))
         ctk.CTkButton(
             btn_frame,
             text="Cancelar",
@@ -238,6 +236,26 @@ class MultiwordSelectionDialog(ctk.CTkToplevel):
             corner_radius=3,
             command=self._confirm,
         ).pack(side="right", padx=(0, 4))
+
+        # ---------------------------------------------------------------
+        # Ordem de empacotamento (importa!). No Tk, quando falta altura, os
+        # widgets empacotados por ULTIMO sao os cortados. Se a lista (que
+        # expande) fosse empacotada antes do rodape, "Aplicar expressoes" e
+        # "Cancelar" sumiriam em telas menores -- era exatamente o bug.
+        #
+        # Por isso o rodape e ancorado ao fundo PRIMEIRO, reservando seu
+        # espaco, e a lista fica por ultimo absorvendo o que sobrar. Assim a
+        # lista encolhe (e ganha barra de rolagem) em vez de os botoes sumirem.
+        #
+        # Entre os side="bottom", a ordem de empacotamento e de baixo para
+        # cima: o primeiro empacotado fica mais embaixo.
+        # ---------------------------------------------------------------
+        btn_frame.pack(side="bottom", fill="x", pady=(10, 0))
+        self.summary_label.pack(side="bottom", fill="x", pady=(5, 10))
+        action_frame.pack(side="bottom", fill="x", pady=(0, 10))
+        context_frame.pack(side="bottom", fill="x", pady=(0, 10))
+        header_frame.pack(side="top", fill="x", pady=(0, 10))
+        list_frame.pack(side="top", fill="both", expand=True, pady=10)
 
     def _load_candidates(self) -> None:
         for item in self.tree.get_children():
