@@ -1,5 +1,5 @@
 """
-Janela principal do LabiiaLex.
+Janela principal do <labiia_lex>.
 """
 import customtkinter as ctk
 import tkinter as tk
@@ -55,7 +55,11 @@ from ..core.stopword_layers import (
 )
 from ..core.tableau import Tableau, TableauError
 from ..core.report_generator import ReportGenerator
-from ..core.version import APP_NAME, APP_VERSION
+from ..core.version import (
+    APP_VERSION,
+    DISPLAY_APP_NAME,
+    DISPLAY_APP_TITLE,
+)
 from ..utils.paths import PathManager
 
 from dataclasses import dataclass
@@ -160,7 +164,7 @@ SEMANTIC_REGISTRY: Dict[str, SemanticAnalysisEntry] = {
 
 class MainWindow(ctk.CTk):
     """
-    Janela principal do LabiiaLex.
+    Janela principal do <labiia_lex>.
 
     Layout:
     +------------------------------------------+
@@ -214,7 +218,7 @@ class MainWindow(ctk.CTk):
         self.configure(fg_color=get_themed_color("background"))
         self._configure_native_windows_style()
 
-        self.title(f"{APP_NAME} - Análise Textual")
+        self.title(DISPLAY_APP_TITLE)
         self._apply_app_icon()
         # self.geometry("1200x800") # Removido para priorizar tela cheia
         self.minsize(900, 600)
@@ -338,7 +342,7 @@ class MainWindow(ctk.CTk):
             return
 
         about_window = ctk.CTkToplevel(self)
-        about_window.title(f"Sobre o {APP_NAME}")
+        about_window.title(f"Sobre o {DISPLAY_APP_NAME}")
         about_window.geometry("520x480")
         about_window.resizable(False, False)
         about_window.transient(self)
@@ -358,7 +362,7 @@ class MainWindow(ctk.CTk):
         # Titulo compacto (como About Windows)
         ctk.CTkLabel(
             content,
-            text=APP_NAME,
+            text=DISPLAY_APP_NAME,
             font=("Segoe UI", 16, "bold"),
             anchor="w",
         ).pack(anchor="w", pady=(0, 4))
@@ -1390,7 +1394,7 @@ class MainWindow(ctk.CTk):
         brand_wrap.pack(side="left", padx=(20, 12), pady=(10, 12))
         ctk.CTkLabel(
             brand_wrap,
-            text=APP_NAME,
+            text=DISPLAY_APP_NAME,
             font=FONTS["display"],
             text_color=get_themed_color("rail_bg"),
         ).pack(anchor="w")
@@ -2874,7 +2878,7 @@ class MainWindow(ctk.CTk):
             TourStep(
                 title="Bem-vindo",
                 message=(
-                    f"O {APP_NAME} é um software para importar corpus, preparar textos e executar análises textuais "
+                    f"O {DISPLAY_APP_NAME} é um software para importar corpus, preparar textos e executar análises textuais "
                     "computacionais em um fluxo único. Este tutorial mostra onde ficam as ações principais, os grupos "
                     "de análises e a área de resultados."
                 ),
@@ -3020,9 +3024,9 @@ class MainWindow(ctk.CTk):
 
     def _build_about_text(self) -> str:
         return (
-            "LabiiaLex 1.0.9 consolida a importação rápida e a preparação inteligente do corpus, com expressões compostas auditáveis, entidades nomeadas leves e novos apoios interpretativos para LDA e mapas temáticos.\n\n"
-            "Este software foi desenvolvido pelo professor Rafael Cardoso Sampaio, professor do departamento de Ciência Política da Universidade Federal de Pernambuco, e coordenador do Labiia Lab.\n\n"
-            "O software foi todo desenvolvido por agentes de IA e pode conter erros. Os agentes utilizados foram ChatGPT Codex (v. 5.2, 5.3, 5.4, 5.5), Claude Code Opus (v. 4.5, 4.6, 4.7), Claude Sonnet 4.6, Antigravity (Gemini 3.1 Pro) e Kimi 2.5. Esse software tenta ser uma reunião de diversos softwares open source de análises textuais automatizadas.\n\n"
+            "<labiia_lex> 1.0.9 consolida a importação rápida e a preparação inteligente do corpus, com expressões compostas auditáveis, entidades nomeadas leves e novos apoios interpretativos para LDA e mapas temáticos.\n\n"
+            "Este software foi desenvolvido pelo professor Rafael Cardoso Sampaio, professor do departamento de Ciência Política da Universidade Federal de Pernambuco, e coordenador do <labiia_lab> (Laboratório Interdisciplinar de Inteligência Artificial para Métodos, Democracia e Sociedade).\n\n"
+            "O software foi todo desenvolvido por agentes de IA e pode conter erros. Os agentes utilizados foram ChatGPT Codex (v. 5.2, 5.3, 5.4, 5.5), Claude Code Opus (v. 4.5, 4.6, 4.7, 4.8), Claude Sonnet 4.6, Antigravity (Gemini 3.1 Pro) e Kimi (2.5 e 2.6). Esse software tenta ser uma reunião de diversos softwares open source de análises textuais automatizadas.\n\n"
             "1) Boa parte dos testes foram diretamente baseados na lógica empregada pelo software Iramuteq, desenvolvido por Pierre Ratinaud (https://pratinaud.gitpages.huma-num.fr/iramuteq-website/). Trata-se de um dos melhores softwares para análise textual do mundo e agradeço a seu criador por mantê-lo aberto e gratuito.\n\n"
             "2) Num segundo momento, foram incluídas as excelentes ferramentas do Voyan Tools, outra referência mundial de ferramenta aberta, gratuita. A plataforma foi criada e mantida por Stéfan Sinclair e Geoffrey Rockwell e pode ser acessada em: https://voyant-tools.org/. Ver também https://geoffreyrockwell.com/.\n\n"
             "3) Depois, buscamos incorporar algumas soluções feitas pelo grupo de pesquisa Lexomics, que criou e mantém a plataforma Lexos com apoio do Wheaton College. A ferramenta está disponível em: http://lexos.wheatoncollege.edu/. Ver também https://wheatoncollege.edu/academics/special-projects-initiatives/lexomics/.\n\n"
@@ -3032,10 +3036,11 @@ class MainWindow(ctk.CTk):
             "7) Alguns princípios e testes de limpeza e de LDA foram baseados no trabalho de Anderson Henrique. Disponível em: https://andersonheri.github.io/acR/\n\n"
             "8) Para a limpeza de dados de internet (URLs, e-mails e padrões correlatos), integramos o pacote clean-text, mantido no projeto jfilter/clean-text e distribuído no PyPI. O repositório está disponível em: https://github.com/jfilter/clean-text. Ver também https://pypi.org/project/clean-text/.\n\n"
             "9) Finalmente, usamos a base do OpenRefine para nossa ferramenta de normalização. Ele foi originalmente pensado e escrito por David Huynh. Atualmente, é mantido pela Code for Science and Society (CS&S). O repositório está disponível em https://github.com/OpenRefine/OpenRefine. Ver também https://www.codeforsociety.org/.\n\n"
+            "10) Também aproveitamos o Tall para limpeza textual e apoio a alguns testes de análise. Tecnicamente, ele ajudou em etapas de padronização, tokenização, preparação de insumos textuais e checagens comparativas de pipeline, reduzindo atrito na validação de fluxos e no saneamento de corpus. Repositório: https://github.com/massimoaria/tall\n\n"
             "Este software contou com os códigos e colaboração direta de Anderson Henrique (USP), Dalson Figueiredo (UFPE), Ian Batista (Carter Center), Leonardo Nascimento (LabUFBA), Nilton Sainz (UFPR), que são os especialistas em análise automatizada de fato. Agradeço imensamente a todos!\n\n"
-            "O desenvolvimento também contou com a ajuda de colaboradores do Labiia Lab - Laboratório Interdisciplinar de Inteligência Artificial em Métodos, Democracia e Sociedade.\n\n"
+            "O desenvolvimento também contou com a ajuda de colaboradores do <labiia_lab>.\n\n"
             "Dúvidas, sugestões, problemas e, especialmente, elogios podem ser enviados por email para: cardososampaio@gmail.com. :)\n\n"
-            "Este projeto gastou cerca de 200 horas investimento de tempo para ser realizado e quatro meses de assinatura dos agentes de IA. Considere doar para ajudar o professor. Contato e PIX: cardososampaio@gmail.com. =))\n\n"
+            "Este projeto gastou cerca de 200 horas investimento de tempo para ser realizado e seis meses de assinatura dos agentes de IA. Considere doar para ajudar o professor. Contato e PIX: cardososampaio@gmail.com. =))\n\n"
             "O objetivo do software não é desincentivar que as pessoas aprendam linguagens de programação como Python e R, mas justamente mostrar que há muitas possibilidades para se aventurar."
         )
 
@@ -3071,7 +3076,7 @@ class MainWindow(ctk.CTk):
     def _show_about(self):
         """Exibe janela Sobre."""
         about_window = ctk.CTkToplevel(self)
-        about_window.title(f"Sobre o {APP_NAME}")
+        about_window.title(f"Sobre o {DISPLAY_APP_NAME}")
         about_window.geometry("550x600")
         about_window.resizable(False, False)
         
@@ -3088,7 +3093,7 @@ class MainWindow(ctk.CTk):
         # Header
         ctk.CTkLabel(
             frame, 
-            text=APP_NAME,
+            text=DISPLAY_APP_NAME,
             font=("Segoe UI", 24, "bold"),
             text_color=get_themed_color("primary")
         ).pack(pady=(0, 5))
@@ -3127,7 +3132,7 @@ class MainWindow(ctk.CTk):
     def _show_help(self):
         """Mostra ajuda."""
         help_dialog = ctk.CTkToplevel(self)
-        help_dialog.title(f"Ajuda - {APP_NAME}")
+        help_dialog.title(f"Ajuda - {DISPLAY_APP_NAME}")
         help_dialog.geometry("500x400")
         help_dialog.configure(fg_color=COLORS["background"])
         help_dialog.transient(self)
@@ -3144,7 +3149,7 @@ class MainWindow(ctk.CTk):
         
         ctk.CTkLabel(
             frame,
-            text=APP_NAME,
+            text=DISPLAY_APP_NAME,
             font=FONTS['title']
         ).pack(pady=10)
         
@@ -3279,7 +3284,7 @@ Dúvidas? Consulte a documentação.
         path = filedialog.asksaveasfilename(
             title="Salvar Projeto",
             defaultextension=ProjectManager.EXTENSION,
-            filetypes=[(f"{APP_NAME} Project", f"*{ProjectManager.EXTENSION}")],
+            filetypes=[(f"{DISPLAY_APP_NAME} Project", f"*{ProjectManager.EXTENSION}")],
         )
         if not path:
             return
@@ -3323,7 +3328,7 @@ Dúvidas? Consulte a documentação.
         """Abre um projeto .lexproj e restaura corpus/config/historico."""
         path = filedialog.askopenfilename(
             title="Abrir Projeto",
-            filetypes=[(f"{APP_NAME} Project", f"*{ProjectManager.EXTENSION}")],
+            filetypes=[(f"{DISPLAY_APP_NAME} Project", f"*{ProjectManager.EXTENSION}")],
         )
         if not path:
             return
@@ -4087,6 +4092,7 @@ Dúvidas? Consulte a documentação.
                             remover_acentos=options.get("remove_accents", False),
                             limpar_dados_internet=options.get("clean_web_data", False),
                             usar_expressoes_padrao=False,
+                            idioma=options.get("corpus_language", "pt"),
                         )
                         text = cleaner.limpar(text)
                 self._last_corpus_text = text
@@ -4166,6 +4172,7 @@ Dúvidas? Consulte a documentação.
                         limpar_dados_internet=options.get('clean_web_data', False),
                         expressoes_customizadas=custom_bigrams if custom_bigrams else None,
                         usar_expressoes_padrao=(bool(custom_bigrams) and not strict_analysis),
+                        idioma=options.get('corpus_language', 'pt'),
                     )
                     if strict_analysis:
                         log.info("Modo strict com limpezas selecionadas pelo usuario; aplicando CorpusCleaner")
@@ -4265,7 +4272,13 @@ Dúvidas? Consulte a documentação.
                 log.info("Corpus validado apos pipeline R (modo IRaMuTeQ)")
             
             self._set_status("Criando corpus...", 0.6)
-            
+
+            # O idioma do corpus precisa estar gravado ANTES de criar o corpus:
+            # _load_lexicon() le essa chave para escolher o dicionario, e o
+            # lexico carregado passa a ser a fonte da verdade do idioma para
+            # todas as analises (via get_corpus_language).
+            self._apply_corpus_language(options.get("corpus_language", "pt"))
+
             # Criar corpus e processar texto
             self.corpus = self._create_corpus_with_temp_db(uce_size=uce_size)
             if isinstance(getattr(self.corpus, "parametres", None), dict):
@@ -4391,19 +4404,51 @@ Dúvidas? Consulte a documentação.
         )
         return corpus
 
+    def _apply_corpus_language(self, language: object) -> str:
+        """Grava o idioma do corpus e invalida o cache de lexico.
+
+        Chamado na importacao, antes de o Corpus ser construido, para que
+        _load_lexicon() escolha o dicionario do idioma certo. Retorna o
+        codigo canonico efetivamente aplicado.
+        """
+        from ..core.language_profile import normalize_language
+
+        canonical = normalize_language(language, default="pt")
+        config_obj = self.__dict__.get("config")
+        if isinstance(config_obj, ConfigManager):
+            previous = normalize_language(
+                config_obj.get("corpus_language", "pt"), default="pt"
+            )
+            if previous != canonical:
+                log.info(
+                    "Idioma do corpus alterado de '%s' para '%s'.", previous, canonical
+                )
+            config_obj.set("corpus_language", canonical)
+            try:
+                config_obj.save()
+            except Exception:
+                log.warning("Falha ao persistir corpus_language.", exc_info=True)
+
+        # Invalida o lexico em cache para forcar recarga no idioma novo.
+        self.__dict__.pop("_loaded_lexicon", None)
+        self.__dict__.pop("_loaded_lexicon_language", None)
+        self.__dict__.pop("_loaded_lexicon_strict_mode", None)
+        return canonical
+
     def _load_lexicon(self) -> Optional[Lexicon]:
-        """Carrega lexico conforme idioma configurado."""
-        language = "portuguese"
+        """Carrega o lexico conforme o idioma do corpus do projeto atual."""
+        from ..core.language_profile import normalize_language
+
+        language = "pt"
         strict_mode = True
         config_obj = self.__dict__.get("config")
         if isinstance(config_obj, ConfigManager):
-            configured_language = str(config_obj.get("language", "portuguese") or "portuguese")
-            if configured_language.strip().lower() not in {"portuguese", "pt", "pt_br"}:
-                log.warning(
-                    "Idioma configurado (%s) ignorado: priorizando portuguese (PT-BR) para lematizacao.",
-                    configured_language,
-                )
-            language = "portuguese"
+            # "corpus_language" e a lingua do TEXTO importado e determina
+            # lematizacao e stopwords. E distinta de "language", que e a
+            # preferencia de idioma da INTERFACE (ainda sem efeito).
+            language = normalize_language(
+                config_obj.get("corpus_language", "pt"), default="pt"
+            )
             mode_raw = str(config_obj.get("analysis_mode", "") or "").strip().lower()
             if mode_raw in {"strict", "legacy"}:
                 strict_mode = mode_raw == "strict"
@@ -6510,6 +6555,41 @@ Dúvidas? Consulte a documentação.
             raw_class_text_paths = meta.get("chd_class_text_paths")
             if isinstance(raw_class_text_paths, dict):
                 candidates.extend(list(raw_class_text_paths.values()))
+            sources = self._collect_existing_paths(candidates)
+            if sources:
+                return sources
+
+        if analysis_type_key == "lda":
+            candidates = [
+                self._result_attr(result, "terms_beta_csv_path"),
+                self._result_attr(result, "documents_gamma_csv_path"),
+                self._result_attr(result, "doc_topic_csv_path"),
+                self._result_attr(result, "topics_csv_path"),
+                self._result_attr(result, "representative_sentences_csv_path"),
+                self._result_attr(result, "tuning_csv_path"),
+                self._result_attr(result, "topic_diagnostics_csv_path"),
+                self._result_attr(result, "document_mixing_csv_path"),
+                self._result_attr(result, "k_quality_csv_path"),
+                self._result_attr(result, "stability_csv_path"),
+                self._result_attr(result, "summary_json_path"),
+                meta.get("terms_beta_csv_path"),
+                meta.get("documents_gamma_csv_path"),
+                meta.get("doc_topic_csv_path"),
+                meta.get("topics_csv_path"),
+                meta.get("representative_sentences_csv_path"),
+                meta.get("tuning_csv_path"),
+                meta.get("topic_diagnostics_csv_path"),
+                meta.get("document_mixing_csv_path"),
+                meta.get("k_quality_csv_path"),
+                meta.get("stability_csv_path"),
+                meta.get("summary_json_path"),
+            ]
+            table_gallery = self._get_table_gallery(
+                analysis_type_key=analysis_type_key,
+                result=result,
+                metadata=meta,
+            )
+            candidates.extend(list(table_gallery.values()))
             sources = self._collect_existing_paths(candidates)
             if sources:
                 return sources

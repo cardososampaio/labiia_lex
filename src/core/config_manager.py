@@ -249,6 +249,9 @@ class ConfigManager:
         "r_path": "",
         "cran_mirror": "https://cloud.r-project.org",
         "language": "portuguese",
+        # Idioma do CORPUS (texto importado): decide lexico, lematizacao e
+        # stopwords. Distinto de "language", que e a preferencia de interface.
+        "corpus_language": "pt",
         "analysis_mode": "strict",
         "theme": "light",
         "ui": {
@@ -558,8 +561,13 @@ class ConfigManager:
         return str(value)
 
     def _sanitize_loaded_config(self) -> None:
-        # Product policy: PT-BR is the canonical lexical language for analysis.
+        # "language" is the UI-preference key and is currently cosmetic (no
+        # i18n framework is wired to it yet), so it stays pinned. It is NOT
+        # what drives lexical decisions anymore: the corpus/analysis language
+        # lives in "corpus_language" (see main_window._load_lexicon and
+        # core/language_profile.py).
         self._data["language"] = "portuguese"
+        self._data.setdefault("corpus_language", "pt")
 
         features = self._data.get("features")
         if not isinstance(features, dict):

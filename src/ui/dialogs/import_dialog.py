@@ -27,6 +27,15 @@ log = get_logger(__name__)
 
 
 class ImportDialog(ctk.CTkToplevel):
+    # Idioma do CORPUS (texto importado). Define lexico, lematizacao e
+    # stopwords das analises -- nao confundir com o idioma da interface.
+    CORPUS_LANGUAGE_LABEL_TO_CODE = {
+        "Português": "pt",
+        "English": "en",
+        "Español": "es",
+    }
+    CORPUS_LANGUAGE_CODE_TO_LABEL = {v: k for k, v in CORPUS_LANGUAGE_LABEL_TO_CODE.items()}
+
     """
     Dialogo para importar e configurar corpus.
 
@@ -72,6 +81,17 @@ class ImportDialog(ctk.CTkToplevel):
         self.remove_numbers_var = ctk.BooleanVar(value=False)
         self.remove_accents_var = ctk.BooleanVar(value=False)
         self.clean_web_data_var = ctk.BooleanVar(value=False)
+        # Idioma do corpus: default vem da ultima escolha salva no projeto.
+        _configured_language = "pt"
+        try:
+            _config = getattr(parent, "config", None)
+            if _config is not None:
+                _configured_language = str(_config.get("corpus_language", "pt") or "pt")
+        except Exception:
+            _configured_language = "pt"
+        self.corpus_language_var = ctk.StringVar(
+            value=self.CORPUS_LANGUAGE_CODE_TO_LABEL.get(_configured_language, "Português")
+        )
         # Modo de origem: 'file' | 'folder' | 'zip'
         self._source_mode: str = "file"
 
@@ -314,8 +334,35 @@ class ImportDialog(ctk.CTkToplevel):
             value="iramuteq"
         ).pack(side="left")
         self._create_help_icon(
-            iramuteq_row, 
+            iramuteq_row,
             "O formato clássico onde cada texto começa com '****' e pode incluir metadados/variáveis (ex: *sexo_f)."
+        ).pack(side="left", padx=(6, 0))
+
+        # === Idioma do corpus ===
+        language_frame = ctk.CTkFrame(self.advanced_section_body, fg_color="transparent")
+        language_frame.pack(fill="x", pady=(0, 8))
+
+        ctk.CTkLabel(
+            language_frame,
+            text="Idioma do corpus:",
+            font=FONTS['heading']
+        ).pack(anchor="w")
+
+        language_row = ctk.CTkFrame(language_frame, fg_color="transparent")
+        language_row.pack(anchor="w", padx=16, pady=4)
+        ctk.CTkOptionMenu(
+            language_row,
+            values=list(self.CORPUS_LANGUAGE_LABEL_TO_CODE.keys()),
+            variable=self.corpus_language_var,
+            width=200,
+            height=32,
+            corner_radius=8,
+        ).pack(side="left")
+        self._create_help_icon(
+            language_row,
+            "Idioma do TEXTO que você está importando. Define o dicionário usado "
+            "para lematização e a lista de palavras vazias (artigos, preposições) "
+            "removidas das análises. Escolher errado polui os resultados."
         ).pack(side="left", padx=(6, 0))
 
         # === Seção 4: Segmentação ===
@@ -1243,6 +1290,9 @@ class ImportDialog(ctk.CTkToplevel):
                 'session_stopwords':   list(self._session_stopwords),
                 'persist_project_stopwords': bool(self.persist_project_stopwords_var.get()),
                 'persist_global_stopwords':  bool(self.persist_global_stopwords_var.get()),
+                'corpus_language': self.CORPUS_LANGUAGE_LABEL_TO_CODE.get(
+                    self.corpus_language_var.get(), "pt"
+                ),
             }
         }
         self.destroy()
