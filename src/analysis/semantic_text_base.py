@@ -23,6 +23,8 @@ import numpy as np
 from scipy import sparse
 
 from ..core.corpus import Corpus
+from ..core.language_profile import get_corpus_language
+from ..core.stopword_policy import resolve_stopword_policy_for_language
 from ..core.text_processor import TextProcessor
 from .semantic_contracts import SemanticAnalysisError
 
@@ -31,7 +33,15 @@ log = logging.getLogger(__name__)
 # Pontuacao para strip de tokens
 _PUNCT = string.punctuation + "\u201c\u201d\u00ab\u00bb"
 _TRANSCRIPT_ROLE_PATTERN = re.compile(
-    r"^(?:[A-ZÀ-Ý][A-ZÀ-Ý\s\-]+)(?:\s*\((?:ENTREVISTADOR|ENTREVISTADORA|MEDIADOR|MEDIADORA|PESQUISADOR|PESQUISADORA)\))?\s+"
+    r"^(?:[A-ZÀ-Ý][A-ZÀ-Ý\s\-]+)(?:\s*\((?:"
+    # Portugues
+    r"ENTREVISTADOR|ENTREVISTADORA|ENTREVISTADO|ENTREVISTADA|"
+    r"MEDIADOR|MEDIADORA|PESQUISADOR|PESQUISADORA|PARTICIPANTE|"
+    # Espanhol
+    r"MODERADOR|MODERADORA|INVESTIGADOR|INVESTIGADORA|HABLANTE|"
+    # Ingles
+    r"INTERVIEWER|INTERVIEWEE|MODERATOR|RESEARCHER|PARTICIPANT|SPEAKER"
+    r")\))?\s+"
 )
 _TIMESTAMP_PATTERN = re.compile(r"^\d{2}:\d{2}:\d{2}\s+")
 
@@ -112,6 +122,7 @@ class SemanticTextBundle:
         min_freq: int = 2,
         use_lemmas: bool = True,
         max_features: int = 2000,
+        language: Optional[str] = None,
     ) -> "SemanticTextBundle":
         """Constroi bundle a partir de um Corpus do LabiiaLex.
 
@@ -125,6 +136,9 @@ class SemanticTextBundle:
             Usar lemas em vez de formas brutas.
         max_features:
             Maximo de features no vocabulario (0 = ilimitado).
+        language:
+            Idioma do corpus ('pt'/'en'/'es'). Se None, e derivado do lexico
+            carregado no corpus via get_corpus_language(); default 'pt'.
 
         Returns
         -------
@@ -144,6 +158,7 @@ class SemanticTextBundle:
             )
 
         processor = TextProcessor(corpus)
+        resolved_language = language or get_corpus_language(corpus)
 
         # Construir DTM no nivel de UCE
         try:
@@ -152,6 +167,8 @@ class SemanticTextBundle:
                 use_lemmas=use_lemmas,
                 active_only=True,
                 max_actives=max_features,
+                stopword_policy=resolve_stopword_policy_for_language(resolved_language),
+                language=resolved_language,
             )
         except Exception as exc:
             raise SemanticAnalysisError(
