@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 import unicodedata
 from functools import lru_cache
-from typing import Dict, Iterable, Optional, Set
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Dict, Iterable, Iterator, Optional, Set
 
 from .language_profile import normalize_language
 from .lexicon import Lexicon, build_stopwords_from_lexicon
@@ -132,6 +134,47 @@ CHD_N_PREFIX_ARTIFACT_SUFFIXES: Set[str] = {
 }
 
 
+# Ambient language for the corpus currently being analyzed. Applies to every
+# gate called inside corpus_language_scope(...) that does not receive an
+# explicit language=. A ContextVar (rather than a plain global) so concurrent
+# analysis workers stay isolated from one another.
+_ACTIVE_CORPUS_LANGUAGE: ContextVar[str] = ContextVar(
+    "labiialex_active_corpus_language", default="pt"
+)
+
+
+@contextmanager
+def corpus_language_scope(language: str) -> Iterator[str]:
+    """Set the language used by stopword gates inside the block.
+
+    IMPORTANT: open this INSIDE the thread that runs the analysis. A
+    ContextVar does not propagate into threads created after the set(), and
+    analyses run on worker threads (see core/analysis_executor.py).
+
+    Usage:
+        with corpus_language_scope(get_corpus_language(corpus)):
+            ...  # whole analysis
+    """
+    canonical = normalize_language(language, default="pt")
+    token = _ACTIVE_CORPUS_LANGUAGE.set(canonical)
+    try:
+        yield canonical
+    finally:
+        _ACTIVE_CORPUS_LANGUAGE.reset(token)
+
+
+def active_corpus_language() -> str:
+    """Current ambient language ('pt' when no scope is open)."""
+    return _ACTIVE_CORPUS_LANGUAGE.get()
+
+
+def _resolve_gate_language(language: Optional[str]) -> str:
+    """Precedence: explicit argument > ambient scope > 'pt'."""
+    if language is None:
+        return _ACTIVE_CORPUS_LANGUAGE.get()
+    return normalize_language(language, default="pt")
+
+
 def normalize_policy_token(value: object) -> str:
     """Normalize token for policy lookup while preserving underscores."""
     text = str(value or "").strip().lower()
@@ -199,9 +242,10 @@ def is_stopword_like(
     *,
     extra_stopwords: Optional[Iterable[object]] = None,
     lexicon: Optional[Lexicon] = None,
-    language: str = "pt",
+    language: Optional[str] = None,
 ) -> bool:
     """Return True when token should be treated as functional/noise."""
+    language = _resolve_gate_language(language)
     normalized = normalize_policy_token(token)
     folded = fold_policy_token(normalized)
     if not normalized:
@@ -222,9 +266,10 @@ def is_content_term(
     *,
     extra_stopwords: Optional[Iterable[object]] = None,
     lexicon: Optional[Lexicon] = None,
-    language: str = "pt",
+    language: Optional[str] = None,
 ) -> bool:
     """Conservative content-term gate for clouds, semantic maps and keyphrases."""
+    language = _resolve_gate_language(language)
     normalized = normalize_policy_token(token)
     if len(normalized) <= 1:
         return False
@@ -253,9 +298,10 @@ def is_visual_content_term(
     *,
     extra_stopwords: Optional[Iterable[object]] = None,
     lexicon: Optional[Lexicon] = None,
-    language: str = "pt",
+    language: Optional[str] = None,
 ) -> bool:
     """Strict gate for terms displayed in charts, labels and interpretation tables."""
+    language = _resolve_gate_language(language)
     normalized = normalize_policy_token(token)
     folded = fold_policy_token(normalized)
     if not normalized:
@@ -300,10 +346,10 @@ def is_chd_visual_content_term(
     *,
     extra_stopwords: Optional[Iterable[object]] = None,
     lexicon: Optional[Lexicon] = None,
-    language: str = "pt",
+    language: Optional[str] = None,
 ) -> bool:
     """Strict visual gate for CHD profiles and AFC labels."""
-    canonical_language = normalize_language(language, default="pt")
+    canonical_language = _resolve_gate_language(language)
     normalized = normalize_policy_token(token)
     folded = fold_policy_token(normalized)
     if not is_visual_content_term(
