@@ -3567,15 +3567,7 @@ Dúvidas? Consulte a documentação.
                     # Idioma do corpus: decide quais palavras funcionais podem
                     # abrir/fechar um bigrama candidato. Sem isto, um corpus
                     # espanhol seria filtrado por stopwords portuguesas.
-                    "language": normalize_language(
-                        options.get(
-                            "corpus_language",
-                            self.config.get("corpus_language", "pt")
-                            if isinstance(self.__dict__.get("config"), ConfigManager)
-                            else "pt",
-                        ),
-                        default="pt",
-                    ),
+                    "language": self._resolve_corpus_language(options),
                 }
                 cache_key = hashlib.sha256(
                     json.dumps(
@@ -3921,7 +3913,7 @@ Dúvidas? Consulte a documentação.
             ngram_max=phase2_options["ngram_max"],
             min_is_norm=phase2_options["min_is_norm"],
             aggressive_noise_filter=True,
-            language=options.get("corpus_language", "pt"),
+            language=self._resolve_corpus_language(options),
         )
         setattr(result, "pipeline_hash", pipeline_hash)
         if cache_key:
@@ -4074,7 +4066,7 @@ Dúvidas? Consulte a documentação.
                     selected_bigrams=list(options.get("selected_bigrams", []) or []),
                     extra_stopwords=effective_extra_stopwords,
                     aggressive_noise_filter=True,
-                    language=options.get("corpus_language", "pt"),
+                    language=self._resolve_corpus_language(options),
                 )
                 text = self._drop_empty_iramuteq_uci_blocks(pipeline_result.prepared_text)
                 metadata["r_pipeline_diagnostics"] = dict(pipeline_result.diagnostics)
@@ -4108,7 +4100,7 @@ Dúvidas? Consulte a documentação.
                             remover_acentos=options.get("remove_accents", False),
                             limpar_dados_internet=options.get("clean_web_data", False),
                             usar_expressoes_padrao=False,
-                            idioma=options.get("corpus_language", "pt"),
+                            idioma=self._resolve_corpus_language(options),
                         )
                         text = cleaner.limpar(text)
                 self._last_corpus_text = text
@@ -4188,7 +4180,7 @@ Dúvidas? Consulte a documentação.
                         limpar_dados_internet=options.get('clean_web_data', False),
                         expressoes_customizadas=custom_bigrams if custom_bigrams else None,
                         usar_expressoes_padrao=(bool(custom_bigrams) and not strict_analysis),
-                        idioma=options.get('corpus_language', 'pt'),
+                        idioma=self._resolve_corpus_language(options),
                     )
                     if strict_analysis:
                         log.info("Modo strict com limpezas selecionadas pelo usuario; aplicando CorpusCleaner")
@@ -4293,7 +4285,7 @@ Dúvidas? Consulte a documentação.
             # _load_lexicon() le essa chave para escolher o dicionario, e o
             # lexico carregado passa a ser a fonte da verdade do idioma para
             # todas as analises (via get_corpus_language).
-            self._apply_corpus_language(options.get("corpus_language", "pt"))
+            self._apply_corpus_language(self._resolve_corpus_language(options))
 
             # Criar corpus e processar texto
             self.corpus = self._create_corpus_with_temp_db(uce_size=uce_size)
@@ -4419,6 +4411,25 @@ Dúvidas? Consulte a documentação.
             uce_size,
         )
         return corpus
+
+    def _resolve_corpus_language(self, options: Optional[Dict[str, Any]] = None) -> str:
+        """Idioma do corpus, na ordem: options -> config -> 'pt'.
+
+        NUNCA usar `options.get("corpus_language", "pt")` direto. Fluxos como
+        "Preparar corpus" reconstroem o corpus a partir de um dicionario de
+        opcoes proprio, que nao carrega essa chave; um default fixo de "pt"
+        ali revertia silenciosamente um corpus espanhol para portugues, e
+        todas as analises voltavam a filtrar com stopwords erradas.
+        Ausencia da chave significa "manter o que ja esta", nunca "portugues".
+        """
+        if options:
+            raw = options.get("corpus_language")
+            if raw:
+                return normalize_language(raw, default="pt")
+        config_obj = self.__dict__.get("config")
+        if isinstance(config_obj, ConfigManager):
+            return normalize_language(config_obj.get("corpus_language", "pt"), default="pt")
+        return "pt"
 
     def _apply_corpus_language(self, language: object) -> str:
         """Grava o idioma do corpus e invalida o cache de lexico.

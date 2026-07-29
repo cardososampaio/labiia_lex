@@ -113,6 +113,57 @@ class TestDialogImports:
             except Exception:
                 pass
     
+    def test_corpus_language_survives_the_prepare_corpus_flow(self):
+        """Regressao: "Preparar corpus" revertia o idioma para portugues.
+
+        O CorpusPreparationDialog monta um dicionario de opcoes proprio e nao
+        repassava corpus_language. Como _load_corpus lia
+        options.get("corpus_language", "pt"), reconstruir o corpus por esse
+        fluxo trocava um corpus espanhol para portugues em silencio, e todas
+        as analises voltavam a filtrar com as stopwords erradas.
+        """
+        import tempfile
+        from src.core.config_manager import ConfigManager
+        from src.ui.dialogs.corpus_preparation_dialog import CorpusPreparationDialog
+        from src.ui.main_window import MainWindow
+
+        try:
+            root = customtkinter.CTk()
+        except Exception as exc:
+            pytest.skip(f"Tk indisponível no ambiente atual: {exc}")
+
+        config = ConfigManager(config_path=Path(tempfile.mkdtemp()) / "config.json")
+        config.set("corpus_language", "es")
+
+        window = MainWindow.__new__(MainWindow)
+        window.__dict__["config"] = config
+
+        try:
+            root.withdraw()
+            # 1) O dialogo tem de repassar a chave adiante.
+            with patch.object(CorpusPreparationDialog, "wait_window", lambda _self: None):
+                dialog = CorpusPreparationDialog(root, initial_options={"corpus_language": "es"})
+                try:
+                    dialog._confirm()
+                    assert (dialog._result or {}).get("corpus_language") == "es"
+                finally:
+                    try:
+                        dialog.destroy()
+                    except Exception:
+                        pass
+
+            # 2) Rede de seguranca: chave ausente NAO pode significar "pt".
+            assert window._resolve_corpus_language({"lowercase": True}) == "es"
+            assert window._resolve_corpus_language(None) == "es"
+            assert window._resolve_corpus_language({}) == "es"
+            # 3) Valor explicito continua tendo precedencia.
+            assert window._resolve_corpus_language({"corpus_language": "en"}) == "en"
+        finally:
+            try:
+                root.destroy()
+            except Exception:
+                pass
+
     def test_wordcloud_max_words_slider_is_usable_at_low_values(self):
         """O slider precisa dar precisao na faixa 10-50 palavras.
 

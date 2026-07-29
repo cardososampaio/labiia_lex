@@ -23,6 +23,11 @@ class CorpusPreparationDialog(ctk.CTkToplevel):
 
         options = dict(initial_options or {})
         self._result: Optional[Dict[str, Any]] = None
+        # O idioma do corpus e escolhido na importacao e NAO e editavel aqui,
+        # mas precisa atravessar este dialogo: o resultado alimenta uma
+        # reconstrucao completa do corpus. Sem repassar, o idioma revertia
+        # para portugues e todas as analises voltavam a filtrar errado.
+        self._corpus_language = options.get("corpus_language")
         self.lowercase_var = ctk.BooleanVar(value=bool(options.get("lowercase", False)))
         self.remove_numbers_var = ctk.BooleanVar(value=bool(options.get("remove_numbers", False)))
         self.remove_accents_var = ctk.BooleanVar(value=bool(options.get("remove_accents", False)))
@@ -209,6 +214,11 @@ class CorpusPreparationDialog(ctk.CTkToplevel):
             "entity_max_tokens": min(6, max(1, int(self.entity_max_tokens_var.get() or 6))),
             "selected_entities": [],
         }
+        # getattr defensivo: testes de contrato constroem o dialogo via
+        # __new__ e nao passam pelo __init__.
+        corpus_language = getattr(self, "_corpus_language", None)
+        if corpus_language:
+            self._result["corpus_language"] = corpus_language
         self.destroy()
 
     def _cancel(self) -> None:
