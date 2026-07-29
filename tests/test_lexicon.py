@@ -78,6 +78,54 @@ def test_resolve_expression_path_supports_spanish_and_english():
     assert resolve_expression_path("english").name == "expression_en.txt"
 
 
+def test_build_stopwords_from_lexicon_defaults_to_portuguese():
+    from src.core.lexicon import (
+        build_portuguese_stopwords_from_lexicon,
+        build_stopwords_from_lexicon,
+    )
+
+    assert build_portuguese_stopwords_from_lexicon() == build_stopwords_from_lexicon("pt")
+
+
+def test_build_stopwords_from_lexicon_supports_english_and_spanish():
+    from src.core.lexicon import build_stopwords_from_lexicon
+
+    en_stops = build_stopwords_from_lexicon("en")
+    es_stops = build_stopwords_from_lexicon("es")
+
+    assert "the" in en_stops
+    assert "and" in en_stops
+    assert "el" in es_stops
+    assert "de" in es_stops
+
+    # As listas nao devem contaminar uma a outra.
+    assert "the" not in es_stops
+    assert "el" not in en_stops
+
+
+def test_lexicon_load_adds_language_specific_fallback_stopwords(tmp_path: Path):
+    path = tmp_path / "lexique_sp.txt"
+    path.write_text("perro\tperro\tnom\n", encoding="utf-8")
+
+    lexicon = Lexicon()
+    lexicon.load(path)
+
+    # Vem da lista de fallback espanhola, nao do arquivo minusculo acima.
+    assert lexicon.is_stopword("el")
+    assert lexicon.is_stopword("de")
+    assert not lexicon.is_stopword("perro")
+
+
+def test_lexicon_load_does_not_add_fallback_for_unknown_stem(tmp_path: Path):
+    path = tmp_path / "mini_lexicon.txt"
+    path.write_text("perro\tperro\tnom\n", encoding="utf-8")
+
+    lexicon = Lexicon()
+    lexicon.load(path)
+
+    assert not lexicon.is_stopword("el")
+
+
 def test_corpus_uses_lexicon_for_lemma_gram_and_activity(tiny_lexicon_file: Path):
     lexicon = Lexicon()
     lexicon.load(tiny_lexicon_file)

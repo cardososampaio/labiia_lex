@@ -219,6 +219,130 @@ FALLBACK_STOPWORDS_PT = {
     # Referências web/acadêmicas
     "http", "https", "www", "doi", "issn", "isbn", "url", "html", "pdf",
 }
+# English fallback stopwords. Mirrors the closed-class list that used to be
+# duplicated in importers/general_cleaner.py (STOPWORDS_EN); centralized here
+# so both consumers share one source of truth.
+FALLBACK_STOPWORDS_EN = {
+    "a", "about", "above", "after", "again", "against", "all", "am", "an", "and",
+    "any", "are", "as", "at", "be", "because", "been", "before", "being", "below",
+    "between", "both", "but", "by", "can", "could", "did", "do", "does", "doing",
+    "down", "during", "each", "few", "for", "from", "further", "had", "has", "have",
+    "having", "he", "her", "here", "hers", "herself", "him", "himself", "his", "how",
+    "i", "if", "in", "into", "is", "it", "its", "itself", "just", "me", "more", "most",
+    "my", "myself", "no", "nor", "not", "now", "of", "off", "on", "once", "only", "or",
+    "other", "our", "ours", "ourselves", "out", "over", "own", "same", "she", "should",
+    "so", "some", "such", "than", "that", "the", "their", "theirs", "them", "themselves",
+    "then", "there", "these", "they", "this", "those", "through", "to", "too", "under",
+    "until", "up", "very", "was", "we", "were", "what", "when", "where", "which", "while",
+    "who", "whom", "why", "will", "with", "would", "you", "your", "yours", "yourself",
+    "yourselves",
+    # Referencias web/academicas
+    "http", "https", "www", "doi", "issn", "isbn", "url", "html", "pdf",
+}
+
+# Spanish fallback stopwords: closed classes (articles, prepositions, pronouns,
+# ser/estar/haber/tener/ir/hacer conjugations, adverbs, demonstratives,
+# indefinites, written-out numbers). Accented and unaccented variants are both
+# listed because the bundled Spanish lexicon stores mostly accented forms.
+FALLBACK_STOPWORDS_ES = {
+    # Articulos y determinantes
+    "el", "la", "los", "las", "un", "una", "unos", "unas", "lo", "al", "del",
+    # Preposiciones
+    "a", "ante", "bajo", "cabe", "con", "contra", "de", "desde", "en",
+    "entre", "hacia", "hasta", "para", "por", "segun", "según", "sin",
+    "so", "sobre", "tras", "durante", "mediante", "excepto", "salvo",
+    "dentro", "fuera", "encima", "debajo", "detras", "detrás",
+    "delante", "despues", "después", "antes",
+    # Conjunciones
+    "y", "e", "o", "u", "ni", "pero", "sino", "aunque", "porque",
+    "pues", "que", "si", "como", "cuando", "mientras", "aun", "aún",
+    "asi", "así", "entonces", "luego",
+    # Pronombres
+    "yo", "tu", "tú", "él", "ella", "nosotros", "nosotras",
+    "vosotros", "vosotras", "ellos", "ellas", "usted", "ustedes",
+    "me", "te", "se", "nos", "os", "le", "les",
+    "mi", "mí", "conmigo", "contigo", "consigo",
+    "mio", "mío", "mia", "mía", "mios", "míos", "mias", "mías",
+    "tuyo", "tuya", "tuyos", "tuyas", "suyo", "suya", "suyos", "suyas",
+    "nuestro", "nuestra", "nuestros", "nuestras",
+    "vuestro", "vuestra", "vuestros", "vuestras", "su", "sus",
+    # Demostrativos
+    "este", "esta", "esto", "estos", "estas",
+    "ese", "esa", "eso", "esos", "esas",
+    "aquel", "aquella", "aquello", "aquellos", "aquellas",
+    # Indefinidos y cuantificadores
+    "algo", "alguien", "alguno", "alguna", "algunos", "algunas",
+    "nada", "nadie", "ninguno", "ninguna", "ningunos", "ningunas",
+    "todo", "toda", "todos", "todas", "otro", "otra", "otros", "otras",
+    "mismo", "misma", "mismos", "mismas", "tanto", "tanta", "tantos", "tantas",
+    "cada", "cualquier", "cualquiera", "varios", "varias", "poco", "poca",
+    "pocos", "pocas", "mucho", "mucha", "muchos", "muchas", "demasiado",
+    "demasiada", "demasiados", "demasiadas", "bastante", "bastantes",
+    # Numerales escritos
+    "cero", "uno", "dos", "tres", "cuatro", "cinco", "seis",
+    "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce",
+    "quince", "dieciseis", "dieciséis", "diecisiete", "dieciocho",
+    "diecinueve", "veinte", "cien", "ciento", "mil",
+    "primero", "primera", "segundo", "segunda", "tercero", "tercera",
+    "cuarto", "cuarta", "quinto", "quinta",
+    # Verbos auxiliares y de alta frecuencia
+    "ser", "soy", "eres", "es", "somos", "sois", "son", "era", "eras",
+    "eramos", "éramos", "eran", "fui", "fuiste", "fue", "fuimos",
+    "fueron", "sea", "seas", "seamos", "sean", "sera", "será", "seran",
+    "serán", "estar", "estoy", "estas", "estás", "está",
+    "estamos", "estais", "estáis", "estan", "están", "estaba", "estabas",
+    "estabamos", "estábamos", "estaban", "estuve", "estuviste", "estuvo",
+    "estuvimos", "estuvieron", "haber", "he", "has", "ha", "hemos",
+    "habeis", "habéis", "han", "habia", "había", "habias", "habías",
+    "habiamos", "habíamos", "habian", "habían", "hube", "hubiste",
+    "hubo", "hubimos", "hubieron", "hay", "tener", "tengo", "tienes",
+    "tiene", "tenemos", "teneis", "tenéis", "tienen", "tenia", "tenía",
+    "tenias", "tenías", "teniamos", "teníamos", "tenian", "tenían",
+    "tuve", "tuviste", "tuvo", "tuvimos", "tuvieron",
+    "ir", "voy", "vas", "va", "vamos", "vais", "van", "iba", "ibas",
+    "ibamos", "íbamos", "iban",
+    "hacer", "hago", "haces", "hace", "hacemos", "haceis", "hacéis",
+    "hacen", "hacia", "hacía", "hice", "hiciste", "hizo", "hicimos",
+    "hicieron",
+    # Adverbios frecuentes
+    "muy", "mas", "más", "menos", "tambien", "también", "tampoco",
+    "siempre", "nunca", "jamas", "jamás", "ya", "todavia", "todavía",
+    "ahora", "aqui", "aquí", "alli", "allí", "ahi", "ahí", "aca", "acá",
+    "alla", "allá", "bien", "mal", "solo", "sólo", "solamente",
+    "apenas", "casi", "quiza", "quizá", "quizas", "quizás",
+    "probablemente", "realmente", "ciertamente", "cerca", "lejos",
+    "arriba", "abajo", "adelante", "atras", "atrás",
+    "no", "sí",
+    # Interrogativos y relativos
+    "qué", "quien", "quién", "quienes", "quiénes", "cual", "cuál",
+    "cuales", "cuáles", "cuanto", "cuánto", "cuanta", "cuánta",
+    "cuantos", "cuántos", "cuantas", "cuántas", "cuyo", "cuya", "cuyos",
+    "cuyas", "donde", "dónde", "cuándo", "cómo",
+    # Palabras genericas de bajo contenido
+    "cosa", "cosas", "persona", "personas", "lugar", "lugares", "vez",
+    "veces", "manera", "modo", "caso", "hecho", "hechos", "parte",
+    "partes", "punto", "puntos", "forma", "formas", "tipo", "tipos",
+    "grupo", "grupos", "sistema", "sistemas", "estado", "estados",
+    "nivel", "sentido", "valor", "ejemplo", "final", "fin",
+    "inicio", "principio", "momento", "camino", "area", "área", "lado",
+    # Referencias web/academicas
+    "http", "https", "www", "doi", "issn", "isbn", "url", "html", "pdf",
+}
+
+_FALLBACK_STOPWORDS_BY_LANGUAGE: Dict[str, FrozenSet[str]] = {
+    "pt": frozenset(FALLBACK_STOPWORDS_PT),
+    "en": frozenset(FALLBACK_STOPWORDS_EN),
+    "es": frozenset(FALLBACK_STOPWORDS_ES),
+}
+
+# Used by Lexicon.load() to pick the fallback list from the dictionary file
+# name, so loading lexique_sp.txt gets the Spanish supplements automatically.
+_FALLBACK_STOPWORDS_BY_LEXICON_STEM: Dict[str, FrozenSet[str]] = {
+    "lexique_pt": frozenset(FALLBACK_STOPWORDS_PT),
+    "lexique_en": frozenset(FALLBACK_STOPWORDS_EN),
+    "lexique_sp": frozenset(FALLBACK_STOPWORDS_ES),
+}
+
 # Kept for backward compatibility with any call site that still reads these
 # dicts directly. New code goes through resolve_lexicon_path() /
 # resolve_expression_path(), which normalize aliases via
@@ -332,17 +456,25 @@ def _iter_portuguese_singular_candidates(token: str) -> Tuple[str, ...]:
 
 
 @lru_cache(maxsize=8)
-def build_portuguese_stopwords_from_lexicon(lexicon_path: Optional[str] = None) -> FrozenSet[str]:
+def build_stopwords_from_lexicon(
+    language: str = "pt",
+    lexicon_path: Optional[str] = None,
+) -> FrozenSet[str]:
     """
-    Build a robust Portuguese stopword set from IRaMuTeQ lexical dictionary.
+    Build a stopword set for `language` from its IRaMuTeQ lexical dictionary.
 
     Includes:
     - Words/lemmas tagged as supplementary grammatical classes
     - Fallback stopwords for orthographic variants
     - Accent-folded variants (nao for nao/nao)
     """
-    path = Path(lexicon_path) if lexicon_path else resolve_lexicon_path("portuguese")
-    stopwords: Set[str] = set(FALLBACK_STOPWORDS_PT)
+    # normalize_language is imported at module level; language_profile imports
+    # nothing from this package, so there is no import cycle.
+    canonical = normalize_language(language, default="pt")
+    path = Path(lexicon_path) if lexicon_path else resolve_lexicon_path(canonical)
+    stopwords: Set[str] = set(
+        _FALLBACK_STOPWORDS_BY_LANGUAGE.get(canonical, FALLBACK_STOPWORDS_PT)
+    )
 
     if path.exists():
         with path.open("r", encoding="utf-8") as file:
@@ -366,6 +498,13 @@ def build_portuguese_stopwords_from_lexicon(lexicon_path: Optional[str] = None) 
             stopwords.add(normalized)
 
     return frozenset(stopwords)
+
+
+def build_portuguese_stopwords_from_lexicon(
+    lexicon_path: Optional[str] = None,
+) -> FrozenSet[str]:
+    """Backward-compatible alias: always builds the Portuguese stopword set."""
+    return build_stopwords_from_lexicon("pt", lexicon_path)
 
 
 class Lexicon:
@@ -413,8 +552,10 @@ class Lexicon:
                     self._stopwords.add(lemma)
                 loaded += 1
 
-        if not self.strict_mode and ("pt" in self._language_key or "portuguese" in self._language_key):
-            self._stopwords.update(FALLBACK_STOPWORDS_PT)
+        if not self.strict_mode:
+            fallback = _FALLBACK_STOPWORDS_BY_LEXICON_STEM.get(self._language_key)
+            if fallback is not None:
+                self._stopwords.update(fallback)
 
         for token in list(self._stopwords):
             normalized = _strip_accents(token).lower().strip()
