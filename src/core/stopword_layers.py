@@ -142,8 +142,15 @@ def get_global_custom_stopwords(config: ConfigManager) -> List[str]:
     raw = config.get(GLOBAL_STOPWORDS_KEY, [])
     if not isinstance(raw, list):
         return []
-    return merge_stopword_layers(global_words=raw, project_words=[], session_words=[])[
-        len(MANDATORY_EXTRA_STOPWORDS):
+    # Remove a camada obrigatoria comparando TOKENS, nao cortando por posicao.
+    # O corte antigo era len(MANDATORY_EXTRA_STOPWORDS), o que so funcionava
+    # porque nenhuma expressao composta da lista tem partes ausentes dela.
+    # Bastaria adicionar uma para as palavras globais do usuario desaparecerem.
+    mandatory_tokens = set(merge_stopword_layers())
+    return [
+        token
+        for token in merge_stopword_layers(global_words=raw)
+        if token not in mandatory_tokens
     ]
 
 
