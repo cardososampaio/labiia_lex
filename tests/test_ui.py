@@ -113,6 +113,54 @@ class TestDialogImports:
             except Exception:
                 pass
     
+    def test_wordcloud_max_words_slider_is_usable_at_low_values(self):
+        """O slider precisa dar precisao na faixa 10-50 palavras.
+
+        Regressao: a escala era linear de 20 a 2000, deixando o padrao 100 a
+        4% da esquerda (~6 px de 150) e tornando 10/20/50 inalcancaveis.
+        """
+        from src.ui.dialogs.analysis_dialog import WordCloudDialog
+
+        try:
+            root = customtkinter.CTk()
+        except Exception as exc:
+            pytest.skip(f"Tk indisponível no ambiente atual: {exc}")
+
+        steps = WordCloudDialog.WORDCLOUD_MAX_WORDS_STEPS
+        last = len(steps) - 1
+
+        try:
+            root.withdraw()
+            with patch.object(WordCloudDialog, "wait_window", lambda _self: None):
+                dialog = WordCloudDialog(root)
+                try:
+                    # Valores que o usuario pede na pratica precisam existir.
+                    for wanted in (10, 20, 50, 100):
+                        assert wanted in steps, wanted
+
+                    # O padrao nao pode ficar colado na borda esquerda.
+                    default_index = dialog._max_words_index_var.get()
+                    assert dialog.max_words_var.get() == 100
+                    assert 0.25 <= default_index / last <= 0.75
+
+                    # Ao menos um quarto do curso deve cobrir <= 50 palavras.
+                    low_range = sum(1 for value in steps if value <= 50)
+                    assert low_range / len(steps) >= 0.25
+
+                    # Mover o indice (inclusive por codigo) atualiza o valor.
+                    for index in (0, 2, 6, last):
+                        dialog._max_words_index_var.set(index)
+                        dialog.update_idletasks()
+                        assert dialog.max_words_var.get() == steps[index]
+                        assert dialog._build_result()["max_words"] == steps[index]
+                finally:
+                    dialog.destroy()
+        finally:
+            try:
+                root.destroy()
+            except Exception:
+                pass
+
     def test_multiword_dialog_keeps_apply_buttons_visible_when_short(self):
         """Os botoes Aplicar/Cancelar nao podem ser cortados em telas baixas.
 

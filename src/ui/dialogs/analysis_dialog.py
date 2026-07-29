@@ -1127,6 +1127,15 @@ class SimilarityDialog(BaseAnalysisDialog):
 class WordCloudDialog(BaseAnalysisDialog):
     """Dialogo para geracao de nuvem de palavras."""
     ANALYSIS_TYPE = 'wordcloud'
+
+    # Valores oferecidos pelo slider de "Maximo de palavras". Densos entre 10 e
+    # 100 (a faixa de uso real) e esparsos acima, porque acima de ~500 palavras
+    # a nuvem satura e a diferenca deixa de ser perceptivel. Mantem o teto
+    # historico de 2000 para nao remover capacidade.
+    WORDCLOUD_MAX_WORDS_STEPS = (
+        10, 15, 20, 25, 30, 40, 50, 60, 75, 100,
+        125, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000,
+    )
     
     def __init__(self, parent, initial_params: Optional[Dict[str, Any]] = None):
         super().__init__(
@@ -1158,15 +1167,37 @@ class WordCloudDialog(BaseAnalysisDialog):
             width=180
         ).pack(side="left")
         
-        self.max_words_var = ctk.IntVar(
-            value=self._initial_int("max_words", 100, minimum=20, maximum=2000)
+        # Escala por PASSOS, nao linear. Numa escala linear de 20 a 2000, o
+        # padrao 100 caía a 4% da esquerda (~6 px de 150), tornando impossivel
+        # escolher 10/20/50 -- que e a faixa que as pessoas mais usam. Os
+        # passos abaixo dao resolucao fina embaixo e grossa em cima, onde a
+        # diferenca entre 1500 e 2000 palavras nao muda a leitura da nuvem.
+        steps = self.WORDCLOUD_MAX_WORDS_STEPS
+        initial_value = self._initial_int(
+            "max_words", 100, minimum=steps[0], maximum=steps[-1]
         )
+        initial_index = min(
+            range(len(steps)), key=lambda i: abs(steps[i] - initial_value)
+        )
+
+        self.max_words_var = ctk.IntVar(value=steps[initial_index])
+        self._max_words_index_var = ctk.IntVar(value=initial_index)
+
+        def _apply_max_words_step(*_args: object) -> None:
+            index = max(0, min(len(steps) - 1, int(self._max_words_index_var.get())))
+            self.max_words_var.set(steps[index])
+
+        # trace_add e nao command=: `command` so dispara quando o usuario
+        # arrasta. Com trace, mudar o indice por codigo (ao restaurar
+        # parametros salvos, por exemplo) tambem mantem o valor sincronizado.
+        self._max_words_index_var.trace_add("write", _apply_max_words_step)
+
         ctk.CTkSlider(
             row1,
-            from_=20,
-            to=2000,
-            number_of_steps=198,
-            variable=self.max_words_var,
+            from_=0,
+            to=len(steps) - 1,
+            number_of_steps=len(steps) - 1,
+            variable=self._max_words_index_var,
             width=150
         ).pack(side="left", padx=10)
 
@@ -1178,7 +1209,13 @@ class WordCloudDialog(BaseAnalysisDialog):
         self.max_words_label.pack(side="left")
         self.max_words_var.trace_add("write", lambda *_: self.max_words_label.configure(text=str(self.max_words_var.get())))
 
-        self.create_help_icon(row1, "Limite de palavras na nuvem. Padrão: 100, máximo: 2000. Valores altos ampliam cobertura lexical, mas podem reduzir legibilidade visual.").pack(side="left", padx=5)
+        self.create_help_icon(
+            row1,
+            "Limite de palavras na nuvem. Vai de 10 a 2000, em passos "
+            "(10, 15, 20, 25, 30, 40, 50...), com mais precisão nos valores "
+            "baixos. Padrão: 100. Valores altos ampliam a cobertura lexical, "
+            "mas reduzem a legibilidade."
+        ).pack(side="left", padx=5)
         
         # Frequencia minima
         row2 = ctk.CTkFrame(self.params_frame, fg_color="transparent")

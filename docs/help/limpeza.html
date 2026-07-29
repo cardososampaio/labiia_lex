@@ -4,14 +4,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LabiiaLex - Limpeza de Corpus</title>
+    <title>&lt;labiia_lex&gt; - Limpeza de Corpus</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 
 <body>
     <nav class="nav-container">
         <div class="nav-header">
-            <h1><span>📊</span> LabiiaLex</h1>
+            <h1><span>📊</span> &lt;labiia_lex&gt;</h1>
         </div>
 
         <div class="nav-section">
@@ -34,6 +34,8 @@
             <a href="#importancia" class="nav-link">Por que limpar?</a>
             <a href="#preparar-corpus" class="nav-link">Preparar corpus</a>
             <a href="#auditoria" class="nav-link">Auditoria</a>
+            <a href="#idioma-corpus" class="nav-link">Idioma do corpus</a>
+            <a href="#stopwords" class="nav-link">Stopwords customizadas</a>
             <a href="#dicas-basicas" class="nav-link">O Básico Antes de Começar</a>
             <a href="#dicas-avancadas" class="nav-link">Técnicas de Mineração Textual</a>
             <a href="#problemas-comuns" class="nav-link">Atenção com Problemas Comuns</a>
@@ -49,7 +51,7 @@
 
         <div class="hero" id="top">
             <h1>Preparação do seu arquivo <span>Dicas de Ouro</span></h1>
-            <p>Antes de importar seus documentos para o LabiiaLex, uma boa "limpeza" do texto garante que suas
+            <p>Antes de importar seus documentos para o &lt;labiia_lex&gt;, uma boa "limpeza" do texto garante que suas
                 análises sejam muito mais fiéis e fáceis de interpretar, evitando resultados indesejados.</p>
         </div>
 
@@ -79,7 +81,7 @@
         </section>
 
         <section id="preparar-corpus" class="section">
-            <h2><span>🧾</span> Preparar corpus no LabiiaLex 1.0.9</h2>
+            <h2><span>🧾</span> Preparar corpus no &lt;labiia_lex&gt; 1.0.9</h2>
             <p>A importação inicial continua rápida. Depois de importar, use <strong>Preparar corpus</strong> se quiser
                 rodar uma etapa opcional mais cuidadosa: ela pode detectar expressões compostas, sugerir entidades
                 nomeadas leves, mostrar exemplos de contexto e gravar auditoria das decisões antes de aplicar
@@ -106,7 +108,7 @@
 
         <section id="auditoria" class="section">
             <h2><span>🧾</span> Auditoria da preparação</h2>
-            <p>Quando você aplica expressões ou entidades, o LabiiaLex pode gerar arquivos de auditoria. Eles registram
+            <p>Quando você aplica expressões ou entidades, o &lt;labiia_lex&gt; pode gerar arquivos de auditoria. Eles registram
                 candidatos, decisões e contextos, permitindo explicar depois o que foi alterado no corpus.</p>
             <ul>
                 <li><strong>Candidatos:</strong> lista as expressões ou entidades sugeridas.</li>
@@ -114,6 +116,112 @@
                 <li><strong>Contextos:</strong> mostra trechos reais em que a expressão apareceu.</li>
             </ul>
             <p>Esse fluxo é útil para artigos, relatórios e dissertações, porque deixa a limpeza mais transparente.</p>
+        </section>
+
+        <section id="idioma-corpus" class="section">
+            <h2><span>🌍</span> Idioma do corpus</h2>
+            <p>Na janela de importação, a seção <strong>3. Idioma do corpus</strong> define em que língua está o
+                <em>texto que você está importando</em> — não a língua do programa. Essa escolha determina três coisas:
+            </p>
+            <ul>
+                <li><strong>O dicionário</strong> usado para reduzir palavras à sua forma base (<em>ciudades</em> →
+                    <em>ciudad</em>).</li>
+                <li><strong>A lista de palavras vazias</strong> removida das análises (artigos, preposições, pronomes).
+                </li>
+                <li><strong>O léxico de emoções</strong> na análise de sentimentos, e os rótulos dos gráficos.</li>
+            </ul>
+            <div class="glossary-item" style="border-left: 3px solid var(--accent);">
+                <div class="glossary-term">Escolher o idioma errado polui todos os resultados</div>
+                <div class="glossary-definition">
+                    Se um corpus em espanhol for importado como português, palavras como <em>uno</em>, <em>del</em>,
+                    <em>con</em> e <em>sin</em> não serão reconhecidas como palavras vazias — porque não são vazias em
+                    português. Elas aparecem nas nuvens, nas classes do CHD e nos tópicos como se fossem conteúdo.
+                    O programa não avisa: ele apenas aplica corretamente o idioma errado.
+                    <br><br>
+                    <strong>Não há correção retroativa.</strong> O dicionário é escolhido no momento da importação, então
+                    é preciso <strong>reimportar</strong> o corpus com o idioma certo.
+                </div>
+            </div>
+            <p>Idiomas disponíveis: <strong>português</strong>, <strong>inglês</strong> e <strong>espanhol</strong>. As
+                variantes latino-americanas do espanhol (Argentina, México, Colômbia, Chile, Peru...) usam o mesmo
+                dicionário pan-hispânico.</p>
+        </section>
+
+        <section id="stopwords" class="section">
+            <h2><span>🚫</span> Stopwords customizadas</h2>
+            <p><em>Stopwords</em> (ou palavras vazias) são termos removidos antes das análises por não carregarem
+                conteúdo temático: artigos, preposições, pronomes. Além da lista automática do idioma, você pode
+                acrescentar suas próprias palavras na seção <strong>Stopwords customizadas</strong> da janela de
+                importação — digitando uma a uma ou importando um arquivo.</p>
+
+            <h3>Que arquivo enviar</h3>
+            <ul>
+                <li><strong>Formato:</strong> <code>.txt</code> ou <code>.csv</code>. Prefira <code>.txt</code>.</li>
+                <li><strong>Codificação:</strong> UTF-8, para que os acentos não se corrompam.</li>
+                <li><strong>Evite <code>.md</code>:</strong> marcações como <code>#</code>, <code>-</code> e
+                    <code>*</code> seriam lidas como parte das palavras.</li>
+            </ul>
+
+            <h3>Como formatar</h3>
+            <p>O separador é flexível: <strong>vírgula, ponto e vírgula, quebra de linha ou tabulação</strong>, e você
+                pode misturá-los. Os três arquivos abaixo produzem exatamente o mesmo resultado:</p>
+            <pre style="background: var(--surface-hover); padding: 1rem; border-radius: 8px; overflow-x: auto;"><code>entrevistador
+moderador
+etcetera</code></pre>
+            <pre style="background: var(--surface-hover); padding: 1rem; border-radius: 8px; overflow-x: auto;"><code>entrevistador, moderador, etcetera</code></pre>
+            <pre style="background: var(--surface-hover); padding: 1rem; border-radius: 8px; overflow-x: auto;"><code>entrevistador; moderador
+etcetera</code></pre>
+            <p>Não é preciso cabeçalho, aspas, numeração nem ordem alfabética. Linhas vazias e repetições são
+                descartadas, e tudo é convertido para minúsculas.</p>
+
+            <div class="glossary-item" style="border-left: 3px solid var(--secondary);">
+                <div class="glossary-term">Não existe linha de comentário</div>
+                <div class="glossary-definition">
+                    Uma linha como <code># minhas palavras</code> seria tratada como uma stopword literal. Não escreva
+                    anotações dentro do arquivo.
+                </div>
+            </div>
+
+            <div class="glossary-item" style="border-left: 3px solid var(--accent);">
+                <div class="glossary-term">Expressões de várias palavras removem cada palavra também</div>
+                <div class="glossary-definition">
+                    Ao escrever <code>sistema unico de saude</code>, o programa registra a expressão inteira
+                    <strong>e cada palavra isolada</strong>: <em>sistema</em>, <em>unico</em>, <em>de</em>,
+                    <em>saude</em>. A partir daí, <em>sistema</em> passa a ser descartada em qualquer contexto — não
+                    apenas dentro daquela expressão.
+                    <br><br>
+                    <strong>Recomendação:</strong> escreva uma palavra por linha. Use expressões compostas só quando
+                    quiser mesmo eliminar todos os seus componentes.
+                </div>
+            </div>
+
+            <h3>As quatro camadas</h3>
+            <p>O rodapé da seção mostra algo como <code>Base fixa + global(0) + projeto(0) + sessão(0)</code>. São
+                camadas que se somam, nunca se substituem:</p>
+            <ul>
+                <li><strong>Base fixa:</strong> embutida no programa e sempre ativa. Cobre ruído de referência
+                    bibliográfica (<em>et al</em>, <em>doi</em>, <em>http</em>, <em>www</em>, <em>pp</em>) e palavras
+                    funcionais inglesas que aparecem em títulos citados (<em>of</em>, <em>and</em>, <em>for</em>). Não é
+                    editável.</li>
+                <li><strong>Global:</strong> vale para todos os seus projetos e permanece entre sessões.</li>
+                <li><strong>Projeto:</strong> fica salva no arquivo <code>.lexproj</code>, só deste projeto.</li>
+                <li><strong>Sessão:</strong> vale apenas até fechar o programa. O botão <em>Limpar sessão</em> a
+                    descarta.</li>
+            </ul>
+            <p>As caixas <strong>Salvar no projeto</strong> e <strong>Salvar globalmente</strong> decidem em qual camada
+                o que você adicionar será gravado. Sem nenhuma marcada, a palavra fica apenas na sessão e se perde ao
+                fechar.</p>
+
+            <h3>Exemplo para corpus em espanhol</h3>
+            <pre style="background: var(--surface-hover); padding: 1rem; border-radius: 8px; overflow-x: auto;"><code>entrevistador
+entrevistadora
+moderador
+investigador
+participante
+etcetera
+pagina
+vease
+ibid</code></pre>
         </section>
 
         <section id="dicas-avancadas" class="section">
@@ -217,7 +325,7 @@
         </section>
 
         <footer class="footer">
-            <p>LabiiaLex v1.0.9 — Desenvolvido por Prof. Rafael Cardoso Sampaio (UFPE)</p>
+            <p>&lt;labiia_lex&gt; v1.0.9 — Desenvolvido por Prof. Rafael Cardoso Sampaio (UFPE)</p>
             <p>Gostou? Ajude o projeto pelos canais institucionais oficiais.</p>
         </footer>
     </main>
@@ -226,3 +334,5 @@
 </body>
 
 </html>
+
+
