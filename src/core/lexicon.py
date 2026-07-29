@@ -517,6 +517,12 @@ class Lexicon:
         self._stopwords_folded: Set[str] = set()
         self._language_key: str = ""
         self.strict_mode = strict_mode
+        # strict_mode exists for IRaMuTeQ parity in PORTUGUESE. The bundled
+        # es/en lexicons store mostly accented forms ("política" with no
+        # "politica" entry), and there is no parity contract for them, so the
+        # accent-folded fallback stays enabled for those languages even under
+        # strict mode. Set from the dictionary filename in load().
+        self._force_accent_folding: bool = False
 
     def load(self, path: Path) -> int:
         """
@@ -531,6 +537,11 @@ class Lexicon:
         self._stopwords.clear()
         self._stopwords_folded.clear()
         self._language_key = Path(path).stem.lower()
+        self._force_accent_folding = self._language_key in {
+            "lexique_sp",
+            "lexique_en",
+            "lexique_fr",
+        }
 
         with Path(path).open("r", encoding="utf-8") as file:
             for raw_line in file:
@@ -585,7 +596,7 @@ class Lexicon:
         entry = self._entries.get(token)
         if entry is not None:
             return entry
-        if self.strict_mode:
+        if self.strict_mode and not self._force_accent_folding:
             return None
         folded = _strip_accents(token).lower().strip()
         if not folded:
@@ -603,7 +614,7 @@ class Lexicon:
             return False
         if token in self._stopwords:
             return True
-        if not self.strict_mode:
+        if not self.strict_mode or self._force_accent_folding:
             folded = _strip_accents(token).lower().strip()
             if folded and folded in self._stopwords_folded:
                 return True

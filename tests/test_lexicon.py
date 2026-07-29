@@ -126,6 +126,35 @@ def test_lexicon_load_does_not_add_fallback_for_unknown_stem(tmp_path: Path):
     assert not lexicon.is_stopword("el")
 
 
+def test_strict_mode_still_folds_accents_for_spanish_lexicon(tmp_path: Path):
+    """O lexico espanhol guarda so a forma acentuada ('política', nao 'politica').
+
+    Sem o folding, corpus espanhol digitado sem acentos perde lematizacao.
+    Nao ha contrato de paridade IRaMuTeQ para espanhol, entao liberar o
+    folding aqui e seguro.
+    """
+    path = tmp_path / "lexique_sp.txt"
+    path.write_text("política\tpolítico\tadj\n", encoding="utf-8")
+
+    lexicon = Lexicon(strict_mode=True)
+    lexicon.load(path)
+
+    assert lexicon.lookup("política") == ("político", "adj")
+    assert lexicon.lookup("politica") == ("político", "adj")
+
+
+def test_strict_mode_keeps_portuguese_parity_without_accent_folding(tmp_path: Path):
+    """Guarda anti-regressao: PT em modo estrito mantem o comportamento historico."""
+    path = tmp_path / "lexique_pt.txt"
+    path.write_text("análise\tanálise\tnom\n", encoding="utf-8")
+
+    lexicon = Lexicon(strict_mode=True)
+    lexicon.load(path)
+
+    assert lexicon.lookup("análise") == ("análise", "nom")
+    assert lexicon.lookup("analise") is None
+
+
 def test_corpus_uses_lexicon_for_lemma_gram_and_activity(tiny_lexicon_file: Path):
     lexicon = Lexicon()
     lexicon.load(tiny_lexicon_file)
