@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Optional, Set, Tuple
 
 from ..utils.paths import PathManager
+from .language_profile import normalize_language
 
 
 # Mirrors IRaMuTeQ's configuration/key.cfg behavior (1=active, 2=supplementary).
@@ -218,6 +219,10 @@ FALLBACK_STOPWORDS_PT = {
     # Referências web/acadêmicas
     "http", "https", "www", "doi", "issn", "isbn", "url", "html", "pdf",
 }
+# Kept for backward compatibility with any call site that still reads these
+# dicts directly. New code goes through resolve_lexicon_path() /
+# resolve_expression_path(), which normalize aliases via
+# language_profile.normalize_language() instead of exact-string matching.
 SUPPORTED_LANGUAGE_FILES = {
     "portuguese": "lexique_pt.txt",
     "pt": "lexique_pt.txt",
@@ -226,25 +231,51 @@ SUPPORTED_LANGUAGE_FILES = {
     "en": "lexique_en.txt",
     "french": "lexique_fr.txt",
     "fr": "lexique_fr.txt",
+    "spanish": "lexique_sp.txt",
+    "es": "lexique_sp.txt",
 }
 SUPPORTED_EXPRESSION_FILES = {
     "portuguese": "expression_pt.txt",
     "pt": "expression_pt.txt",
     "pt_br": "expression_pt.txt",
+    "english": "expression_en.txt",
+    "en": "expression_en.txt",
+    "french": "expression_fr.txt",
+    "fr": "expression_fr.txt",
+    "spanish": "expression_sp.txt",
+    "es": "expression_sp.txt",
+}
+
+_LANGUAGE_TO_LEXICON_FILE = {
+    "pt": "lexique_pt.txt",
+    "en": "lexique_en.txt",
+    "es": "lexique_sp.txt",
+    "fr": "lexique_fr.txt",
+}
+_LANGUAGE_TO_EXPRESSION_FILE = {
+    "pt": "expression_pt.txt",
+    "en": "expression_en.txt",
+    "es": "expression_sp.txt",
+    "fr": "expression_fr.txt",
 }
 
 
 def resolve_lexicon_path(language: str) -> Path:
-    """Resolve lexicon file path from user language setting."""
-    key = (language or "portuguese").strip().lower()
-    filename = SUPPORTED_LANGUAGE_FILES.get(key, SUPPORTED_LANGUAGE_FILES["portuguese"])
+    """Resolve lexicon file path from a user/corpus language setting.
+
+    Accepts any alias known to language_profile.normalize_language()
+    (full names, ISO codes, es_AR/es_MX/... regional tags). Unknown values
+    fall back to Portuguese, matching the historical behavior.
+    """
+    canonical = normalize_language(language, default="pt")
+    filename = _LANGUAGE_TO_LEXICON_FILE.get(canonical, _LANGUAGE_TO_LEXICON_FILE["pt"])
     return PathManager.dictionaries_dir() / filename
 
 
 def resolve_expression_path(language: str) -> Path:
-    """Resolve compound-expression file path from user language setting."""
-    key = (language or "portuguese").strip().lower()
-    filename = SUPPORTED_EXPRESSION_FILES.get(key, SUPPORTED_EXPRESSION_FILES["portuguese"])
+    """Resolve compound-expression file path from a user/corpus language."""
+    canonical = normalize_language(language, default="pt")
+    filename = _LANGUAGE_TO_EXPRESSION_FILE.get(canonical, _LANGUAGE_TO_EXPRESSION_FILE["pt"])
     return PathManager.dictionaries_dir() / filename
 
 

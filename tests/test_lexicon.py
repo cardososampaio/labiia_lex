@@ -59,6 +59,25 @@ def test_resolve_expression_path_points_to_portuguese_dictionary():
     assert path.name == "expression_pt.txt"
 
 
+def test_resolve_lexicon_path_supports_spanish_aliases():
+    for alias in ("spanish", "es", "es_419", "es_AR", "es_MX"):
+        assert resolve_lexicon_path(alias).name == "lexique_sp.txt"
+
+
+def test_resolve_lexicon_path_supports_french():
+    assert resolve_lexicon_path("french").name == "lexique_fr.txt"
+    assert resolve_lexicon_path("fr").name == "lexique_fr.txt"
+
+
+def test_resolve_lexicon_path_unknown_language_falls_back_to_portuguese():
+    assert resolve_lexicon_path("klingon").name == "lexique_pt.txt"
+
+
+def test_resolve_expression_path_supports_spanish_and_english():
+    assert resolve_expression_path("es").name == "expression_sp.txt"
+    assert resolve_expression_path("english").name == "expression_en.txt"
+
+
 def test_corpus_uses_lexicon_for_lemma_gram_and_activity(tiny_lexicon_file: Path):
     lexicon = Lexicon()
     lexicon.load(tiny_lexicon_file)
