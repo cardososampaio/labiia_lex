@@ -512,6 +512,49 @@ class TestRScriptGenerator:
         assert "lookup_idx <- match(token_df$palavra, word_lookup$palavra)" in script
         assert "token_scores <- word_lookup[lookup_idx, export_cols, drop = FALSE]" in script
 
+    def test_generate_emotions_script_localizes_nrc_language_and_labels(self):
+        """O lexico NRC e os rotulos dos graficos seguem o idioma do corpus."""
+        generator = RScriptGenerator()
+
+        es = generator.generate_emotions_script(
+            {"pathout": "/tmp/test", "corpus_language": "es"}
+        )
+        assert 'get_nrc_sentiment(unique_words, language = "spanish")' in es
+        assert 'anger = "Ira"' in es
+        assert "Análisis de Emociones" in es
+        assert "Frecuencia de apariciones" in es
+
+        en = generator.generate_emotions_script(
+            {"pathout": "/tmp/test", "corpus_language": "en"}
+        )
+        assert 'get_nrc_sentiment(unique_words, language = "english")' in en
+        assert 'anger = "Anger"' in en
+        assert "Emotion Analysis" in en
+        assert "Occurrence frequency" in en
+
+    def test_generate_emotions_script_defaults_to_portuguese(self):
+        """Guarda anti-regressao: sem corpus_language, tudo segue em portugues."""
+        generator = RScriptGenerator()
+        script = generator.generate_emotions_script({"pathout": "/tmp/test"})
+
+        assert 'get_nrc_sentiment(unique_words, language = "portuguese")' in script
+        assert 'anger = "Raiva"' in script
+        assert "Análise de Emoções" in script
+        assert "Frequência de ocorrências" in script
+
+    def test_generate_emotions_script_leaves_no_unresolved_placeholders(self):
+        """Nenhum ${...} pode sobrar no script R gerado."""
+        import re
+
+        generator = RScriptGenerator()
+        for language in (None, "pt", "en", "es"):
+            params = {"pathout": "/tmp/test"}
+            if language:
+                params["corpus_language"] = language
+            script = generator.generate_emotions_script(params)
+            leftovers = re.findall(r"\$\{[a-z_]+\}", script)
+            assert not leftovers, (language, leftovers)
+
     def test_generate_emotions_script_preserves_label_space_and_radar_percentages(self):
         """Emotions template should avoid clipped labels and keep radar values as percentages."""
         generator = RScriptGenerator()

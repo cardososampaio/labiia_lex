@@ -349,7 +349,19 @@ process_text <- function(payload) {
   mandatory <- c("et", "al", "et al", "the", "off")
   extra <- unlist(payload$extra_stopwords %||% character(0), use.names = FALSE)
   extra <- normalize_entry(extra)
-  stopword_entries <- unique(c(safe_stopwords("pt"), safe_stopwords("en"), normalize_entry(mandatory), extra))
+  # Idioma do corpus define a lista de stopwords. Sem a chave (chamadores
+  # antigos), mantem a uniao historica pt+en para nao alterar resultados.
+  requested_language <- tolower(trimws(as.character(payload$language %||% "")))
+  stopword_langs <- if (requested_language %in% c("pt", "en", "es", "fr")) {
+    requested_language
+  } else {
+    c("pt", "en")
+  }
+  stopword_entries <- unique(c(
+    unlist(lapply(stopword_langs, safe_stopwords), use.names = FALSE),
+    normalize_entry(mandatory),
+    extra
+  ))
   stopword_tokens <- unique(unlist(strsplit(stopword_entries, " ", fixed = TRUE), use.names = FALSE))
   stopword_tokens <- stopword_tokens[nzchar(stopword_tokens)]
 

@@ -16,6 +16,7 @@ from typing import Dict, Optional, Any, List
 from string import Template
 
 from .iramuteq_defaults import OFFICIAL_PARITY_PROFILE, OFFICIAL_RENDER_PROFILE, official_defaults_for
+from .language_profile import normalize_language
 from ..utils.paths import PathManager
 
 log = logging.getLogger(__name__)
@@ -90,6 +91,69 @@ if (file.exists("Rgraph.R")) source("Rgraph.R")
 '''
 
 # Template for Emotions analysis (NRC Lexicon via syuzhet)
+# Idioma do corpus -> valor aceito por syuzhet::get_nrc_sentiment(language=).
+# Verificado contra syuzhet no R 4.6: pt/en/es sao suportados.
+_NRC_LANGUAGE_BY_CODE = {
+    "pt": "portuguese",
+    "en": "english",
+    "es": "spanish",
+    "fr": "french",
+}
+
+# Rotulos das emocoes NRC nos graficos, por idioma do corpus. As CHAVES sao
+# os nomes das colunas do syuzhet (sempre em ingles) e nao mudam; so os
+# rotulos exibidos variam.
+_EMOTION_LABELS_BY_LANGUAGE = {
+    "pt": {
+        "anger": "Raiva", "anticipation": "Antecipação", "disgust": "Nojo",
+        "fear": "Medo", "joy": "Alegria", "sadness": "Tristeza",
+        "surprise": "Surpresa", "trust": "Confiança",
+        "positive": "Positivo", "negative": "Negativo",
+    },
+    "en": {
+        "anger": "Anger", "anticipation": "Anticipation", "disgust": "Disgust",
+        "fear": "Fear", "joy": "Joy", "sadness": "Sadness",
+        "surprise": "Surprise", "trust": "Trust",
+        "positive": "Positive", "negative": "Negative",
+    },
+    "es": {
+        "anger": "Ira", "anticipation": "Anticipación", "disgust": "Asco",
+        "fear": "Miedo", "joy": "Alegría", "sadness": "Tristeza",
+        "surprise": "Sorpresa", "trust": "Confianza",
+        "positive": "Positivo", "negative": "Negativo",
+    },
+}
+
+_POLARITY_LABELS_BY_LANGUAGE = {
+    "pt": {"positive": "Positivo", "negative": "Negativo"},
+    "en": {"positive": "Positive", "negative": "Negative"},
+    "es": {"positive": "Positivo", "negative": "Negativo"},
+}
+
+# Titulos e rotulos de eixo dos graficos de emocao. Acompanham o idioma do
+# CORPUS: um grafico com barras em espanhol e titulo em portugues fica
+# incoerente. Nao confundir com o idioma da interface do programa.
+_CHART_STRINGS_BY_LANGUAGE = {
+    "pt": {
+        "title_emotions": "Análise de Emoções — Léxico NRC",
+        "title_radar": "Perfil Emocional — Léxico NRC",
+        "title_polarity": "Polaridade — Léxico NRC",
+        "ylab_frequency": "Frequência de ocorrências",
+    },
+    "en": {
+        "title_emotions": "Emotion Analysis — NRC Lexicon",
+        "title_radar": "Emotional Profile — NRC Lexicon",
+        "title_polarity": "Polarity — NRC Lexicon",
+        "ylab_frequency": "Occurrence frequency",
+    },
+    "es": {
+        "title_emotions": "Análisis de Emociones — Léxico NRC",
+        "title_radar": "Perfil Emocional — Léxico NRC",
+        "title_polarity": "Polaridad — Léxico NRC",
+        "ylab_frequency": "Frecuencia de apariciones",
+    },
+}
+
 TEMPLATE_EMOTIONS = r'''
 ${header}
 
@@ -145,7 +209,7 @@ if (length(valid_idx) > 0) {
     )
     words_freq <- sort(table(token_df$palavra), decreasing = TRUE)
     unique_words <- names(words_freq)
-    word_nrc <- get_nrc_sentiment(unique_words, language = "portuguese")
+    word_nrc <- get_nrc_sentiment(unique_words, language = "${nrc_language}")
     word_lookup <- cbind(
         data.frame(
             palavra = unique_words,
@@ -260,12 +324,7 @@ png(bar_out,
     res    = 150,
     type   = "cairo")
 par(mar = c(7, 5, 4, 4))
-emo_labels_pt <- c(
-    anger = "Raiva", anticipation = "Antecipação", disgust = "Nojo",
-    fear  = "Medo",  joy = "Alegria",        sadness = "Tristeza",
-    surprise = "Surpresa", trust = "Confiança",
-    positive = "Positivo", negative = "Negativo"
-)
+emo_labels_pt <- c(${emo_labels_r})
 emo_colors <- c(
     anger = "#e53e3e", anticipation = "#dd6b20", disgust = "#805ad5",
     fear  = "#2b6cb0", joy = "#38a169", sadness = "#4299e1",
@@ -281,8 +340,8 @@ bp <- barplot(
     col       = bar_cols,
     border    = "white",
     las       = 2,
-    main      = "Análise de Emoções — Léxico NRC",
-    ylab      = "Frequência de ocorrências",
+    main      = "${title_emotions}",
+    ylab      = "${ylab_frequency}",
     ylim      = c(0, bar_ylim_max),
     cex.names = 0.80,
     cex.axis  = 0.8
@@ -373,7 +432,7 @@ if (has_fmsb) {
     ys <- sin(angles) * r
     plot(0, 0, type = "n", xlim = c(-1.52, 1.52), ylim = c(-1.52, 1.52),
          asp = 1, axes = FALSE, xlab = "", ylab = "",
-         main = "Perfil Emocional — Léxico NRC")
+         main = "${title_radar}")
     for (g in seq_len(5)) {
         grid_r <- g / 5
         lines(cos(angles) * grid_r, sin(angles) * grid_r, col = "#d5d5d5", lty = 1)
@@ -418,7 +477,7 @@ png(polarity_out,
     res    = 150,
     type   = "cairo")
 par(mar = c(7, 5, 4, 4))
-polarity_labels_pt <- c(positive = "Positivo", negative = "Negativo")
+polarity_labels_pt <- c(${polarity_labels_r})
 polarity_colors <- c(positive = "#2f855a", negative = "#c53030")
 polarity_vals <- polarities[c("positive", "negative")]
 polarity_pct_vals <- as.numeric(polarity_pct[c("positive", "negative")])
@@ -429,8 +488,8 @@ bp_polarity <- barplot(
     col       = polarity_colors[c("positive", "negative")],
     border    = "white",
     las       = 2,
-    main      = "Polaridade — Léxico NRC",
-    ylab      = "Frequência de ocorrências",
+    main      = "${title_polarity}",
+    ylab      = "${ylab_frequency}",
     ylim      = c(0, polarity_ylim_max),
     cex.names = 0.9,
     cex.axis  = 0.8
@@ -3969,8 +4028,31 @@ class RScriptGenerator:
         """
         pathout = str(params.get('pathout', '.')).replace('\\', '/')
 
+        # Idioma do corpus -> idioma do lexico NRC do syuzhet e dos rotulos
+        # dos graficos. Sem a chave, mantem portugues (comportamento historico).
+        language = normalize_language(params.get('corpus_language'), default='pt')
+        nrc_language = _NRC_LANGUAGE_BY_CODE.get(language, 'portuguese')
+        emo_labels = _EMOTION_LABELS_BY_LANGUAGE.get(
+            language, _EMOTION_LABELS_BY_LANGUAGE['pt']
+        )
+        polarity_labels = _POLARITY_LABELS_BY_LANGUAGE.get(
+            language, _POLARITY_LABELS_BY_LANGUAGE['pt']
+        )
+
+        chart_strings = _CHART_STRINGS_BY_LANGUAGE.get(
+            language, _CHART_STRINGS_BY_LANGUAGE['pt']
+        )
+
         defaults = {
             'header':      self._make_header('Emotions', pathout),
+            'nrc_language': nrc_language,
+            **chart_strings,
+            'emo_labels_r': ", ".join(
+                f'{key} = "{value}"' for key, value in emo_labels.items()
+            ),
+            'polarity_labels_r': ", ".join(
+                f'{key} = "{value}"' for key, value in polarity_labels.items()
+            ),
             'corpus_file': str(params.get('corpus_file', 'corpus.txt')).replace('\\', '/'),
             'bar_out':     str(params.get('bar_out',   'emotions_bar.png')).replace('\\', '/'),
             'radar_out':   str(params.get('radar_out', 'emotions_radar.png')).replace('\\', '/'),

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from ..core.corpus import Corpus
+from ..core.language_profile import get_corpus_language
 from ..core.r_script_generator import RScriptGenerator
 from ..core.r_executor import RExecutor, RExecutionError, RNotFoundError, RTimeoutError
 from ..utils.logger import get_logger
@@ -160,6 +161,12 @@ class EmotionsAnalysis:
             "words_summary_out": str(words_summary_out),
             "width":       plot_width,
             "height":      plot_height,
+            # Idioma do corpus: define o lexico NRC do syuzhet e os rotulos
+            # das emocoes. Vem dos params; se ausente, deriva do lexico do
+            # corpus; em ultimo caso, portugues (comportamento historico).
+            "corpus_language": config.get(
+                "corpus_language", get_corpus_language(getattr(self, "corpus", None))
+            ),
         }
 
         script_path = self.script_generator.generate_and_save(

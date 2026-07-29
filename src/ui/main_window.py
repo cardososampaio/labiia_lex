@@ -3907,6 +3907,7 @@ Dúvidas? Consulte a documentação.
             ngram_max=phase2_options["ngram_max"],
             min_is_norm=phase2_options["min_is_norm"],
             aggressive_noise_filter=True,
+            language=options.get("corpus_language", "pt"),
         )
         setattr(result, "pipeline_hash", pipeline_hash)
         if cache_key:
@@ -4059,6 +4060,7 @@ Dúvidas? Consulte a documentação.
                     selected_bigrams=list(options.get("selected_bigrams", []) or []),
                     extra_stopwords=effective_extra_stopwords,
                     aggressive_noise_filter=True,
+                    language=options.get("corpus_language", "pt"),
                 )
                 text = self._drop_empty_iramuteq_uci_blocks(pipeline_result.prepared_text)
                 metadata["r_pipeline_diagnostics"] = dict(pipeline_result.diagnostics)
@@ -7914,6 +7916,9 @@ Dúvidas? Consulte a documentação.
                     result = analysis.run({
                         'width':  request_params.get('width',  1200),
                         'height': request_params.get('height',  900),
+                        # Define o lexico NRC do syuzhet e os rotulos das
+                        # emocoes nos graficos conforme o idioma do corpus.
+                        'corpus_language': get_corpus_language(self.corpus),
                     })
                     result_path = (
                         getattr(result, 'bar_graph_path', None)

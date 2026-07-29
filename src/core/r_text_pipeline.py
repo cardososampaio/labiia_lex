@@ -95,12 +95,14 @@ class RTextPipeline:
         ngram_max: int = 3,
         min_is_norm: float = 0.35,
         aggressive_noise_filter: bool = True,
+        language: str = "pt",
     ) -> RTextPipelineResult:
         """Execute preprocessing in R and return normalized output payload."""
         self._ensure_packages()
         payload: Dict[str, Any] = {
             "text": str(text or ""),
             "mode": str(mode or "traditional"),
+            "language": str(language or "pt"),
             "options": {
                 "lowercase": bool(lowercase),
                 "remove_numbers": bool(remove_numbers),
