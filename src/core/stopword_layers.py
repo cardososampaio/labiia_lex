@@ -14,12 +14,43 @@ from .config_manager import ConfigManager
 GLOBAL_STOPWORDS_KEY = "custom_stopwords_global"
 
 # User-requested mandatory extras for mixed PT/EN academic corpora.
+# Ruido que aparece em QUALQUER idioma de corpus academico: marcadores de
+# citacao latinos e palavras funcionais inglesas vindas de titulos e
+# referencias bibliograficas ("Journal of Digital Democracy"). Para corpus em
+# ingles isto e redundante (ja sao stopwords), e para pt/es evita que "of",
+# "and", "for" virem termos de conteudo nos graficos.
 MANDATORY_EXTRA_STOPWORDS = {
     "et",
     "al",
     "et al",
     "the",
     "off",
+    "of",
+    "and",
+    "for",
+    "in",
+    "on",
+    "with",
+    "from",
+    "vol",
+    # "no" fica FORA de proposito: em espanhol e ingles e negacao, que importa
+    # para sentimento e posicionamento. "vol"/"pp" ja cobrem a citacao.
+    "pp",
+    "doi",
+    "issn",
+    "isbn",
+    "http",
+    "https",
+    "www",
+    "url",
+    "html",
+    "pdf",
+    "retrieved",
+    "available",
+    "acesso",
+    "acessado",
+    "disponivel",
+    "disponível",
 }
 
 _SPLIT_PATTERN = re.compile(r"[,\n;\t]+")

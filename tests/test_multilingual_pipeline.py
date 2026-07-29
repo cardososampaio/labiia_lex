@@ -71,6 +71,43 @@ def test_portuguese_bundle_is_unaffected_by_multilingual_support():
         assert content_word in bundle.vocabulary, content_word
 
 
+def test_thematic_chd_stopword_list_blocks_function_words_and_urls():
+    """O CountVectorizer do CHD Tematico ignorava as politicas do produto.
+
+    Regressao: os topicos LDA saiam formados por "la/del/www/http" em vez de
+    conteudo. A lista de corte agora segue o idioma do corpus.
+    """
+    from src.analysis.thematic_chd_analysis import ThematicCHDAnalysis
+
+    texts = [
+        "la democracia digital del gobierno en américa latina permite al ciudadano uno de los portales",
+        "sus datos están en http www revista gob ar y en el journal of digital democracy",
+    ]
+
+    blocked = set(ThematicCHDAnalysis._build_stopword_list(texts, "es"))
+
+    for noise in ("la", "en", "los", "del", "al", "uno", "sus", "www", "http", "of", "el"):
+        assert noise in blocked, noise
+    for content in ("democracia", "digital", "ciudadano", "portales", "datos"):
+        assert content not in blocked, content
+
+
+def test_thematic_chd_stopword_list_follows_the_language():
+    """As mesmas palavras mudam de status conforme o idioma do corpus."""
+    from src.analysis.thematic_chd_analysis import ThematicCHDAnalysis
+
+    texts = ["uno del gobierno con datos"]
+
+    blocked_es = set(ThematicCHDAnalysis._build_stopword_list(texts, "es"))
+    blocked_pt = set(ThematicCHDAnalysis._build_stopword_list(texts, "pt"))
+
+    # 'uno'/'del'/'con' sao funcionais em espanhol, nao em portugues.
+    assert {"uno", "del", "con"} <= blocked_es
+    assert not ({"uno", "del", "con"} & blocked_pt)
+    # 'gobierno'/'datos' sao conteudo nos dois.
+    assert "gobierno" not in blocked_es and "gobierno" not in blocked_pt
+
+
 def test_transcript_roles_are_recognized_in_all_three_languages():
     assert _strip_transcript_artifacts("MARIA (ENTREVISTADOR) bom dia").startswith("bom dia")
     assert _strip_transcript_artifacts("JOHN (INTERVIEWER) good morning").startswith("good morning")

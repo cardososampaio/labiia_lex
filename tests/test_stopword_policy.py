@@ -136,6 +136,35 @@ def test_ambient_scope_does_not_leak_into_a_new_thread():
     assert seen["because_is_stopword"] is False
 
 
+def test_brazilian_acronyms_do_not_override_other_languages():
+    """Regressao: 'sus' e sigla do Sistema Unico de Saude em PT.
+
+    Em espanhol 'sus' e o possessivo e deve ser stopword. A allowlist de
+    siglas estava global e fazia 'sus' passar como conteudo em corpus
+    espanhol, aparecendo nas nuvens e nos rotulos de classe.
+    """
+    # 'sus' e o caso critico: e stopword em espanhol E estava na allowlist
+    # global de siglas, entao a allowlist ganhava e ele passava como conteudo.
+    assert is_stopword_like("sus", language="es") is True
+    assert is_visual_content_term("sus", language="es") is False
+    # Em portugues continua sendo conteudo (sigla do sistema de saude).
+    assert is_visual_content_term("sus", language="pt") is True
+
+
+def test_citation_and_url_noise_is_filtered_in_every_language():
+    """Ruido de referencia bibliografica nao deve virar termo de conteudo."""
+    for language in ("pt", "en", "es"):
+        for token in ("www", "http", "of", "and", "for", "doi", "pp"):
+            assert is_stopword_like(token, language=language) is True, (language, token)
+
+
+def test_negation_is_never_treated_as_citation_noise():
+    """'no' e negacao em es/en e precisa sobreviver a lista obrigatoria."""
+    from src.core.stopword_layers import MANDATORY_EXTRA_STOPWORDS
+
+    assert "no" not in MANDATORY_EXTRA_STOPWORDS
+
+
 def test_resolve_stopword_policy_keeps_portuguese_on_the_historical_policy():
     assert resolve_stopword_policy_for_language("pt") == "aggressive_pt"
     assert resolve_stopword_policy_for_language("portuguese") == "aggressive_pt"

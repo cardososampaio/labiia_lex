@@ -264,7 +264,38 @@ class ImportDialog(ctk.CTkToplevel):
         )
         self.btn_browse.pack(side="left")
 
-        # === Seção 3: Opções avançadas ===
+        # === Seção 3: Idioma do corpus ===
+        # ATENCAO: precisa ficar na area SEMPRE VISIVEL, nunca dentro da
+        # secao "Opcoes avancadas" (que abre recolhida). Escolher o idioma
+        # errado faz o filtro de palavras vazias do idioma errado ser
+        # aplicado, poluindo silenciosamente todas as analises.
+        language_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
+        language_frame.pack(fill="x", pady=(0, 8))
+
+        ctk.CTkLabel(
+            language_frame,
+            text="3. Idioma do corpus:",
+            font=FONTS['heading']
+        ).pack(anchor="w")
+
+        language_row = ctk.CTkFrame(language_frame, fg_color="transparent")
+        language_row.pack(anchor="w", padx=16, pady=4)
+        ctk.CTkOptionMenu(
+            language_row,
+            values=list(self.CORPUS_LANGUAGE_LABEL_TO_CODE.keys()),
+            variable=self.corpus_language_var,
+            width=200,
+            height=32,
+            corner_radius=8,
+        ).pack(side="left")
+        self._create_help_icon(
+            language_row,
+            "Idioma do TEXTO que você está importando. Define o dicionário usado "
+            "para lematização e a lista de palavras vazias (artigos, preposições) "
+            "removidas das análises. Escolher errado polui os resultados."
+        ).pack(side="left", padx=(6, 0))
+
+        # === Seção 4: Opções avançadas ===
         self.advanced_section_frame = ctk.CTkFrame(
             main_frame,
             fg_color=get_themed_color("surface"),
@@ -303,7 +334,7 @@ class ImportDialog(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             mode_frame,
-            text="3. Modo de corpus:",
+            text="Modo de corpus:",
             font=FONTS['heading']
         ).pack(anchor="w")
 
@@ -338,34 +369,7 @@ class ImportDialog(ctk.CTkToplevel):
             "O formato clássico onde cada texto começa com '****' e pode incluir metadados/variáveis (ex: *sexo_f)."
         ).pack(side="left", padx=(6, 0))
 
-        # === Idioma do corpus ===
-        language_frame = ctk.CTkFrame(self.advanced_section_body, fg_color="transparent")
-        language_frame.pack(fill="x", pady=(0, 8))
-
-        ctk.CTkLabel(
-            language_frame,
-            text="Idioma do corpus:",
-            font=FONTS['heading']
-        ).pack(anchor="w")
-
-        language_row = ctk.CTkFrame(language_frame, fg_color="transparent")
-        language_row.pack(anchor="w", padx=16, pady=4)
-        ctk.CTkOptionMenu(
-            language_row,
-            values=list(self.CORPUS_LANGUAGE_LABEL_TO_CODE.keys()),
-            variable=self.corpus_language_var,
-            width=200,
-            height=32,
-            corner_radius=8,
-        ).pack(side="left")
-        self._create_help_icon(
-            language_row,
-            "Idioma do TEXTO que você está importando. Define o dicionário usado "
-            "para lematização e a lista de palavras vazias (artigos, preposições) "
-            "removidas das análises. Escolher errado polui os resultados."
-        ).pack(side="left", padx=(6, 0))
-
-        # === Seção 4: Segmentação ===
+        # === Seção 5: Segmentação ===
         options_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
         options_frame.pack(fill="x", pady=(0, 8))
 
@@ -411,7 +415,7 @@ class ImportDialog(ctk.CTkToplevel):
             lambda *_: self.uce_size_label.configure(text=str(self.uce_size_var.get())),
         )
 
-        # === Seção 5: Preview ===
+        # === Seção 6: Preview ===
         preview_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
         preview_frame.pack(fill="both", expand=True, pady=(0, 8))
 
@@ -449,7 +453,7 @@ class ImportDialog(ctk.CTkToplevel):
         self.preview_progress.pack(fill="x", pady=(0, 4))
         self.preview_progress.set(0)
 
-        # === Seção 6: União de bigramas (fase posterior) ===
+        # === União de bigramas (fase posterior) ===
         bigram_frame = ctk.CTkFrame(self.advanced_section_body, fg_color="transparent")
         bigram_frame.pack(fill="x", pady=(0, 4))
 
@@ -494,7 +498,7 @@ class ImportDialog(ctk.CTkToplevel):
         )
         self.bigram_status_label.pack(side="left", padx=(10, 0))
 
-        # === Secao 7: Stopwords customizadas ===
+        # === Stopwords customizadas ===
         stopword_frame = ctk.CTkFrame(self.advanced_section_body, fg_color="transparent")
         stopword_frame.pack(fill="x", pady=(0, 6))
 

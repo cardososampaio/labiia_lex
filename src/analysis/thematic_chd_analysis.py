@@ -28,6 +28,8 @@ from src.core.chart_theme import (
 )
 
 from src.core.corpus import Corpus
+from src.core.language_profile import get_corpus_language
+from src.core.stopword_policy import corpus_language_scope, is_visual_content_term
 from src.analysis.semantic_contracts import (
     BaseSemanticParams,
     BaseSemanticResult,
@@ -68,8 +70,36 @@ class ThematicCHDResult(BaseSemanticResult):
 class ThematicCHDAnalysis:
     """Orquestrador do cruzamento de CHD e LDA."""
 
+    @staticmethod
+    def _build_stopword_list(texts: List[str], language: str) -> List[str]:
+        """Palavras a excluir do vocabulario LDA, conforme o idioma do corpus.
+
+        O CountVectorizer aceita apenas uma lista fixa, entao os tokens do
+        corpus sao pre-avaliados aqui pelo mesmo gate visual usado nos demais
+        graficos -- garantindo que "la"/"del"/"www"/"http" nunca virem topico.
+        """
+        import re
+
+        tokens = set()
+        for text in texts:
+            tokens.update(re.findall(r"[^\W\d_]+(?:[_-][^\W\d_]+)*", str(text or "").lower()))
+
+        with corpus_language_scope(language):
+            return sorted(tok for tok in tokens if not is_visual_content_term(tok))
+
     def run(self, corpus: Corpus, output_dir: Path, params: ThematicCHDParams) -> ThematicCHDResult:
-        
+        corpus_language = get_corpus_language(corpus)
+        with corpus_language_scope(corpus_language):
+            return self._run_inner(corpus, output_dir, params, corpus_language)
+
+    def _run_inner(
+        self,
+        corpus: Corpus,
+        output_dir: Path,
+        params: ThematicCHDParams,
+        corpus_language: str,
+    ) -> ThematicCHDResult:
+
         # 1. Executar CHD Base
         chd_args = params.chd_params or {}
         chd_analysis = CHDAnalysis(corpus, output_dir)
@@ -113,9 +143,15 @@ class ThematicCHDAnalysis:
         # 3. Treinar LDA nas UCEs agrupadas
         try:
             from sklearn.feature_extraction.text import CountVectorizer
+
+            # O CountVectorizer nao conhece as politicas lexicais do produto:
+            # sem esta lista de corte, os topicos LDA saem formados por
+            # palavras funcionais e ruido de URL ("la", "del", "www", "http"),
+            # e nao por conteudo. O gate segue o idioma do corpus.
             vectorizer = CountVectorizer(
                 min_df=params.min_freq,
-                max_features=params.max_features if params.max_features > 0 else None
+                max_features=params.max_features if params.max_features > 0 else None,
+                stop_words=self._build_stopword_list(all_texts, corpus_language),
             )
             dtm = vectorizer.fit_transform(all_texts)
             vocabulary = vectorizer.get_feature_names_out().tolist()

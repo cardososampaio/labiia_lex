@@ -109,15 +109,33 @@ CONVERSATIONAL_STOPWORDS_BY_LANGUAGE: Dict[str, Set[str]] = {
 
 _TOKEN_CHARS = re.compile(r"^[\wÀ-ÿ_-]+$", re.UNICODE)
 
-VISUAL_ALLOWLIST: Set[str] = {
+# Siglas que devem sobreviver ao gate visual mesmo sendo curtas. Note que
+# "pt" (partido), "stf" (tribunal) e "sus" (sistema de saude) sao siglas
+# BRASILEIRAS: em espanhol "sus" e o possessivo "seus" e em ingles "us" e
+# afins seriam ruido. Por isso a allowlist e dividida por idioma -- sem essa
+# separacao, "sus" passava como conteudo em corpus espanhol.
+VISUAL_ALLOWLIST_SHARED: Set[str] = {
     "ia",
     "onu",
-    "pt",
-    "stf",
-    "sus",
     "openai",
     "chatgpt",
 }
+
+VISUAL_ALLOWLIST_BY_LANGUAGE: Dict[str, Set[str]] = {
+    "pt": {"pt", "stf", "sus", "stj", "tse"},
+    "en": {"un", "eu", "us", "ai"},
+    "es": {"ue", "onu", "ia"},
+}
+
+# Mantido para compatibilidade com qualquer chamador que leia a constante
+# antiga diretamente; o gate usa resolve_visual_allowlist().
+VISUAL_ALLOWLIST: Set[str] = VISUAL_ALLOWLIST_SHARED | VISUAL_ALLOWLIST_BY_LANGUAGE["pt"]
+
+
+def resolve_visual_allowlist(language: str) -> Set[str]:
+    """Siglas permitidas no gate visual para o idioma informado."""
+    canonical = normalize_language(language, default="pt")
+    return VISUAL_ALLOWLIST_SHARED | VISUAL_ALLOWLIST_BY_LANGUAGE.get(canonical, set())
 
 VISUAL_EXTRA_STOPWORDS: Set[str] = {
     "ainda",
@@ -308,7 +326,8 @@ def is_visual_content_term(
         return False
     if any(ch.isdigit() for ch in normalized):
         return False
-    if folded in VISUAL_ALLOWLIST:
+    allowlist = resolve_visual_allowlist(language)
+    if folded in allowlist:
         return True
     if len(normalized) < 3:
         return False
@@ -329,7 +348,7 @@ def is_visual_content_term(
             return False
         content_parts = [
             part for part in folded_parts
-            if part in VISUAL_ALLOWLIST or (len(part) >= 3 and part not in visual_stops)
+            if part in allowlist or (len(part) >= 3 and part not in visual_stops)
         ]
         return len(content_parts) >= max(1, len(folded_parts) - 1)
 
