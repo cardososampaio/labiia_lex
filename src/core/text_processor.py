@@ -20,6 +20,7 @@ import numpy as np
 from scipy import sparse
 
 from .corpus import Corpus, Word, _load_cached_english_lexicon
+from .language_profile import normalize_language
 from .lexicon import Lexicon, build_portuguese_stopwords_from_lexicon, resolve_lexicon_path
 from .stopword_layers import MANDATORY_EXTRA_STOPWORDS, expand_stopword_entry
 from .stopword_policy import expand_extra_stopwords, is_content_term, is_stopword_like, is_visual_content_term
@@ -90,6 +91,7 @@ class TextProcessor:
         strict_stopword_filter: bool = False,
         strict_iramuteq_clone: bool = False,
         prefer_portuguese_br: bool = True,
+        language: str = "pt",
     ) -> sparse.csr_matrix:
         """
         Build document-term matrix from corpus.
@@ -117,6 +119,7 @@ class TextProcessor:
             strict_stopword_filter=strict_stopword_filter,
             strict_iramuteq_clone=bool(strict_iramuteq_clone),
             prefer_portuguese_br=bool(prefer_portuguese_br),
+            language=normalize_language(language, default="pt"),
         )
         self._limit_vocabulary(
             max_actives=max_actives,
@@ -186,22 +189,28 @@ class TextProcessor:
         strict_stopword_filter: bool = False,
         strict_iramuteq_clone: bool = False,
         prefer_portuguese_br: bool = True,
+        language: str = "pt",
     ) -> None:
         """Build vocabulary list meeting criteria."""
         self.vocabulary = []
         self._word_to_idx = {}
         policy = str(stopword_policy or "aggressive_pt").strip().lower()
+        canonical_language = normalize_language(language, default="pt")
         stopword_checker = self._resolve_stopword_checker(
             stopword_policy=policy,
             strict_stopword_filter=bool(strict_stopword_filter),
             strict_iramuteq_clone=bool(strict_iramuteq_clone),
+            language=canonical_language,
         )
+        # Both aggressive policies gate on the lexicon's active/supplementary
+        # flag; only the stopword list behind them differs by language.
+        act_gated_policies = ("aggressive_pt", "aggressive_lexicon")
         
         if use_lemmas:
             # Use lemmas
             for lem_key, lem in self.corpus.lems.items():
                 if lem.freq >= min_freq:
-                    if policy == "aggressive_pt":
+                    if policy in act_gated_policies:
                         if int(getattr(lem, "act", 1)) != 1:
                             continue
                     elif active_only and int(getattr(lem, "act", 1)) != 1:
@@ -221,7 +230,7 @@ class TextProcessor:
             # Use word forms
             for forme, word in self.corpus.formes.items():
                 if word.freq >= min_freq:
-                    if policy == "aggressive_pt":
+                    if policy in act_gated_policies:
                         if int(getattr(word, "act", 1)) != 1:
                             continue
                     elif active_only and int(getattr(word, "act", 1)) != 1:
@@ -467,6 +476,7 @@ class TextProcessor:
         strict_stopword_filter: bool = False,
         strict_iramuteq_clone: bool = False,
         prefer_portuguese_br: bool = True,
+        language: str = "pt",
     ) -> sparse.csr_matrix:
         """
         Build word co-occurrence matrix.
@@ -494,6 +504,7 @@ class TextProcessor:
             strict_stopword_filter=strict_stopword_filter,
             strict_iramuteq_clone=bool(strict_iramuteq_clone),
             prefer_portuguese_br=bool(prefer_portuguese_br),
+            language=normalize_language(language, default="pt"),
         )
         
         n_words = len(self.vocabulary)
@@ -552,17 +563,28 @@ class TextProcessor:
         stopword_policy: str,
         strict_stopword_filter: bool,
         strict_iramuteq_clone: bool = False,
+        language: str = "pt",
     ) -> Callable[[str], bool]:
         policy = str(stopword_policy or "aggressive_pt").strip().lower()
         extra_stopwords = self._collect_extra_stopwords()
         if policy == "legacy":
             return lambda _token: False
-        if policy != "aggressive_pt":
+        if policy not in ("aggressive_pt", "aggressive_lexicon"):
             raise TextProcessorError(
                 what="Nao foi possivel aplicar o filtro de stopwords.",
                 why=f"Politica de stopword desconhecida: {stopword_policy!r}.",
-                how="Use stopword_policy='legacy' ou stopword_policy='aggressive_pt'.",
+                how=(
+                    "Use stopword_policy='legacy', 'aggressive_pt' "
+                    "ou 'aggressive_lexicon'."
+                ),
             )
+
+        # "aggressive_pt" keeps behaving exactly as before regardless of the
+        # `language` argument, so existing Portuguese corpora are untouched.
+        # "aggressive_lexicon" is the generalized multi-language path.
+        checker_language = (
+            "pt" if policy == "aggressive_pt" else normalize_language(language, default="pt")
+        )
 
         lexicon = getattr(self.corpus, "lexicon", None)
         if lexicon is not None:
@@ -570,11 +592,20 @@ class TextProcessor:
                 # Strict clone follows IRaMuTeQ lexical tagging (no extra fallback lists).
                 return lambda token: (
                     bool(lexicon.is_stopword(str(token or "").strip().lower()))
-                    or is_stopword_like(token, extra_stopwords=extra_stopwords)
+                    or is_stopword_like(
+                        token,
+                        extra_stopwords=extra_stopwords,
+                        language=checker_language,
+                    )
                 )
             return lambda token: (
                 bool(lexicon.is_stopword(str(token or "").strip().lower()))
-                or is_stopword_like(token, extra_stopwords=extra_stopwords, lexicon=lexicon)
+                or is_stopword_like(
+                    token,
+                    extra_stopwords=extra_stopwords,
+                    lexicon=lexicon,
+                    language=checker_language,
+                )
             )
 
         if strict_stopword_filter:
@@ -582,12 +613,16 @@ class TextProcessor:
                 what="Nao foi possivel aplicar o filtro agressivo de stopwords.",
                 why="O lexico nao esta carregado e strict_stopword_filter=True.",
                 how=(
-                    "Carregue o lexico portugues antes da analise ou desative "
+                    "Carregue o lexico do idioma antes da analise ou desative "
                     "strict_stopword_filter para usar fallback de stopwords."
                 ),
             )
 
-        return lambda token: is_stopword_like(token, extra_stopwords=extra_stopwords)
+        return lambda token: is_stopword_like(
+            token,
+            extra_stopwords=extra_stopwords,
+            language=checker_language,
+        )
 
     def _collect_extra_stopwords(self) -> Set[str]:
         """Collect mandatory + corpus-configured custom stopwords."""
