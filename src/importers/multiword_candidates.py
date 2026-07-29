@@ -132,14 +132,16 @@ def _has_suffix(token: str, suffixes: Sequence[str]) -> bool:
     return any(str(token or "").endswith(suffix) for suffix in suffixes)
 
 
-def _is_weak_multiword_candidate(tokens: Sequence[str]) -> bool:
+def _is_weak_multiword_candidate(tokens: Sequence[str], language: str = "pt") -> bool:
     """Reject very likely sliding-window artifacts without requiring POS tagging."""
     parts = [str(token or "").lower() for token in tokens if str(token or "").strip()]
     if len(parts) < 2:
         return True
     if parts[0] in WEAK_EDGE_TERMS or parts[-1] in WEAK_EDGE_TERMS:
         return True
-    if sum(1 for part in parts if is_stopword_like(part)) / max(1, len(parts)) > 0.4:
+    if sum(
+        1 for part in parts if is_stopword_like(part, language=language)
+    ) / max(1, len(parts)) > 0.4:
         return True
     if parts[-1] in COMMON_TRAILING_VERBS:
         return True
@@ -258,6 +260,7 @@ def extract_multiword_candidates(
     max_lines: int = MAX_DETECTION_LINES,
     max_tokens: int = MAX_DETECTION_TOKENS,
     max_line_tokens: int = MAX_LINE_TOKENS,
+    language: str = "pt",
 ) -> List[Dict[str, Any]]:
     """Extract 2- to 3-word expression candidates with an IS-style score."""
 
@@ -268,7 +271,7 @@ def extract_multiword_candidates(
     max_lines = max(100, int(max_lines or MAX_DETECTION_LINES))
     max_tokens = max(1_000, int(max_tokens or MAX_DETECTION_TOKENS))
     max_line_tokens = max(20, int(max_line_tokens or MAX_LINE_TOKENS))
-    stopwords = set(default_stopwords()) if remove_stopwords else set()
+    stopwords = set(default_stopwords(language)) if remove_stopwords else set()
 
     doc_token_lines: List[Tuple[int, List[str]]] = []
     consumed_tokens = 0
@@ -301,7 +304,7 @@ def extract_multiword_candidates(
                     continue
                 if _is_noise_ngram(ngram):
                     continue
-                if _is_weak_multiword_candidate(ngram):
+                if _is_weak_multiword_candidate(ngram, language):
                     continue
                 ngram_counts[ngram] += 1
                 ngram_docs[ngram].add(int(doc_id))
@@ -413,6 +416,7 @@ def enrich_multiword_candidates_with_context(
     *,
     max_examples: int = 3,
     require_multi_document: bool = True,
+    language: str = "pt",
 ) -> List[Dict[str, Any]]:
     """Add doc_count and context examples to candidate rows without changing legacy keys."""
     normalized = [normalize_multiword_candidate(dict(item or {})) for item in candidates or []]
@@ -431,7 +435,7 @@ def enrich_multiword_candidates_with_context(
         row["context_examples"] = list(context.get("context_examples", row.get("context_examples", [])) or [])
         if require_multi_document and total_docs > 1 and int(row["doc_count"]) < 2:
             continue
-        if _is_weak_multiword_candidate(str(row.get("expression", "")).split()):
+        if _is_weak_multiword_candidate(str(row.get("expression", "")).split(), language):
             continue
         if int(row.get("n_tokens", 0) or 0) >= 3 and int(line_start_counts.get(str(row.get("expression", "")), 0) or 0) <= 0:
             continue

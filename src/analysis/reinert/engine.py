@@ -28,6 +28,8 @@ from .models import (
     RepeatedSegmentRow,
 )
 from .preparation import build_lexical_matrix, class_term_counts, metadata_row_lookup, prepare_corpus
+from ...core.language_profile import get_corpus_language
+from ...core.stopword_policy import corpus_language_scope
 
 
 class ReinertEngine:
@@ -48,6 +50,10 @@ class ReinertEngine:
         self._terms: Tuple[str, ...] = ()
 
     def run(self) -> ReinertAnalysisResult:
+        with corpus_language_scope(get_corpus_language(self.corpus)):
+            return self._run_inner()
+
+    def _run_inner(self) -> ReinertAnalysisResult:
         prepared = prepare_corpus(self.corpus, self.config, self.preparator)
         lexical_matrix = build_lexical_matrix(prepared, self.config)
         if lexical_matrix.matrix.shape[0] < max(2, self.config.min_child_size * 2):

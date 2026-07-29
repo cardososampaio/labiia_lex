@@ -13,6 +13,7 @@ import logging
 import re
 from typing import List, Sequence
 
+from src.core.language_profile import normalize_language
 from src.core.stopword_policy import is_stopword_like, is_visual_content_term
 
 from .semantic_contracts import KeyphraseCandidate, SemanticAnalysisError
@@ -66,6 +67,40 @@ _INTERACTION_ROLE_TOKENS = {
 }
 _MULTIWORD_NOISE = {
     "a gente",
+}
+
+_CONVERSATIONAL_SINGLE_TOKEN_NOISE_ES = {
+    "aja", "ajá", "bueno", "claro", "cosa", "cosas", "digamos", "eh",
+    "entonces", "gente", "mira", "nada", "osea", "oye", "pues", "tipo",
+    "vale", "yo", "tu", "el", "ella", "ellos", "ellas", "nosotros",
+    "usted", "ustedes", "que", "quien",
+}
+_CONVERSATIONAL_SINGLE_TOKEN_NOISE_EN = {
+    "actually", "basically", "guys", "kinda", "like", "literally", "okay",
+    "ok", "really", "right", "sorta", "stuff", "thing", "things", "uh",
+    "um", "well", "yeah", "i", "you", "he", "she", "they", "we", "that",
+    "who",
+}
+
+_INTERACTION_ROLE_TOKENS_ES = {
+    "entrevistador", "entrevistadora", "entrevistado", "entrevistada",
+    "moderador", "moderadora", "investigador", "investigadora",
+    "participante", "hablante",
+}
+_INTERACTION_ROLE_TOKENS_EN = {
+    "interviewer", "interviewee", "moderator", "researcher",
+    "participant", "speaker",
+}
+
+_CONVERSATIONAL_NOISE_BY_LANGUAGE = {
+    "pt": _CONVERSATIONAL_SINGLE_TOKEN_NOISE,
+    "es": _CONVERSATIONAL_SINGLE_TOKEN_NOISE_ES,
+    "en": _CONVERSATIONAL_SINGLE_TOKEN_NOISE_EN,
+}
+_ROLE_TOKENS_BY_LANGUAGE = {
+    "pt": _INTERACTION_ROLE_TOKENS,
+    "es": _INTERACTION_ROLE_TOKENS_ES,
+    "en": _INTERACTION_ROLE_TOKENS_EN,
 }
 
 
@@ -153,7 +188,7 @@ def extract_ranked_keyphrases(
             continue
         seen.add(norm)
 
-        if _is_noise_keyphrase(norm):
+        if _is_noise_keyphrase(norm, language=language):
             continue
 
         tokens = norm.split()
@@ -205,7 +240,13 @@ def _count_phrase(haystack: str, needle: str) -> int:
     return max(count, 1)  # pelo menos 1 (foi extraido pelo YAKE)
 
 
-def _is_noise_keyphrase(phrase: str) -> bool:
+def _is_noise_keyphrase(phrase: str, *, language: str = "pt") -> bool:
+    canonical = normalize_language(language, default="pt")
+    conversational = _CONVERSATIONAL_NOISE_BY_LANGUAGE.get(
+        canonical, _CONVERSATIONAL_SINGLE_TOKEN_NOISE
+    )
+    roles = _ROLE_TOKENS_BY_LANGUAGE.get(canonical, _INTERACTION_ROLE_TOKENS)
+
     normalized = re.sub(r"\s+", " ", str(phrase or "").strip().lower())
     if not normalized:
         return True
@@ -218,26 +259,30 @@ def _is_noise_keyphrase(phrase: str) -> bool:
     if len(tokens) > 3:
         return True
 
-    if len(tokens) == 1 and (
-        tokens[0] in _CONVERSATIONAL_SINGLE_TOKEN_NOISE
-        or tokens[0] in _INTERACTION_ROLE_TOKENS
+    if len(tokens) == 1 and (tokens[0] in conversational or tokens[0] in roles):
+        return True
+
+    if any(token in roles for token in tokens):
+        return True
+
+    if all(token in conversational for token in tokens):
+        return True
+
+    if any(
+        not is_visual_content_term(token, language=canonical)
+        for token in (tokens[0], tokens[-1])
     ):
         return True
 
-    if any(token in _INTERACTION_ROLE_TOKENS for token in tokens):
-        return True
-
-    if all(token in _CONVERSATIONAL_SINGLE_TOKEN_NOISE for token in tokens):
-        return True
-
-    if any(not is_visual_content_term(token) for token in (tokens[0], tokens[-1])):
-        return True
-
-    stopword_like = sum(1 for token in tokens if is_stopword_like(token))
+    stopword_like = sum(
+        1 for token in tokens if is_stopword_like(token, language=canonical)
+    )
     if stopword_like / max(1, len(tokens)) > 0.4:
         return True
 
-    content_tokens = [token for token in tokens if is_visual_content_term(token)]
+    content_tokens = [
+        token for token in tokens if is_visual_content_term(token, language=canonical)
+    ]
     if len(content_tokens) < max(1, min(2, len(tokens))):
         return True
 

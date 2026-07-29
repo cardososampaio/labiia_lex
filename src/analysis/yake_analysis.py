@@ -33,6 +33,8 @@ from src.analysis.semantic_contracts import (
 )
 from src.analysis.semantic_text_base import SemanticTextBundle
 from src.analysis.keyphrase_yake import extract_ranked_keyphrases
+from src.core.language_profile import get_corpus_language
+from src.core.stopword_policy import corpus_language_scope
 from src.analysis.semantic_graph_exports import write_summary_json
 
 matplotlib.use("Agg")
@@ -67,7 +69,10 @@ class YAKEAnalysis:
 
     def run(self, corpus: Corpus, output_dir: Path, params: YAKEParams) -> YAKEResult:
         """Executa a analise ponta a ponta e gera artefatos."""
+        with corpus_language_scope(get_corpus_language(corpus)):
+            return self._run_inner(corpus, output_dir, params)
 
+    def _run_inner(self, corpus: Corpus, output_dir: Path, params: YAKEParams) -> YAKEResult:
         if params.min_freq < 1:
             raise SemanticAnalysisError(
                 "Frequência mínima inválida.",
@@ -94,6 +99,7 @@ class YAKEAnalysis:
             min_freq=params.min_freq,
             top_n=params.top_n,
             dedup_threshold=params.dedup_threshold,
+            language=get_corpus_language(corpus),
         )
 
         # 3. Exportar artefatos

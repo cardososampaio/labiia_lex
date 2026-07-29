@@ -33,6 +33,8 @@ from .validation import (
 )
 
 import logging
+from ...core.language_profile import get_corpus_language
+from ...core.stopword_policy import corpus_language_scope
 
 log = logging.getLogger(__name__)
 
@@ -96,6 +98,10 @@ class SimilitudeAnalysis:
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
     def run(self, params: Optional[Dict[str, Any]] = None) -> SimilitudeResult:
+        with corpus_language_scope(get_corpus_language(self.corpus)):
+            return self._run_inner(params)
+
+    def _run_inner(self, params: Optional[Dict[str, Any]] = None) -> SimilitudeResult:
         """
         Execute the full similitude analysis pipeline.
 
@@ -295,7 +301,7 @@ class SimilitudeAnalysis:
             # LabiiaLex keeps the IRaMuTeQ-style renderer/graph profile here,
             # but still honors the cleaned corpus policy and manual word list.
             # Otherwise normalized corpora leak stopwords back into similitude.
-            if config.stopword_policy not in {"legacy", "aggressive_pt"}:
+            if config.stopword_policy not in {"legacy", "aggressive_pt", "aggressive_lexicon"}:
                 config.stopword_policy = "aggressive_pt"
             config.max_terms = 200
             config.grayscale = True

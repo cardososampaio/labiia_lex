@@ -27,6 +27,8 @@ from ..utils.logger import get_logger
 from ..utils.paths import PathManager
 from ..visualization.r_integration import RVisualizer
 from .reinert import ReinertEngine, ReinertRunConfig, ReinertAnalysisResult
+from ..core.language_profile import get_corpus_language
+from ..core.stopword_policy import corpus_language_scope
 
 
 # Colorblind-safe publication palette (CBFriend/ColorBrewer 10-color).
@@ -207,6 +209,10 @@ class CHDAnalysis:
     # Perfis. The fallback is now the ported Reinert engine (see run()).
 
     def run(self, params: Optional[Dict[str, Any]] = None) -> CHDResult:
+        with corpus_language_scope(get_corpus_language(self.corpus)):
+            return self._run_inner(params)
+
+    def _run_inner(self, params: Optional[Dict[str, Any]] = None) -> CHDResult:
         """
         Executa analise CHD completa.
 

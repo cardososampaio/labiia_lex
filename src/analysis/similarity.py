@@ -17,6 +17,8 @@ from ..core.r_script_generator import RScriptGenerator
 from ..core.r_executor import RExecutor, RExecutionError, RNotFoundError, RTimeoutError
 from ..core.network_renderer import render_similarity_network
 from ..utils.logger import get_logger
+from ..core.language_profile import get_corpus_language
+from ..core.stopword_policy import corpus_language_scope
 
 
 IRAMUTEQ_SIMILARITY_INDICES = [
@@ -199,6 +201,10 @@ class SimilarityAnalysis:
         self._last_result: Optional[SimilarityResult] = None
 
     def run(self, params: Optional[Dict[str, Any]] = None) -> SimilarityResult:
+        with corpus_language_scope(get_corpus_language(self.corpus)):
+            return self._run_inner(params)
+
+    def _run_inner(self, params: Optional[Dict[str, Any]] = None) -> SimilarityResult:
         """Executa analise de similaridade."""
         config = self.sanitize_params(params)
 
@@ -533,7 +539,7 @@ class SimilarityAnalysis:
             config.update(STRICT_IRAMUTEQ_OVERRIDES)
 
         stopword_policy = str(config.get("stopword_policy", "aggressive_pt")).strip().lower()
-        if stopword_policy not in {"legacy", "aggressive_pt"}:
+        if stopword_policy not in {"legacy", "aggressive_pt", "aggressive_lexicon"}:
             stopword_policy = "aggressive_pt"
         config["stopword_policy"] = stopword_policy
 

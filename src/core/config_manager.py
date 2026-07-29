@@ -849,7 +849,7 @@ class ConfigManager:
             merged["tailleuc2"] = max(5, min(250, int(self._to_number(merged.get("tailleuc2"), 14))))
             merged["max_actives"] = max(0, min(30000, int(self._to_number(merged.get("max_actives"), 20000))))
             stopword_policy = str(merged.get("stopword_policy", "aggressive_pt")).strip().lower()
-            if stopword_policy not in {"legacy", "aggressive_pt"}:
+            if stopword_policy not in {"legacy", "aggressive_pt", "aggressive_lexicon"}:
                 stopword_policy = "aggressive_pt"
             merged["stopword_policy"] = stopword_policy
             merged["strict_stopword_filter"] = bool(merged.get("strict_stopword_filter", True))
@@ -1024,7 +1024,7 @@ class ConfigManager:
         merged["export_net"] = bool(merged.get("export_net", False))
 
         stopword_policy = str(merged.get("stopword_policy", "aggressive_pt")).strip().lower()
-        if stopword_policy not in {"legacy", "aggressive_pt"}:
+        if stopword_policy not in {"legacy", "aggressive_pt", "aggressive_lexicon"}:
             stopword_policy = "aggressive_pt"
         merged["stopword_policy"] = stopword_policy
 
