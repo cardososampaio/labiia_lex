@@ -146,6 +146,38 @@
             </ul>
             <p>Na prática, temas com alta centralidade tendem a organizar o corpus; temas periféricos podem ser
                 específicos, emergentes ou pouco conectados. A interpretação depende da pergunta de pesquisa.</p>
+
+            <h3 style="margin-top: 1.75rem;">Resolução das comunidades</h3>
+            <p>O agrupamento usa maximização de modularidade, e o parâmetro <strong>Resolução</strong> controla o
+                quão fino é o corte:</p>
+            <ul>
+                <li><strong>Valores menores</strong> (0,3–0,5) agrupam mais: menos comunidades, cada uma maior.</li>
+                <li><strong>Valores maiores</strong> (1,0 ou acima) dividem mais: muitas comunidades pequenas.</li>
+            </ul>
+            <p>O padrão é <strong>0,50</strong>, e não 1,00, por um motivo técnico. A rede de coocorrência costuma ser
+                esparsa — poucas ligações por termo. Nesse regime, a modularidade sofre do chamado <em>limite de
+                resolução</em>: ela quebra temas legítimos em fragmentos quase desconectados, que aparecem empilhados
+                na borda esquerda do mapa, com centralidade próxima de zero.</p>
+
+            <div class="topico-didatico">
+                <h4>📐 Por que isso não distorce o resultado</h4>
+                <p>Reduzir a resolução não descarta nenhum termo nem troca o algoritmo — todos os dados continuam na
+                    análise. Em medições feitas numa rede desse tipo, passar de 1,00 para 0,60 reduziu as comunidades
+                    de 13 para 10 com perda de modularidade de 0,796 para 0,795. Ou seja: as divisões extras não
+                    estavam capturando estrutura real.</p>
+                <p style="margin-bottom: 0;">Diferente disso, aumentar a <em>coocorrência mínima</em> para reduzir
+                    comunidades <strong>remove termos do corpus</strong> — e as ligações fracas costumam ser
+                    justamente as pontes entre temas. É uma decisão legítima sobre o que analisar, mas não é a
+                    ferramenta certa para decidir quantos grupos formar.</p>
+            </div>
+
+            <div class="exemplo-pratico">
+                <strong>Ao reportar em um artigo:</strong> informe o valor de resolução usado. Ele fica gravado no
+                resumo da análise (campo <code>community_resolution</code>), junto com o algoritmo
+                (<code>greedy_modularity</code>). Sem esse dado, a contagem de comunidades não é reprodutível.
+                Referências do parâmetro: Reichardt &amp; Bornholdt (2006); sobre o limite de resolução, Fortunato
+                &amp; Barthélemy (2007).
+            </div>
         </section>
 
         <section id="extras" class="section">

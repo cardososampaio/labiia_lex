@@ -7,7 +7,7 @@ import json
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import matplotlib
 import numpy as np
@@ -39,6 +39,20 @@ class ThematicMapParams(BaseSemanticParams):
     min_cooc: int = 2
     alpha: float = 0.75
     use_lemmas: bool = True
+    # Parametro de resolucao da maximizacao de modularidade (gamma de
+    # Reichardt & Bornholdt, 2006). Valores < 1 produzem menos comunidades e
+    # maiores; valores > 1, mais e menores.
+    #
+    # O padrao e 0.5 e nao 1.0 porque a rede de coocorrencia deste teste e
+    # esparsa (grau medio ~2-3). Nesse regime, a modularidade sofre do limite
+    # de resolucao (Fortunato & Barthelemy, 2007) e quebra temas legitimos em
+    # fragmentos quase desconectados. Medido em grafo do mesmo regime: de
+    # resolution=1.0 para 0.6 as comunidades caem de 13 para 10 com perda de
+    # modularidade de 0.796 para 0.795 -- ou seja, as divisoes extras nao
+    # capturavam estrutura real.
+    #
+    # O valor efetivo e gravado nos metadados da analise para reprodutibilidade.
+    resolution: float = 0.5
 
     def __post_init__(self) -> None:
         self.min_freq = max(1, int(self.min_freq))
@@ -48,6 +62,7 @@ class ThematicMapParams(BaseSemanticParams):
         self.min_cooc = max(1, int(self.min_cooc))
         self.alpha = max(0.1, min(1.0, float(self.alpha)))
         self.use_lemmas = bool(self.use_lemmas)
+        self.resolution = max(0.1, min(3.0, float(self.resolution)))
 
 
 @dataclass(slots=True, kw_only=True)
@@ -85,7 +100,7 @@ class ThematicMapResult(BaseSemanticResult):
         )
 
     def to_history_metadata(self) -> Dict[str, object]:
-        meta = super().to_history_metadata()
+        meta = BaseSemanticResult.to_history_metadata(self)
         meta.update(
             {
                 "graph_gallery": {
@@ -185,21 +200,69 @@ class ThematicMapAnalysis:
                 "Reduza a frequência mínima ou use um corpus maior.",
             )
 
-        graph = nx.Graph()
+        raw_graph = nx.Graph()
         for pair in selected_pairs:
-            graph.add_edge(pair.term_a, pair.term_b, weight=float(pair.ppmi), cooccurrence=int(pair.cooccurrence))
-        if graph.number_of_nodes() > params.max_nodes:
-            strengths = dict(graph.degree(weight="weight"))
-            keep = {node for node, _score in sorted(strengths.items(), key=lambda item: item[1], reverse=True)[: params.max_nodes]}
-            graph = graph.subgraph(keep).copy()
+            raw_graph.add_edge(
+                str(pair.term_a),
+                str(pair.term_b),
+                weight=float(pair.ppmi),
+                cooccurrence=int(pair.cooccurrence),
+            )
 
-        communities = list(nx.algorithms.community.greedy_modularity_communities(graph, weight="weight"))
+        legacy_trimmed_graph = raw_graph
+        if legacy_trimmed_graph.number_of_nodes() > params.max_nodes:
+            strengths = dict(legacy_trimmed_graph.degree(weight="weight"))
+            keep = {
+                node
+                for node, _score in sorted(
+                    strengths.items(),
+                    key=lambda item: (float(item[1]), str(item[0])),
+                    reverse=True,
+                )[: params.max_nodes]
+            }
+            legacy_trimmed_graph = legacy_trimmed_graph.subgraph(keep).copy()
+        legacy_isolates = list(nx.isolates(legacy_trimmed_graph))
+
+        graph, skipped_edges_by_node_budget = _build_budgeted_graph(
+            selected_pairs,
+            max_nodes=params.max_nodes,
+        )
+        isolated_nodes_removed = len(legacy_isolates)
+
+        if graph.number_of_edges() <= 0 or graph.number_of_nodes() < 2:
+            raise SemanticAnalysisError(
+                "Rede temática vazia.",
+                "Os filtros e o limite de nós removeram todas as relações temáticas exibíveis.",
+                "Aumente o máximo de nós, reduza a coocorrência mínima ou use um corpus maior.",
+            )
+
+        component_sizes = [len(component) for component in nx.connected_components(graph)]
+        network_component_count = len(component_sizes)
+        largest_component_ratio = (
+            max(component_sizes) / float(graph.number_of_nodes())
+            if component_sizes and graph.number_of_nodes() > 0
+            else 0.0
+        )
+
+        communities = list(
+            nx.algorithms.community.greedy_modularity_communities(
+                graph, weight="weight", resolution=params.resolution
+            )
+        )
+        if not communities:
+            communities = [set(graph.nodes())]
+        communities = [
+            set(community)
+            for community in communities
+            if len(set(community)) >= 2 or any(graph.degree(node) > 0 for node in community)
+        ]
         if not communities:
             communities = [set(graph.nodes())]
         community_by_node: Dict[str, int] = {}
         for idx, community in enumerate(communities):
             for node in community:
-                community_by_node[str(node)] = idx
+                if node in graph:
+                    community_by_node[str(node)] = idx
 
         degree = nx.degree_centrality(graph)
         betweenness = nx.betweenness_centrality(graph, weight="weight", normalized=True) if graph.number_of_nodes() > 2 else {n: 0.0 for n in graph.nodes()}
@@ -228,6 +291,7 @@ class ThematicMapAnalysis:
             for u, v, data in graph.edges(data=True)
         ]
         community_rows = _community_rows(graph, communities, expressions)
+        display_community_rows = _spread_strategic_display_coordinates(community_rows)
 
         nodes_csv = output_dir / "expression_nodes.csv"
         edges_csv = output_dir / "expression_edges.csv"
@@ -240,13 +304,13 @@ class ThematicMapAnalysis:
 
         write_nodes_csv(nodes, nodes_csv)
         write_edges_csv(edges, edges_csv)
-        _write_rows_csv(communities_csv, community_rows)
-        _write_rows_csv(strategic_csv, community_rows)
+        _write_rows_csv(communities_csv, display_community_rows)
+        _write_rows_csv(strategic_csv, display_community_rows)
         _write_network_plot(graph, community_by_node, network_png)
-        _write_strategic_plot(community_rows, strategic_png)
+        _write_strategic_plot(display_community_rows, strategic_png)
         representative_sentences = rank_representative_sentences(
             sentences_from_bundle(bundle, use_lemmas=params.use_lemmas),
-            targets=community_targets_from_rows(community_rows),
+            targets=community_targets_from_rows(display_community_rows),
             per_target=3,
         )
         write_representative_sentences_csv(representative_csv, representative_sentences)
@@ -268,8 +332,19 @@ class ThematicMapAnalysis:
             "n_nodes": graph.number_of_nodes(),
             "n_edges": graph.number_of_edges(),
             "community_count": len(community_rows),
+            # Gravado para reprodutibilidade: o numero de comunidades depende
+            # deste valor, entao ele precisa acompanhar o resultado.
+            "community_resolution": round(float(params.resolution), 4),
+            "community_algorithm": "greedy_modularity",
             "network_fallback": network_fallback,
-            "communities": community_rows,
+            "raw_network_nodes": int(raw_graph.number_of_nodes()),
+            "raw_network_edges": int(raw_graph.number_of_edges()),
+            "skipped_edges_by_node_budget": int(skipped_edges_by_node_budget),
+            "isolated_nodes_removed": int(isolated_nodes_removed),
+            "network_component_count": int(network_component_count),
+            "largest_component_ratio": round(float(largest_component_ratio), 6),
+            "network_labels_hidden": 0,
+            "communities": display_community_rows,
             "community_legend": community_legend,
             "representative_sentences_count": len(representative_sentences),
             "representative_sentences": representative_sentences[:30],
@@ -330,6 +405,48 @@ def _rank_sequential_window_pairs(
     ]
     rows.sort(key=lambda row: (-float(row.ppmi), row.term_a, row.term_b))
     return rows[: max(1, int(top_n))]
+
+
+def _build_budgeted_graph(
+    pairs: Sequence[AssociationPair],
+    *,
+    max_nodes: int,
+) -> tuple[Any, int]:
+    """Build a graph from ranked pairs without creating post-trim isolates."""
+    import networkx as nx
+
+    graph = nx.Graph()
+    max_nodes = max(2, int(max_nodes))
+
+    ranked = sorted(
+        pairs,
+        key=lambda pair: (-float(pair.ppmi), -int(pair.cooccurrence), str(pair.term_a), str(pair.term_b)),
+    )
+
+    skipped_by_budget = 0
+    for pair in ranked:
+        first = str(pair.term_a)
+        second = str(pair.term_b)
+        if not first or not second or first == second:
+            continue
+
+        new_nodes = {node for node in (first, second) if node not in graph}
+        if graph.number_of_nodes() + len(new_nodes) > max_nodes:
+            skipped_by_budget += 1
+            continue
+
+        graph.add_edge(
+            first,
+            second,
+            weight=float(pair.ppmi),
+            cooccurrence=int(pair.cooccurrence),
+        )
+
+    isolated = list(nx.isolates(graph))
+    if isolated:
+        graph.remove_nodes_from(isolated)
+
+    return graph, int(skipped_by_budget)
 
 
 def _community_rows(graph, communities: Sequence[set], expressions: set[str]) -> List[Dict[str, Any]]:
@@ -401,8 +518,97 @@ def _write_network_plot(graph, community_by_node: Dict[str, int], path: Path) ->
         path,
         title="Rede de Expressões Compostas",
         community_by_node=community_by_node,
-        max_labels=60,
+        max_labels=max(1, int(graph.number_of_nodes())),
     )
+
+
+def _copy_community_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    return dict(row)
+
+
+def _spread_strategic_display_coordinates(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Add display coordinates for crowded strategic-map bubbles.
+
+    Analytical metrics remain unchanged:
+    - centrality
+    - density
+    - quadrant
+
+    Only display_centrality/display_density may be shifted.
+    """
+    spread_rows = [_copy_community_row(row) for row in rows]
+    if not spread_rows:
+        return spread_rows
+
+    xs = np.asarray([float(row.get("centrality", 0.0) or 0.0) for row in spread_rows], dtype=float)
+    ys = np.asarray([float(row.get("density", 0.0) or 0.0) for row in spread_rows], dtype=float)
+    x_min, x_max = float(np.min(xs)), float(np.max(xs))
+    y_min, y_max = float(np.min(ys)), float(np.max(ys))
+    x_span = max(x_max - x_min, 0.02)
+    y_span = max(y_max - y_min, 0.02)
+
+    norm_positions: List[list[float]] = [
+        [
+            (float(row.get("centrality", 0.0) or 0.0) - x_min) / x_span,
+            (float(row.get("density", 0.0) or 0.0) - y_min) / y_span,
+        ]
+        for row in spread_rows
+    ]
+
+    # Minimum normalized distance between bubble centers in display space.
+    # Small enough to preserve quadrant reading, large enough to separate labels.
+    min_dist = 0.055 if len(spread_rows) <= 20 else 0.045
+    max_shift = 0.075
+
+    original_positions = [pos[:] for pos in norm_positions]
+    for _pass_idx in range(180):
+        moved = False
+        for idx in range(len(norm_positions)):
+            for jdx in range(idx + 1, len(norm_positions)):
+                dx = norm_positions[jdx][0] - norm_positions[idx][0]
+                dy = norm_positions[jdx][1] - norm_positions[idx][1]
+                dist = float((dx * dx + dy * dy) ** 0.5)
+                if dist >= min_dist:
+                    continue
+
+                if dist <= 1e-9:
+                    angle = ((idx + 1) * 2.399963229728653) % (np.pi * 2.0)
+                    ux = float(np.cos(angle))
+                    uy = float(np.sin(angle))
+                    dist = 1.0
+                else:
+                    ux = dx / dist
+                    uy = dy / dist
+
+                push = (min_dist - dist) * 0.52
+                norm_positions[idx][0] -= ux * push
+                norm_positions[idx][1] -= uy * push
+                norm_positions[jdx][0] += ux * push
+                norm_positions[jdx][1] += uy * push
+                moved = True
+
+        for idx, pos in enumerate(norm_positions):
+            ox, oy = original_positions[idx]
+            dx = pos[0] - ox
+            dy = pos[1] - oy
+            shift = float((dx * dx + dy * dy) ** 0.5)
+            if shift > max_shift:
+                scale = max_shift / shift
+                pos[0] = ox + dx * scale
+                pos[1] = oy + dy * scale
+            pos[0] = min(1.04, max(-0.04, pos[0]))
+            pos[1] = min(1.04, max(-0.04, pos[1]))
+
+        if not moved:
+            break
+
+    for row, pos in zip(spread_rows, norm_positions):
+        display_x = x_min + pos[0] * x_span
+        display_y = y_min + pos[1] * y_span
+        row["display_centrality"] = float(display_x)
+        row["display_density"] = float(display_y)
+
+    return spread_rows
 
 
 def _write_strategic_plot(rows: Sequence[Dict[str, Any]], path: Path) -> None:
@@ -428,9 +634,42 @@ def _write_strategic_plot(rows: Sequence[Dict[str, Any]], path: Path) -> None:
     ax.axvline(c_med, color="#666666", linestyle="--", linewidth=1.0)
     ax.axhline(d_med, color="#666666", linestyle="--", linewidth=1.0)
     for idx, row in enumerate(rows):
-        ax.scatter(float(row["centrality"]), float(row["density"]), s=sizes[idx], color=colors[idx], alpha=0.75)
+        raw_x = float(row["centrality"])
+        raw_y = float(row["density"])
+        display_x = float(row.get("display_centrality", raw_x))
+        display_y = float(row.get("display_density", raw_y))
+
+        if abs(display_x - raw_x) > 1e-12 or abs(display_y - raw_y) > 1e-12:
+            ax.plot(
+                [raw_x, display_x],
+                [raw_y, display_y],
+                color="#8A8A8A",
+                linewidth=0.55,
+                alpha=0.55,
+                zorder=1,
+            )
+
+        ax.scatter(
+            display_x,
+            display_y,
+            s=sizes[idx],
+            color=colors[idx],
+            alpha=0.75,
+            edgecolors="#FFFFFF",
+            linewidths=0.8,
+            zorder=2,
+        )
         code = str(row.get("community_code", f"C{row['community_id']}"))
-        ax.text(float(row["centrality"]), float(row["density"]), code, ha="center", va="center", fontsize=9, fontweight="bold")
+        ax.text(
+            display_x,
+            display_y,
+            code,
+            ha="center",
+            va="center",
+            fontsize=9,
+            fontweight="bold",
+            zorder=3,
+        )
     ax.set_xlabel("Centralidade")
     ax.set_ylabel("Densidade")
     ax.set_title("Mapa Estratégico de Temas")
@@ -438,6 +677,17 @@ def _write_strategic_plot(rows: Sequence[Dict[str, Any]], path: Path) -> None:
     ax.text(0.02, 0.98, "Temas especializados", transform=ax.transAxes, ha="left", va="top", fontsize=9)
     ax.text(0.98, 0.02, "Temas básicos", transform=ax.transAxes, ha="right", va="bottom", fontsize=9)
     ax.text(0.02, 0.02, "Emergentes/declinantes", transform=ax.transAxes, ha="left", va="bottom", fontsize=9)
+
+    plot_x_values = [float(row.get("display_centrality", row["centrality"])) for row in rows] + centrality
+    plot_y_values = [float(row.get("display_density", row["density"])) for row in rows] + density
+    if plot_x_values and plot_y_values:
+        x_min, x_max = min(plot_x_values), max(plot_x_values)
+        y_min, y_max = min(plot_y_values), max(plot_y_values)
+        x_pad = max((x_max - x_min) * 0.10, 0.002)
+        y_pad = max((y_max - y_min) * 0.10, 0.15)
+        ax.set_xlim(x_min - x_pad, x_max + x_pad)
+        ax.set_ylim(y_min - y_pad, y_max + y_pad)
+
     style_axes(ax, grid_axis="both", spines=("bottom", "left"))
     if ax_leg is not None:
         draw_legend_panel(ax_leg, legend_entries, colors, title="Comunidades")

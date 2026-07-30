@@ -449,6 +449,46 @@ class ThematicMapDialog(BaseAnalysisDialog):
         self.max_feat_var = ctk.IntVar(value=self._initial_int("max_features", 300, minimum=20))
         ctk.CTkEntry(feat_frame, textvariable=self.max_feat_var, width=60).pack(side="right")
 
+        resolution_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
+        resolution_frame.pack(fill="x", pady=5)
+        ctk.CTkLabel(
+            resolution_frame, text="Resolução das comunidades:", font=FONTS['body']
+        ).pack(side="left")
+        self.resolution_var = ctk.DoubleVar(
+            value=self._initial_float("resolution", 0.5, minimum=0.1, maximum=3.0)
+        )
+        self.resolution_value_label = ctk.CTkLabel(
+            resolution_frame, text=f"{self.resolution_var.get():.2f}", width=42
+        )
+        self.resolution_value_label.pack(side="right", padx=(8, 0))
+        ctk.CTkSlider(
+            resolution_frame,
+            from_=0.2,
+            to=1.5,
+            number_of_steps=26,
+            variable=self.resolution_var,
+            width=150,
+            command=lambda _v: self.resolution_value_label.configure(
+                text=f"{self.resolution_var.get():.2f}"
+            ),
+        ).pack(side="right")
+
+        ctk.CTkLabel(
+            self.params_frame,
+            text=(
+                "Valores menores agrupam mais (menos comunidades, maiores); "
+                "valores maiores dividem mais. Padrão 0,50 — a rede de "
+                "coocorrência é esparsa e, em 1,00, o método tende a quebrar "
+                "temas legítimos em fragmentos. O valor usado é gravado no "
+                "resumo da análise."
+            ),
+            font=FONTS['small'],
+            text_color=get_themed_color("text_secondary"),
+            wraplength=430,
+            justify="left",
+            anchor="w",
+        ).pack(fill="x", padx=(0, 0), pady=(0, 6))
+
         lemmas_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
         lemmas_frame.pack(fill="x", pady=5)
         self.use_lemmas_var = ctk.BooleanVar(value=self._initial_bool("use_lemmas", True))
@@ -463,6 +503,7 @@ class ThematicMapDialog(BaseAnalysisDialog):
             "top_edges": self.top_edges_var.get(),
             "max_nodes": self.max_nodes_var.get(),
             "max_features": self.max_feat_var.get(),
+            "resolution": round(float(self.resolution_var.get()), 2),
             "use_lemmas": self.use_lemmas_var.get(),
         }
 
