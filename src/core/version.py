@@ -1,4 +1,4 @@
-"""Version helpers for LabiiaLex."""
+"""Version and display branding helpers."""
 
 from __future__ import annotations
 
@@ -6,7 +6,10 @@ from pathlib import Path
 import sys
 
 APP_NAME = "LabiiaLex"
-FALLBACK_VERSION = "1.0.9"
+DISPLAY_APP_NAME = "<labiia_lex>"
+DISPLAY_APP_NAME_SAFE = "labiia_lex"
+DISPLAY_APP_TITLE = "<labiia_lex> Software de Análise Textual"
+FALLBACK_VERSION = "1.10.0"
 
 
 def _candidate_roots() -> list[Path]:

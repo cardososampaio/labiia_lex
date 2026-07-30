@@ -241,14 +241,18 @@ def test_main_window_about_text_is_current_and_contains_contact_links():
     window = MainWindow.__new__(MainWindow)
     text = MainWindow._build_about_text(window)
 
-    assert "coordenador do Labiia Lab" in text
+    # A versao atual precisa aparecer no texto, e a anterior so como historico.
+    assert "<labiia_lex> 1.10.0" in text
+    assert "espanhol e inglês" in text
+
+    assert "coordenador do <labiia_lab>" in text
     assert "ChatGPT Codex (v. 5.2, 5.3, 5.4, 5.5)" in text
-    assert "Claude Code Opus (v. 4.5, 4.6, 4.7)" in text
+    assert "Claude Code Opus (v. 4.5, 4.6, 4.7, 4.8)" in text
     assert "Antigravity (Gemini 3.1 Pro)" in text
     assert "https://andersonheri.github.io/acR/" in text
     assert "cardososampaio@gmail.com" in text
     assert "200 horas" in text
-    assert "quatro meses" in text
+    assert "seis meses" in text
     assert "80 horas" not in text
     assert "dois meses" not in text
 

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LabiiaLex - FAQ</title>
+    <title>&lt;labiia_lex&gt; - FAQ</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 
@@ -59,7 +59,7 @@
             </details>
 
             <details>
-                <summary>O LabiiaLex interpreta o texto por mim?</summary>
+                <summary>O &lt;labiia_lex&gt; interpreta o texto por mim?</summary>
                 <div class="details-content">
                     <p>Não. O software organiza evidências: frequências, classes, redes, tópicos, palavras-chave e gráficos. A interpretação continua sendo responsabilidade do pesquisador. Uma classe da CHD, por exemplo, não “vem com tema pronto”; você nomeia o tema lendo palavras, segmentos e contexto.</p>
                 </div>
@@ -81,9 +81,33 @@
             </details>
 
             <details>
-                <summary>O que mudou no LabiiaLex 1.0.9?</summary>
+                <summary>O que mudou no &lt;labiia_lex&gt; 1.10.0?</summary>
                 <div class="details-content">
-                    <p>O LabiiaLex 1.0.9 mantém a importação rápida e concentra recursos mais pesados em <strong>Preparar corpus</strong>. Essa etapa pode sugerir expressões compostas, entidades nomeadas leves, contextos de auditoria e decisões reversíveis antes das análises. LDA e Mapa Temático também passam a exportar frases representativas reais do corpus para ajudar a interpretar tópicos e comunidades.</p>
+                    <p>A novidade principal é o <strong>suporte a corpora em espanhol e inglês</strong>, além do português. Você escolhe o idioma na janela de importação, na seção <strong>3. Idioma do corpus</strong>, e ele passa a valer para todas as análises.</p>
+                    <p>Da versão 1.0.9, permanece a importação rápida com os recursos mais cuidadosos concentrados em <strong>Preparar corpus</strong>: expressões compostas, entidades nomeadas leves, contextos de auditoria e decisões reversíveis. LDA e Mapa Temático continuam exportando frases representativas reais do corpus.</p>
+                </div>
+            </details>
+
+            <details>
+                <summary>O software funciona com textos em espanhol e inglês?</summary>
+                <div class="details-content">
+                    <p>Sim, desde a versão 1.10.0. Na importação, escolha o idioma na seção <strong>3. Idioma do corpus</strong>. Essa escolha define quatro coisas:</p>
+                    <ul>
+                        <li><strong>O dicionário de lematização</strong>, que agrupa formas da mesma palavra (<em>ciudades</em> com <em>ciudad</em>, <em>cities</em> com <em>city</em>).</li>
+                        <li><strong>A lista de palavras vazias</strong> removida das análises: <em>el, la, del, uno, con</em> em espanhol; <em>the, of, and, for</em> em inglês.</li>
+                        <li><strong>O léxico de emoções</strong> usado na análise de sentimentos.</li>
+                        <li><strong>Os rótulos dos gráficos</strong> de emoções e polaridade.</li>
+                    </ul>
+                    <p>As variações latino-americanas do espanhol (Argentina, México, Colômbia, Chile, Peru e outras) usam o mesmo dicionário pan-hispânico.</p>
+                    <p><strong>Atenção:</strong> a interface do programa continua em português. O que muda é o idioma do <em>corpus analisado</em>.</p>
+                </div>
+            </details>
+
+            <details>
+                <summary>Escolhi o idioma errado na importação. Como corrijo?</summary>
+                <div class="details-content">
+                    <p>É preciso <strong>reimportar o corpus</strong> com o idioma correto. O dicionário é escolhido no momento da importação, então não há correção retroativa.</p>
+                    <p>Como reconhecer o problema: se um corpus em espanhol foi importado como português, palavras como <em>uno</em>, <em>del</em>, <em>con</em> e <em>sin</em> aparecem nas nuvens, nas classes do CHD e nos tópicos como se fossem conteúdo — porque elas não são palavras vazias em português. O programa não avisa: ele apenas aplica corretamente o idioma errado.</p>
                 </div>
             </details>
 
@@ -99,7 +123,7 @@
             <details>
                 <summary>Preciso saber programar em Python ou R?</summary>
                 <div class="details-content">
-                    <p>Não para usar a interface. O LabiiaLex foi pensado para executar localmente fluxos complexos sem exigir programação. Ainda assim, entender conceitos básicos de corpus, frequência, coocorrência e segmentação melhora muito a qualidade da interpretação.</p>
+                    <p>Não para usar a interface. O &lt;labiia_lex&gt; foi pensado para executar localmente fluxos complexos sem exigir programação. Ainda assim, entender conceitos básicos de corpus, frequência, coocorrência e segmentação melhora muito a qualidade da interpretação.</p>
                 </div>
             </details>
 
@@ -107,7 +131,7 @@
                 <summary>Por que a Similitude pode pedir pacotes R?</summary>
                 <div class="details-content">
                     <p>O modo fiel ao IRaMuTeQ usa pacotes R como <em>igraph</em>, <em>sna</em>, <em>network</em>,
-                        <em>intergraph</em> e <em>jsonlite</em>. Se eles estiverem ausentes, o LabiiaLex tenta reparar
+                        <em>intergraph</em> e <em>jsonlite</em>. Se eles estiverem ausentes, o &lt;labiia_lex&gt; tenta reparar
                         a biblioteca do R configurado. Ele não baixa uma nova versão do R automaticamente.</p>
                 </div>
             </details>
@@ -392,7 +416,7 @@
             <details>
                 <summary>Posso trabalhar sem internet?</summary>
                 <div class="details-content">
-                    <p>Sim. O LabiiaLex foi pensado para rodar localmente. A internet só é útil para consultar documentação externa, baixar dependências ou acessar recursos que eventualmente dependam de serviços externos.</p>
+                    <p>Sim. O &lt;labiia_lex&gt; foi pensado para rodar localmente. A internet só é útil para consultar documentação externa, baixar dependências ou acessar recursos que eventualmente dependam de serviços externos.</p>
                 </div>
             </details>
         </section>
@@ -437,7 +461,7 @@
         </section>
 
         <footer class="footer">
-            <p>LabiiaLex v1.0.9 — Central de Ajuda</p>
+            <p>&lt;labiia_lex&gt; v1.10.0 — Central de Ajuda</p>
             <p><a href="#top">↑ Voltar ao topo</a></p>
         </footer>
     </main>
@@ -446,3 +470,5 @@
 </body>
 
 </html>
+
+

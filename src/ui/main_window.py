@@ -3025,7 +3025,8 @@ class MainWindow(ctk.CTk):
 
     def _build_about_text(self) -> str:
         return (
-            "<labiia_lex> 1.0.9 consolida a importação rápida e a preparação inteligente do corpus, com expressões compostas auditáveis, entidades nomeadas leves e novos apoios interpretativos para LDA e mapas temáticos.\n\n"
+            "<labiia_lex> 1.10.0 passa a analisar corpora em espanhol e inglês, além do português. O idioma é escolhido na importação e define o dicionário de lematização, a lista de palavras vazias, o léxico de emoções e os rótulos dos gráficos. As variações latino-americanas do espanhol usam o mesmo dicionário pan-hispânico.\n\n"
+            "Da 1.0.9, mantém-se a importação rápida e a preparação inteligente do corpus, com expressões compostas auditáveis, entidades nomeadas leves e apoios interpretativos para LDA e mapas temáticos.\n\n"
             "Este software foi desenvolvido pelo professor Rafael Cardoso Sampaio, professor do departamento de Ciência Política da Universidade Federal de Pernambuco, e coordenador do <labiia_lab> (Laboratório Interdisciplinar de Inteligência Artificial para Métodos, Democracia e Sociedade).\n\n"
             "O software foi todo desenvolvido por agentes de IA e pode conter erros. Os agentes utilizados foram ChatGPT Codex (v. 5.2, 5.3, 5.4, 5.5), Claude Code Opus (v. 4.5, 4.6, 4.7, 4.8), Claude Sonnet 4.6, Antigravity (Gemini 3.1 Pro) e Kimi (2.5 e 2.6). Esse software tenta ser uma reunião de diversos softwares open source de análises textuais automatizadas.\n\n"
             "1) Boa parte dos testes foram diretamente baseados na lógica empregada pelo software Iramuteq, desenvolvido por Pierre Ratinaud (https://pratinaud.gitpages.huma-num.fr/iramuteq-website/). Trata-se de um dos melhores softwares para análise textual do mundo e agradeço a seu criador por mantê-lo aberto e gratuito.\n\n"
