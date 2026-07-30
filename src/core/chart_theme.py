@@ -305,8 +305,9 @@ def draw_legend_panel(
     # Calcular chars_per_line a partir da largura fisica real do painel
     fig = ax_leg.get_figure()
     panel_w_in = ax_leg.get_position().width * fig.get_figwidth()
-    # zona de texto = x 0.38..0.97 (59% da largura); ~10 chars/polegada a 8.5pt
-    chars_per_line = max(15, int(panel_w_in * 0.59 / 0.059))
+    # Zona de texto = x 0.38..0.94. Usar largura conservadora evita que
+    # labels longos de topicos ultrapassem a caixa lateral em PNGs empacotados.
+    chars_per_line = max(12, int(panel_w_in * 0.56 / 0.095))
 
     # Caixa externa sutil
     outer = mpatches.FancyBboxPatch(
@@ -335,15 +336,34 @@ def draw_legend_panel(
         transform=ax_leg.transAxes, zorder=2,
     )
 
-    # Espacamento uniforme dos itens
     margin_top    = 0.885
     margin_bottom = 0.040
-    usable  = margin_top - margin_bottom
-    spacing = usable / max(n, 1)
-    swatch_h = min(spacing * 0.50, 0.055)
+    usable = margin_top - margin_bottom
 
+    # O espaco de cada item precisa considerar QUANTAS LINHAS o rotulo ocupa
+    # depois do wrap, nao apenas o numero de itens. Com muitas comunidades
+    # (C0..C23) e rotulos de duas linhas, dividir "usable / n" dava a todos a
+    # altura de uma linha e os textos de itens vizinhos se sobrepunham.
+    wrapped_labels = [textwrap.fill(label, width=chars_per_line) for _, label in entries]
+    line_counts = [w.count("\n") + 1 for w in wrapped_labels]
+    total_lines = max(sum(line_counts), 1)
+
+    # Reduz a fonte quando o total de linhas nao cabe na altura do painel.
+    # 1.35 aproxima o entrelinha do matplotlib; 72 converte pontos->polegadas.
+    panel_h_in = ax_leg.get_position().height * fig.get_figheight()
+    fitting_size = (usable * panel_h_in) * 72.0 / (total_lines * 1.35)
+    text_size = max(5.0, min(float(_FONT["legend_text_size"]), fitting_size))
+    code_size = max(5.0, min(float(_FONT["legend_title_size"]), fitting_size))
+
+    # Altura por linha, usada para dar a cada item um bloco proporcional.
+    line_h = usable / total_lines
+    swatch_h = min(line_h * 0.72, 0.055)
+
+    y_cursor = margin_top
     for i, ((code, label), color) in enumerate(zip(entries, colors)):
-        y_c = margin_top - (i + 0.5) * spacing
+        block = line_h * line_counts[i]
+        y_c = y_cursor - block * 0.5
+        y_cursor -= block
 
         # Swatch colorido arredondado
         swatch = mpatches.FancyBboxPatch(
@@ -358,21 +378,21 @@ def draw_legend_panel(
         ax_leg.text(
             0.21, y_c, code,
             transform=ax_leg.transAxes,
-            fontsize=_FONT["legend_title_size"],
+            fontsize=code_size,
             fontweight="bold",
             va="center", ha="left",
             color=_FONT["legend_title_color"],
             zorder=2,
         )
 
-        # Label completo — sem truncacao, com word-wrap se necessario
-        wrapped = textwrap.fill(label, width=chars_per_line)
+        # Label completo — sem truncacao, com word-wrap ja calculado acima
         ax_leg.text(
-            0.38, y_c, wrapped,
+            0.38, y_c, wrapped_labels[i],
             transform=ax_leg.transAxes,
-            fontsize=_FONT["legend_text_size"],
+            fontsize=text_size,
             va="center", ha="left",
             color=_FONT["legend_text_color"],
+            clip_on=True,
             zorder=2,
         )
 
