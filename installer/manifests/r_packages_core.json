@@ -4,6 +4,10 @@
   "min_r_version": "4.0.0",
   "max_r_version": null,
   "packages": [
+    "XML",
+    "Rmpfr",
+    "MASS",
+    "ade4",
     "jsonlite",
     "slam",
     "topicmodels",
@@ -33,6 +37,14 @@
     "quanteda.textstats",
     "quanteda.textplots",
     "stopwords",
-    "stringi"
+    "stringi",
+    "rgl",
+    "textometry",
+    "rgexf",
+    "fmsb",
+    "ldatuning",
+    "reshape2",
+    "scales",
+    "servr"
   ]
 }

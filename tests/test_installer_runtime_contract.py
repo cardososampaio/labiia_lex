@@ -28,12 +28,11 @@ def test_r_core_manifest_matches_required_packages():
     manifest_packages = set(manifest_payload["packages"])
 
     assert manifest_packages == set(REQUIRED_PACKAGES)
-    assert {"topicmodels", "slam"}.issubset(manifest_packages)
+    assert {"topicmodels", "slam", "rgexf", "ldatuning", "fmsb"}.issubset(manifest_packages)
     assert set(_STRICT_R_PACKAGES).issubset(manifest_packages)
-    assert "rgexf" not in manifest_packages
 
 
-def test_r_optional_manifest_contains_non_blocking_export_and_runtime_helpers():
+def test_r_optional_manifest_contains_only_base_runtime_helpers():
     from src.visualization.r_integration.r_bridge import OPTIONAL_PACKAGES
 
     manifest_path = PROJECT_ROOT / "installer" / "manifests" / "r_packages_optional.json"
@@ -41,7 +40,7 @@ def test_r_optional_manifest_contains_non_blocking_export_and_runtime_helpers():
     manifest_packages = set(manifest_payload["packages"])
 
     assert manifest_packages == set(OPTIONAL_PACKAGES)
-    assert {"rgexf", "fmsb"}.issubset(manifest_packages)
+    assert manifest_packages == {"tcltk"}
 
 
 def test_r_lock_manifest_matches_external_r_strategy_and_lda_packages():
@@ -54,10 +53,12 @@ def test_r_lock_manifest_matches_external_r_strategy_and_lda_packages():
     assert lock_payload["require_bundled_runtime"] is False
     assert lock_payload["external_runtime_required"] is True
     assert lock_payload["versioned_library"] is True
+    assert lock_payload["r_version_min"] == "4.0.0"
     assert lock_payload["mirror_policy"]["r_4_6_plus_primary"] == "https://cloud.r-project.org"
-    assert {"topicmodels", "slam"}.issubset(lock_packages)
+    assert {"topicmodels", "slam", "rgexf", "ldatuning", "fmsb"}.issubset(lock_packages)
     assert set(_STRICT_R_PACKAGES).issubset(lock_packages)
-    assert "rgexf" not in lock_packages
+    assert lock_payload["archive_sources"]["rgexf"].endswith("rgexf_0.16.2.tar.gz")
+    assert lock_payload["archive_sources"]["ldatuning"].endswith("ldatuning_1.0.2.tar.gz")
 
 
 def test_build_script_does_not_require_bundled_r_runtime():
@@ -73,6 +74,26 @@ def test_build_script_does_not_require_bundled_r_runtime():
     assert "lda_topicmodels.R" in build_script
     assert "topicmodels" in build_script
     assert "slam" in build_script
+    assert "not_configured" in build_script
+    assert "function Get-TrimmedEnvValue" in build_script
+    assert "function Test-IsWindowsAppAlias" in build_script
+    assert "Microsoft\\WindowsApps" in build_script
+    assert "Get-TrimmedEnvValue \"LEXI_SIGN_PFX_PATH\"" in build_script
+    assert "ForEach-Object { $_.Trim() }" not in build_script
+    assert "labiia_lex-Setup-x64-" in build_script
+
+
+def test_verify_script_validates_staged_installer_runtime_by_default():
+    verify_script = (
+        PROJECT_ROOT / "scripts" / "verify_release_installer.ps1"
+    ).read_text(encoding="utf-8")
+
+    assert "[switch]$FullRuntimeCheck" in verify_script
+    assert '$selfTestProfile = if ($FullRuntimeCheck) { "full" } else { "installer_quick" }' in verify_script
+    assert '$stageExe = Join-Path $stageDir "LabiiaLex.exe"' in verify_script
+    assert "Start-Process -FilePath $stageExe" in verify_script
+    assert "--exe $stageExe" in verify_script
+    assert "Resolve-PythonForVerification" in verify_script
 
 
 def test_pyinstaller_spec_does_not_bundle_legacy_textual_network_resource():
@@ -88,6 +109,8 @@ def test_pyinstaller_spec_bundles_semantic_runtime_dependencies():
     assert "collect_submodules('sklearn.decomposition')" in spec_text
     assert "collect_submodules('yake')" in spec_text
     assert "collect_data_files('yake')" in spec_text
+    assert "'cleantext'" in spec_text
+    assert "'tkinterweb'" in spec_text
     assert "'sklearn'," not in spec_text
 
 
@@ -97,6 +120,8 @@ def test_python_manifest_includes_semantic_runtime_dependencies():
     packages = set(payload["packages"])
 
     assert "scikit-learn>=1.3.0" in packages
+    assert "clean-text>=0.7.1" in packages
+    assert "tkinterweb>=3.24.0" in packages
     assert "yake>=0.4.8" in packages
 
 
@@ -123,15 +148,20 @@ def test_inno_installer_uses_external_r_check_script():
     assert "MajorMinorVersionToken" in iss_text
     assert "R\\library\\" in iss_text
     assert "FindBundledRScript" not in iss_text
+    assert "Reparar pacotes R do labiia_lex" in iss_text
+    assert "--repair-r-packages" in iss_text
+    assert "DelTree(ExpandConstant('{app}')" not in iss_text
 
 
-def test_inno_installer_does_not_double_report_expected_abort():
+def test_inno_installer_keeps_app_installed_when_post_install_checks_warn():
     iss_text = (PROJECT_ROOT / "installer" / "inno" / "LabiiaLex.iss").read_text(
         encoding="utf-8"
     )
 
     assert "GetExceptionMessage" in iss_text
-    assert "Operation aborted" in iss_text
+    assert "AddPostInstallWarning" in iss_text
+    assert "ShowPostInstallWarnings" in iss_text
+    assert "Abort;" not in iss_text
 
 
 def test_r_package_installer_cleans_stale_lock_directories():
@@ -150,11 +180,10 @@ def test_r_package_installer_load_validates_strict_similitude_packages():
         PROJECT_ROOT / "installer" / "scripts" / "install_r_packages.R"
     ).read_text(encoding="utf-8")
 
-    load_validation_block = installer_text.split("critical_load_pkgs <- unique(c(", 1)[1]
-    load_validation_block = load_validation_block.split("))", 1)[0]
-
-    for package_name in ("igraph", "sna", "network", "intergraph", "jsonlite"):
-        assert f'"{package_name}"' in load_validation_block
+    assert "critical_load_pkgs <- unique(core_pkgs)" in installer_text
+    assert "archive_source_url <- function(pkg)" in installer_text
+    assert "ldatuning_1.0.2.tar.gz" in installer_text
+    assert "rgexf_0.16.2.tar.gz" in installer_text
 
 
 def test_r_installer_uses_versioned_library_and_r46_mirror_policy():
@@ -172,10 +201,22 @@ def test_r_installer_uses_versioned_library_and_r46_mirror_policy():
     assert "text_pipeline_smoke" in installer_text
     assert "allow_source_fallback" in installer_text
     assert "r_version_at_least(\"4.6.0\")" in installer_text
+    assert '[string]$MinVersion = "4.0.0"' in check_r_text
     assert '"stopwords"' in installer_text
     assert '"stringi"' in installer_text
     assert '"path_priority"' in check_r_text
     assert '{ $_["version_sort_key"] }, { $_["path_priority"] } -Descending' in check_r_text
+    assert '"C:\\R"' in check_r_text
+    assert '"C:\\tools\\R"' in check_r_text
+
+
+def test_repair_r_packages_cli_is_exposed_without_opening_main_ui():
+    main_text = (PROJECT_ROOT / "main.py").read_text(encoding="utf-8")
+
+    assert "--repair-r-packages" in main_text
+    assert "r_package_repair_state_" in main_text
+    assert "r_repair_state.json" in main_text
+    assert "install_r_packages.R" in main_text
 
 
 def test_help_mentions_current_wordcloud_shapes():

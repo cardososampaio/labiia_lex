@@ -186,7 +186,7 @@ class LDAResult(BaseSemanticResult):
         )
 
     def to_history_metadata(self) -> Dict[str, object]:
-        meta = super().to_history_metadata()
+        meta = BaseSemanticResult.to_history_metadata(self)
         graph_gallery: Dict[str, str] = {
             "Distribuição de Tópicos": str(self.distribution_image_path),
             "Top Termos por Tópico": str(self.top_terms_image_path),

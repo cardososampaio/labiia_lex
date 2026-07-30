@@ -180,6 +180,9 @@ def _train_lda_with_topicmodels_r(
     k_min: int,
     k_max: int,
 ) -> LDAModelResult:
+    output_dir = Path(output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+
     input_csv = output_dir / "lda_dtm_input.csv"
     args_json = output_dir / "lda_topicmodels_args.json"
 
@@ -226,7 +229,7 @@ def _train_lda_with_topicmodels_r(
     }
     args_json.write_text(json.dumps(args_payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    script_path = PathManager.rscripts_dir() / "lda_topicmodels.R"
+    script_path = (PathManager.rscripts_dir() / "lda_topicmodels.R").resolve()
     if not script_path.exists():
         raise SemanticAnalysisError(
             what="Script R do LDA não encontrado.",

@@ -70,6 +70,8 @@ a = Analysis(
         'scipy',
         'matplotlib',
         'pandas',
+        'cleantext',
+        'tkinterweb',
         'nltk',
         'spacy',
         'unidecode',

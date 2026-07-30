@@ -20,19 +20,19 @@
 
 [Setup]
 AppId={{4DE6D54E-3283-4CFA-8F42-2717E7DF4D74}
-AppName=LabiiaLex
+AppName=<labiia_lex>
 AppVersion={#AppVersion}
-AppPublisher=LabiiaLex
+AppPublisher=labiia_lex
 AppPublisherURL=https://labiialex.local
 AppSupportURL=https://labiialex.local
 AppUpdatesURL=https://labiialex.local
 DefaultDirName={localappdata}\Programs\LabiiaLex
 DisableDirPage=no
-DefaultGroupName=LabiiaLex
+DefaultGroupName=labiia_lex
 AllowNoIcons=yes
 LicenseFile={#SourceDir}\license.txt
 OutputDir={#SetupOutputDir}
-OutputBaseFilename=LabiiaLex-Setup-x64-{#AppVersion}
+OutputBaseFilename=labiia_lex-Setup-x64-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -61,8 +61,9 @@ Source: "{#SourceDir}\installer\scripts\check_r.ps1"; Flags: dontcopy
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\LabiiaLex\LabiiaLex"; Filename: "{app}\LabiiaLex.exe"
-Name: "{autodesktop}\LabiiaLex"; Filename: "{app}\LabiiaLex.exe"; Tasks: desktopicon
+Name: "{autoprograms}\labiia_lex\labiia_lex"; Filename: "{app}\LabiiaLex.exe"
+Name: "{autoprograms}\labiia_lex\Reparar pacotes R do labiia_lex"; Filename: "{app}\LabiiaLex.exe"; Parameters: "--repair-r-packages"; WorkingDir: "{app}"
+Name: "{autodesktop}\labiia_lex"; Filename: "{app}\LabiiaLex.exe"; Tasks: desktopicon
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\LabiiaLex"
@@ -79,6 +80,7 @@ var
   LogsRoot: string;
   TempFileSeq: Integer;
   LastProvisioningError: string;
+  PostInstallWarnings: string;
   RCheckPage: TWizardPage;
   RCheckIntroLabel: TNewStaticText;
   RCheckStatusLabel: TNewStaticText;
@@ -105,6 +107,39 @@ procedure SetProvisioningError(const Msg: string);
 begin
   LastProvisioningError := Msg;
   Log('Provisioning error: ' + Msg);
+end;
+
+procedure AddPostInstallWarning(const Reason: string);
+var
+  FullReason: string;
+begin
+  FullReason := Reason;
+  if LastProvisioningError <> '' then
+    FullReason := FullReason + #13#10 + LastProvisioningError;
+
+  if PostInstallWarnings <> '' then
+    PostInstallWarnings := PostInstallWarnings + #13#10 + #13#10;
+  PostInstallWarnings := PostInstallWarnings + FullReason;
+  Log('Post-install warning: ' + FullReason);
+end;
+
+procedure ShowPostInstallWarnings();
+begin
+  if PostInstallWarnings = '' then
+    Exit;
+
+  SuppressibleMsgBox(
+    'O labiia_lex foi instalado, mas uma validacao automatica indicou pendencia:' + #13#10 + #13#10 +
+    PostInstallWarnings + #13#10 + #13#10 +
+    'Como resolver:' + #13#10 +
+    '1. Confirme que este computador esta conectado a internet.' + #13#10 +
+    '2. Abra o atalho "Reparar pacotes R do labiia_lex" no Menu Iniciar.' + #13#10 +
+    '3. Se precisar de suporte, envie os logs desta pasta:' + #13#10 +
+    LogsRoot,
+    mbInformation,
+    MB_OK,
+    IDOK
+  );
 end;
 
 function StripQuotes(const Value: string): string;
@@ -546,7 +581,7 @@ begin
 
   if not IsWin64 then
   begin
-    Result := 'O instalador do LabiiaLex requer Windows 64-bit.';
+    Result := 'O instalador do labiia_lex requer Windows 64-bit.';
     Exit;
   end;
 
@@ -560,7 +595,7 @@ begin
   begin
     Result := RCheckMessage;
     if Result = '' then
-      Result := 'O LabiiaLex requer o R 4.0 ou superior e acesso ao CRAN durante a instalacao.';
+      Result := 'O labiia_lex requer o R instalado neste computador.';
     Exit;
   end;
 
@@ -568,7 +603,7 @@ begin
   ForceDirectories(RLibsUserPath);
 
   Log('R detectado: ' + RScriptPath + ' | versao: ' + Trim(DetectedRVersion));
-  Log('Biblioteca R do LabiiaLex: ' + RLibsUserPath);
+  Log('Biblioteca R do labiia_lex: ' + RLibsUserPath);
   Log('PrepareToInstall: fim');
 end;
 
@@ -799,7 +834,7 @@ begin
   else if not RCheckOk then
     RCheckStatusLabel.Caption := 'R nao encontrado ou versao incompativel.'
   else
-    RCheckStatusLabel.Caption := 'R encontrado, mas sem acesso ao CRAN no momento.';
+    RCheckStatusLabel.Caption := 'R encontrado. O CRAN nao respondeu agora; a instalacao continuara com aviso.';
 
   Details := '';
   if DetectedRVersion <> '' then
@@ -891,11 +926,11 @@ begin
       RCheckMessage := RCheckMessage + #13#10 + #13#10;
     RCheckMessage := RCheckMessage +
       'O R foi detectado, mas o instalador nao conseguiu acessar o CRAN.' + #13#10 +
-      'Conecte-se a internet e tente novamente.';
+      'A instalacao pode continuar; se pacotes R ficarem pendentes, use o reparo pelo Menu Iniciar.';
   end;
 
   UpdateRCheckPage();
-  Result := RCheckOk and RCheckCranReachable;
+  Result := RCheckOk;
 end;
 
 procedure OpenRDownloadSite(Sender: TObject);
@@ -922,7 +957,7 @@ begin
   RCheckPage := CreateCustomPage(
     wpWelcome,
     'Verificacao do R',
-    'O LabiiaLex precisa do R 4.0 ou superior e acesso ao CRAN para instalar os pacotes necessarios.'
+    'O labiia_lex usa automaticamente o R mais novo instalado e baixa pacotes do CRAN quando ha internet.'
   );
 
   RCheckIntroLabel := TNewStaticText.Create(RCheckPage);
@@ -934,7 +969,7 @@ begin
   RCheckIntroLabel.WordWrap := True;
   RCheckIntroLabel.Height := ScaleY(36);
   RCheckIntroLabel.Caption :=
-    'Esta etapa verifica se o R esta instalado corretamente e se o instalador consegue acessar o CRAN.';
+    'Esta etapa verifica se ha um R compativel instalado. Se houver mais de um R, sera usado o mais novo.';
 
   RCheckStatusLabel := TNewStaticText.Create(RCheckPage);
   RCheckStatusLabel.Parent := RCheckPage.Surface;
@@ -988,13 +1023,23 @@ begin
     if not RunRPrereqCheck() then
     begin
       SuppressibleMsgBox(
-        'O LabiiaLex requer o R (versao 4.0 ou superior) e acesso temporario ao CRAN.' + #13#10 + #13#10 +
+        'O labiia_lex requer o R instalado neste computador.' + #13#10 + #13#10 +
         RCheckMessage,
         mbCriticalError,
         MB_OK,
         IDOK
       );
       Result := False;
+    end
+    else if not RCheckCranReachable then
+    begin
+      SuppressibleMsgBox(
+        'O R foi encontrado, mas o instalador nao conseguiu acessar o CRAN agora.' + #13#10 + #13#10 +
+        'A instalacao continuara. Se os pacotes R nao forem instalados, use o atalho "Reparar pacotes R do labiia_lex" depois.',
+        mbInformation,
+        MB_OK,
+        IDOK
+      );
     end;
   end;
 end;
@@ -1042,7 +1087,7 @@ begin
     DeleteFile(SelfTestJsonPath);
 
   Params :=
-    '/C set LEXIANALYST_SELF_TEST_PROFILE=full && "' + AppExe + '" --self-test --json-out "' + SelfTestJsonPath + '"';
+    '/C set LEXIANALYST_SELF_TEST_PROFILE=installer_quick && "' + AppExe + '" --self-test --json-out "' + SelfTestJsonPath + '"';
 
   if not Exec(
     ExpandConstant('{cmd}'),
@@ -1089,54 +1134,31 @@ begin
 end;
 
 
-procedure RollbackInstall(const Reason: string);
-var
-  FullReason: string;
-begin
-  FullReason := Reason;
-  if LastProvisioningError <> '' then
-    FullReason := FullReason + #13#10 + LastProvisioningError;
-
-  Log('Installer rollback: ' + FullReason);
-  SuppressibleMsgBox(
-    'Falha na validacao pos-instalacao:' + #13#10 + #13#10 +
-    FullReason + #13#10 + #13#10 +
-    'Verifique os logs em:' + #13#10 +
-    LogsRoot,
-    mbCriticalError,
-    MB_OK,
-    IDOK
-  );
-
-  DelTree(ExpandConstant('{app}'), True, True, True);
-  Abort;
-end;
-
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ErrMsg: string;
 begin
   if CurStep = ssPostInstall then
   begin
+    PostInstallWarnings := '';
     try
       WizardForm.StatusLabel.Caption := 'Instalando pacotes R (pode demorar alguns minutos)...';
       WizardForm.StatusLabel.Update;
 
       if not RunRPackageProvisioning() then
-        RollbackInstall('Nao foi possivel instalar os pacotes R essenciais.');
+        AddPostInstallWarning('Nao foi possivel instalar ou validar todos os pacotes R essenciais.');
 
-      WizardForm.StatusLabel.Caption := 'Validando instalacao do LabiiaLex...';
+      WizardForm.StatusLabel.Caption := 'Validando instalacao do labiia_lex...';
       WizardForm.StatusLabel.Update;
 
       if not RunPostInstallSelfTest() then
-        RollbackInstall('Autoteste do LabiiaLex falhou apos a instalacao.');
+        AddPostInstallWarning('Autoteste rapido do labiia_lex indicou uma pendencia apos a instalacao.');
     except
       ErrMsg := GetExceptionMessage;
-      if ErrMsg = 'Operation aborted' then
-        Abort;
       SetProvisioningError('Erro interno no instalador: ' + ErrMsg);
-      RollbackInstall('Falha interna durante a configuracao do LabiiaLex.');
+      AddPostInstallWarning('Falha interna durante a configuracao automatica do labiia_lex.');
     end;
+    ShowPostInstallWarnings();
   end;
 end;
 

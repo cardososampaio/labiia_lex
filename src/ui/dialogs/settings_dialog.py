@@ -17,7 +17,7 @@ from ..modern_components import (
     set_option_card_state,
     style_inline_toggle,
 )
-from ...core.version import APP_NAME
+from ...core.version import DISPLAY_APP_NAME
 
 
 class SettingsDialog(ctk.CTkToplevel):
@@ -32,7 +32,7 @@ class SettingsDialog(ctk.CTkToplevel):
 
     def __init__(self, parent, config_manager=None, on_theme_change=None):
         super().__init__(parent)
-        self.title(f"Ajustes do Sistema {APP_NAME}")
+        self.title(f"Ajustes do Sistema {DISPLAY_APP_NAME}")
         self.geometry("760x760")
         self.minsize(680, 700)
         self.resizable(True, True)
@@ -74,7 +74,7 @@ class SettingsDialog(ctk.CTkToplevel):
         header.pack(fill="x", pady=(0, 14))
         title_label, subtitle_label = create_section_title(
             header,
-            f"Ajustes do Sistema {APP_NAME}",
+            f"Ajustes do Sistema {DISPLAY_APP_NAME}",
             "Preferências visuais e operacionais da interface moderna.",
         )
         title_label.pack(anchor="w")

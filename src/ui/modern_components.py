@@ -1,5 +1,5 @@
 """
-Shared building blocks for the modernized LabiiaLex UI.
+Shared building blocks for the modernized application UI.
 """
 
 from __future__ import annotations

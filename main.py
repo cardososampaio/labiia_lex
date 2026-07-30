@@ -1,5 +1,5 @@
 """
-LabiiaLex - Ponto de entrada da aplicação.
+Ponto de entrada da aplicação.
 
 Clone melhorado do IRaMuTeQ para análise textual.
 """
@@ -36,7 +36,7 @@ if str(src_path) not in sys.path:
     sys.path.insert(0, str(src_path))
 
 from src.utils.logger import get_logger
-from src.core.version import APP_NAME
+from src.core.version import APP_NAME, DISPLAY_APP_NAME, DISPLAY_APP_TITLE
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
@@ -51,6 +51,11 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         type=str,
         default="",
         help="Caminho opcional para salvar JSON do autoteste.",
+    )
+    parser.add_argument(
+        "--repair-r-packages",
+        action="store_true",
+        help="Reinstala/verifica os pacotes R do labiia_lex sem abrir a interface principal.",
     )
     args, _unknown = parser.parse_known_args(argv)
     return args
@@ -114,6 +119,238 @@ def _required_resource_relatives(*, frozen: bool) -> list[str]:
         if not _installer_requires_external_r():
             required.append("resources/R/bin/Rscript.exe")
     return required
+
+
+def _resolve_bundle_path(relative: str) -> Path:
+    direct = base_dir / relative
+    if direct.exists():
+        return direct
+    internal = base_dir / "_internal" / relative
+    if internal.exists():
+        return internal
+    return direct
+
+
+def _user_data_root() -> Path:
+    local_appdata = str(os.environ.get("LOCALAPPDATA", "") or "").strip()
+    if local_appdata:
+        return Path(local_appdata) / APP_NAME
+    return Path.home() / f".{APP_NAME}"
+
+
+def _repair_summary_from_state(state: Dict[str, Any]) -> Dict[str, Any]:
+    missing = []
+    for key in (
+        "core_failed",
+        "critical_load_failed",
+        "functional_smoke_failed",
+        "r_packages_built_mismatch",
+    ):
+        values = state.get(key, [])
+        if isinstance(values, list):
+            missing.extend(str(item) for item in values if str(item).strip())
+    return {
+        "core_success": bool(state.get("core_success", False)),
+        "critical_load_success": bool(state.get("critical_load_success", False)),
+        "functional_smoke_success": bool(state.get("functional_smoke_success", False)),
+        "missing_or_failed": sorted(set(missing)),
+    }
+
+
+def _run_r_package_repair(logger) -> Tuple[int, Dict[str, Any]]:
+    payload: Dict[str, Any] = {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "ok": False,
+        "app_root": str(base_dir),
+        "r_executable": "",
+        "r_version": "",
+        "r_libs_user": "",
+        "log_path": "",
+        "state_path": "",
+        "errors": [],
+        "warnings": [],
+    }
+
+    data_root = _user_data_root()
+    logs_root = data_root / "logs"
+    logs_root.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    log_path = logs_root / f"r_package_repair_{stamp}.log"
+    state_path = logs_root / f"r_package_repair_state_{stamp}.json"
+    latest_state_path = data_root / "r_repair_state.json"
+    payload["log_path"] = str(log_path)
+    payload["state_path"] = str(state_path)
+
+    try:
+        from src.core.r_runtime import RRuntimeResolver, resolve_versioned_r_libs_user
+
+        runtime = RRuntimeResolver().resolve()
+        libs_user = resolve_versioned_r_libs_user(runtime.version_token, app_name=APP_NAME)
+        payload["r_executable"] = str(runtime.rscript_path)
+        payload["r_version"] = runtime.version_token
+        payload["r_libs_user"] = libs_user
+    except Exception as exc:  # noqa: BLE001
+        payload["errors"].append(f"R nao encontrado ou incompativel: {exc}")
+        _write_json_output(str(latest_state_path), payload)
+        return 2, payload
+
+    script_path = _resolve_bundle_path("installer/scripts/install_r_packages.R")
+    core_manifest = _resolve_bundle_path("installer/manifests/r_packages_core.json")
+    optional_manifest = _resolve_bundle_path("installer/manifests/r_packages_optional.json")
+    lock_manifest = _resolve_bundle_path("installer/manifests/r_environment_lock.json")
+    for required_path in (script_path, core_manifest, optional_manifest, lock_manifest):
+        if not required_path.exists():
+            payload["errors"].append(f"Arquivo obrigatorio ausente: {required_path}")
+    if payload["errors"]:
+        _write_json_output(str(latest_state_path), payload)
+        return 1, payload
+
+    env = os.environ.copy()
+    env["R_LIBS_USER"] = str(payload["r_libs_user"])
+    env["LEXIANALYST_R_LIBS_USER"] = str(payload["r_libs_user"])
+    env["RGL_USE_NULL"] = "TRUE"
+
+    cmd = [
+        str(payload["r_executable"]),
+        str(script_path),
+        str(core_manifest),
+        str(optional_manifest),
+        str(log_path),
+        str(state_path),
+        str(payload["r_libs_user"]),
+        "https://cloud.r-project.org",
+        str(lock_manifest),
+    ]
+
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(base_dir),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=3600,
+        )
+        payload["r_installer_exit_code"] = int(proc.returncode)
+        if proc.stdout:
+            payload["r_installer_stdout_tail"] = proc.stdout[-4000:]
+        if proc.stderr:
+            payload["r_installer_stderr_tail"] = proc.stderr[-4000:]
+    except subprocess.TimeoutExpired:
+        payload["errors"].append("Tempo limite excedido ao instalar pacotes R.")
+        _write_json_output(str(latest_state_path), payload)
+        return 2, payload
+    except Exception as exc:  # noqa: BLE001
+        payload["errors"].append(f"Falha ao executar reparo de pacotes R: {exc}")
+        _write_json_output(str(latest_state_path), payload)
+        return 2, payload
+
+    state_payload: Dict[str, Any] = {}
+    if state_path.exists():
+        try:
+            state_payload = json.loads(state_path.read_text(encoding="utf-8-sig"))
+            payload["r_install_state"] = state_payload
+            payload.update(_repair_summary_from_state(state_payload))
+        except Exception as exc:  # noqa: BLE001
+            payload["warnings"].append(f"Nao foi possivel ler estado JSON do R: {exc}")
+    else:
+        payload["warnings"].append(f"Estado JSON nao foi gerado: {state_path}")
+
+    payload["ok"] = (
+        int(payload.get("r_installer_exit_code", 1)) == 0
+        and bool(payload.get("core_success", False))
+        and bool(payload.get("critical_load_success", False))
+        and bool(payload.get("functional_smoke_success", False))
+    )
+    if not payload["ok"] and not payload["errors"]:
+        failed = payload.get("missing_or_failed", [])
+        if failed:
+            payload["errors"].append("Pacotes/validacoes com falha: " + ", ".join(failed))
+        else:
+            payload["errors"].append("O reparo de pacotes R nao concluiu com sucesso.")
+
+    _write_json_output(str(latest_state_path), payload)
+    logger.info("Reparo de pacotes R finalizado com ok=%s", payload["ok"])
+    return (0 if payload["ok"] else 2), payload
+
+
+def _run_r_package_repair_ui(logger) -> Tuple[int, Dict[str, Any]]:
+    try:
+        import threading
+        import tkinter as tk
+        from tkinter import messagebox, ttk
+    except Exception:
+        return _run_r_package_repair(logger)
+
+    result_holder: Dict[str, Any] = {"done": False, "code": 2, "payload": {}}
+    root = tk.Tk()
+    root.title(f"Reparar pacotes R - {DISPLAY_APP_NAME}")
+    root.geometry("560x240")
+    root.resizable(False, False)
+
+    frame = ttk.Frame(root, padding=18)
+    frame.pack(fill="both", expand=True)
+    ttk.Label(
+        frame,
+        text=f"Reparando pacotes R do {DISPLAY_APP_NAME}",
+        font=("Segoe UI", 12, "bold"),
+    ).pack(anchor="w")
+    status_var = tk.StringVar(
+        value="Aguarde. O processo pode demorar alguns minutos e precisa de internet."
+    )
+    ttk.Label(frame, textvariable=status_var, wraplength=500).pack(anchor="w", pady=(12, 10))
+    progress = ttk.Progressbar(frame, mode="indeterminate")
+    progress.pack(fill="x", pady=(0, 14))
+    progress.start(12)
+    close_button = ttk.Button(frame, text="Fechar", command=root.destroy)
+    close_button.configure(state="disabled")
+    close_button.pack(anchor="e")
+
+    def worker() -> None:
+        code, payload = _run_r_package_repair(logger)
+        result_holder["code"] = code
+        result_holder["payload"] = payload
+        result_holder["done"] = True
+
+    def poll() -> None:
+        if not result_holder["done"]:
+            root.after(300, poll)
+            return
+        progress.stop()
+        payload = dict(result_holder.get("payload") or {})
+        close_button.configure(state="normal")
+        if payload.get("ok"):
+            status_var.set(
+                "Pacotes R verificados e reparados com sucesso.\n"
+                f"Log: {payload.get('log_path', '')}"
+            )
+            messagebox.showinfo(
+                f"{DISPLAY_APP_NAME} - Reparo concluido",
+                "Pacotes R verificados e reparados com sucesso.",
+                parent=root,
+            )
+        else:
+            errors = payload.get("errors") or ["Falha nao especificada."]
+            status_var.set(
+                "O reparo nao foi concluido.\n"
+                f"Problema: {'; '.join(str(e) for e in errors[:3])}\n"
+                f"Log: {payload.get('log_path', '')}"
+            )
+            messagebox.showwarning(
+                f"{DISPLAY_APP_NAME} - Reparo incompleto",
+                (
+                    "Nao foi possivel concluir o reparo dos pacotes R.\n\n"
+                    + "\n".join(str(e) for e in errors[:5])
+                    + "\n\nLog tecnico:\n"
+                    + str(payload.get("log_path", ""))
+                ),
+                parent=root,
+            )
+
+    threading.Thread(target=worker, daemon=True).start()
+    root.after(300, poll)
+    root.mainloop()
+    return int(result_holder.get("code", 2)), dict(result_holder.get("payload") or {})
 
 
 def _run_self_test(logger) -> Tuple[int, Dict[str, Any]]:
@@ -871,6 +1108,19 @@ def main() -> None:
         print(json.dumps(payload, ensure_ascii=False))
         sys.exit(code)
 
+    if args.repair_r_packages:
+        logger.info("Executando reparo de pacotes R...")
+        if str(os.environ.get("LEXIANALYST_REPAIR_R_NO_UI", "")).strip().lower() in {"1", "true", "yes", "sim"}:
+            code, payload = _run_r_package_repair(logger)
+        else:
+            code, payload = _run_r_package_repair_ui(logger)
+        try:
+            _write_json_output(args.json_out, payload)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Falha ao gravar JSON de reparo R: %s", exc)
+        print(json.dumps(payload, ensure_ascii=False))
+        sys.exit(code)
+
     if _relaunch_detached_windows():
         return
     _hide_console_window_windows()
@@ -898,21 +1148,21 @@ def main() -> None:
                 "pip install -r requirements.txt\n\n"
                 f"Python em uso: {sys.executable}"
             )
-            window_title = f"{APP_NAME} - Dependencias ausentes"
+            window_title = f"{DISPLAY_APP_NAME} - Dependências ausentes"
         else:
             missing_text = missing_module or str(e)
             logger.error(
                 "O que aconteceu: Não foi possível carregar a interface gráfica.\n"
                 "Por que aconteceu: Um módulo interno da aplicação não pôde ser importado.\n"
-                f"Como resolver: Verifique se os arquivos do {APP_NAME} estão completos e atualizados."
+                f"Como resolver: Verifique se os arquivos do {DISPLAY_APP_NAME} estão completos e atualizados."
             )
             user_message = (
                 "Nao foi possivel carregar a interface grafica.\n\n"
                 "Modulo interno ausente ou invalido:\n"
                 f"{missing_text}\n\n"
-                f"Verifique a integridade dos arquivos do {APP_NAME} e tente novamente."
+                f"Verifique a integridade dos arquivos do {DISPLAY_APP_NAME} e tente novamente."
             )
-            window_title = f"{APP_NAME} - Erro de inicializacao"
+            window_title = f"{DISPLAY_APP_NAME} - Erro de inicialização"
 
         logger.error("Erro técnico: %s", e)
         _show_startup_error(window_title, user_message)
@@ -920,7 +1170,7 @@ def main() -> None:
     except Exception as exc:
         logger.exception("Erro inesperado ao iniciar")
         logger.error(
-            f"O que aconteceu: O {APP_NAME} encontrou um erro inesperado.\n"
+            f"O que aconteceu: O {DISPLAY_APP_NAME} encontrou um erro inesperado.\n"
             "Por que aconteceu: Uma exceção ocorreu durante a inicialização.\n"
             "Como resolver: Verifique o log técnico e tente novamente."
         )
@@ -930,7 +1180,7 @@ def main() -> None:
         except OSError:
             pass
         _show_startup_error(
-            f"{APP_NAME} - Erro ao iniciar",
+            f"{DISPLAY_APP_TITLE} - Erro ao iniciar",
             (
                 f"{exc}\n\n"
                 "Um log tecnico foi salvo em:\n"

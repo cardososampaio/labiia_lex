@@ -1,4 +1,4 @@
-# LabiiaLex
+# labiia_lex
 
 [![Version](https://img.shields.io/badge/version-1.0.9-blue.svg)](VERSION)
 [![Python](https://img.shields.io/badge/python-3.9+-green.svg)](https://python.org)
@@ -6,7 +6,7 @@
 
 **Clone melhorado do IRaMuTeQ para análise textual.**
 
-LabiiaLex é uma ferramenta de análise lexicométrica e textual, compatível com o formato IRaMuTeQ, que permite realizar análises estatísticas, classificações hierárquicas e visualizações de corpus textuais.
+labiia_lex é uma ferramenta de análise lexicométrica e textual, compatível com o formato IRaMuTeQ, que permite realizar análises estatísticas, classificações hierárquicas e visualizações de corpus textuais.
 
 ## Características
 
@@ -17,43 +17,48 @@ LabiiaLex é uma ferramenta de análise lexicométrica e textual, compatível co
 - ☁️ **Nuvem de Palavras** - Visualização de frequências
 - 🧭 **Mapa Temático** - Comunidades e mapa estratégico com expressões preparadas ou termos filtrados
 - 🧪 **Diagnóstico LDA** - Avaliação opcional de K, estabilidade, tópicos pequenos e documentos misturados
-- 🧾 **LabiiaLex 1.0.9** - Importação rápida, preparação inteligente, entidades leves e frases representativas
+- 🧾 **labiia_lex 1.0.9** - Importação rápida, preparação inteligente, entidades leves e frases representativas
 - 📄 **Múltiplos formatos** - Importa TXT, PDF, DOCX, XLSX
 
 ## Requisitos
 
-### Sistema
+### Usuario final no Windows
 - Windows 10/11 (64-bit)
+- R 4.0 ou superior instalado
+- Internet durante a instalacao ou durante o reparo de pacotes R
+
+O instalador `.exe` empacota Python, bibliotecas Python, Java/JRE, arquivos de
+ajuda, exemplos e recursos do aplicativo. Ele detecta automaticamente o R mais
+novo instalado no computador e instala os pacotes R em uma biblioteca propria em
+`%LOCALAPPDATA%\LabiiaLex`, sem exigir terminal do usuario.
+
+### Desenvolvimento
 - Python 3.9 ou superior
 - Git LFS para baixar os recursos grandes versionados
-
-### R (para visualizações)
-- R 4.0 ou superior
-- Pacotes R necessários:
-  - `igraph` - Grafos e análise de redes
-  - `sna`, `network`, `intergraph` - Renderização fiel de similitude em modo IRaMuTeQ
-  - `jsonlite` - Troca de dados Python/R
-  - `ca` - Análise de correspondências
-  - `wordcloud` - Nuvens de palavras
-  - `ape` - Dendrogramas filogenéticos
-  - `irlba` - SVD eficiente
+- R 4.0 ou superior para testes das rotas R
 
 ## Instalação
 
-### 1. Instalar Python
+### Instalar como usuario final
+
+Baixe o instalador `labiia_lex-Setup-x64-<versao>.exe`, execute o arquivo e siga
+o assistente. Se a internet ou o CRAN falharem durante a instalacao, o aplicativo
+continua instalado e o Menu Iniciar tera o atalho **Reparar pacotes R do
+labiia_lex**.
+
+### 1. Instalar Python para desenvolvimento
 
 Baixe e instale Python 3.9+ de [python.org](https://www.python.org/downloads/).
 
-### 2. Instalar R (opcional, para visualizações)
+### 2. Instalar R
 
 Baixe e instale R de [cran.r-project.org](https://cran.r-project.org/).
 
-Após instalar, abra o R e execute:
-```r
-install.packages(c("igraph", "sna", "network", "intergraph", "jsonlite", "ca", "wordcloud", "ape", "irlba", "proxy"))
-```
+O aplicativo usa automaticamente o R instalado mais novo. Para instalacoes
+manuais de desenvolvimento, mantenha a lista de pacotes alinhada com
+`installer/manifests/r_packages_core.json`.
 
-### 3. Instalar LabiiaLex
+### 3. Instalar labiia_lex
 
 ```bash
 # Clonar repositório
@@ -205,11 +210,10 @@ labiialex/
 3. Ou configure manualmente em **⚙️ Configurações**
 
 ### "Pacotes R faltando"
-O LabiiaLex tenta instalar pacotes ausentes na biblioteca de usuário do R configurado. Para instalar manualmente, abra o R usado pelo aplicativo e execute:
-```r
-install.packages(c("igraph", "sna", "network", "intergraph", "jsonlite", "ca", "wordcloud", "ape", "irlba", "proxy"))
-```
-O aplicativo não baixa uma versão nova do R automaticamente.
+No instalador Windows, use o atalho **Reparar pacotes R do labiia_lex** no Menu
+Iniciar. Em ambiente de desenvolvimento, o labiia_lex tenta instalar pacotes
+ausentes na biblioteca de usuario do R detectado. O aplicativo nao baixa nem
+substitui o R automaticamente; ele usa o R mais novo ja instalado no computador.
 
 ### "Erro de codificação"
 1. Salve seu arquivo como UTF-8

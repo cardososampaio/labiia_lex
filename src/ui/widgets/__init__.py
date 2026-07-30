@@ -1,6 +1,6 @@
 """
-LabiiaLex - Widgets Package
-=============================
+Widgets Package
+===============
 
 Widgets customizados da interface.
 """

@@ -9,6 +9,20 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Get-TrimmedEnvValue {
+    param([string]$Name)
+    $value = [Environment]::GetEnvironmentVariable($Name)
+    if ($null -eq $value) {
+        return ""
+    }
+    return $value.Trim()
+}
+
+function Test-IsWindowsAppAlias {
+    param([string]$Path)
+    return ($Path -and $Path -like "*\Microsoft\WindowsApps\*")
+}
+
 function Resolve-PythonExe {
     param(
         [string]$Preferred,
@@ -30,11 +44,13 @@ function Resolve-PythonExe {
         }
     }
 
-    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
     $pyCmd = Get-Command py -ErrorAction SilentlyContinue
+    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
     $candidates = @()
-    if ($pythonCmd) { $candidates += $pythonCmd.Source }
     if ($pyCmd) { $candidates += $pyCmd.Source }
+    if ($pythonCmd -and -not (Test-IsWindowsAppAlias $pythonCmd.Source)) {
+        $candidates += $pythonCmd.Source
+    }
     $candidates = $candidates | Where-Object { $_ }
 
     foreach ($candidate in $candidates) {
@@ -142,12 +158,20 @@ function Resolve-CodeSigningConfig {
     if ($Skip) {
         return @{
             Enabled = $false
+            Reason = "disabled_by_flag"
         }
     }
 
-    $pfxPath = ($env:LEXI_SIGN_PFX_PATH | ForEach-Object { $_.Trim() })
-    $pfxPassword = ($env:LEXI_SIGN_PFX_PASSWORD | ForEach-Object { $_.Trim() })
-    $timestampUrl = ($env:LEXI_SIGN_TIMESTAMP_URL | ForEach-Object { $_.Trim() })
+    $pfxPath = Get-TrimmedEnvValue "LEXI_SIGN_PFX_PATH"
+    $pfxPassword = Get-TrimmedEnvValue "LEXI_SIGN_PFX_PASSWORD"
+    $timestampUrl = Get-TrimmedEnvValue "LEXI_SIGN_TIMESTAMP_URL"
+
+    if (-not $pfxPath -and -not $pfxPassword -and -not $timestampUrl) {
+        return @{
+            Enabled = $false
+            Reason = "not_configured"
+        }
+    }
 
     if (-not $pfxPath) {
         throw "Variavel LEXI_SIGN_PFX_PATH nao definida."
@@ -216,7 +240,7 @@ function Test-PyInstaller {
 
 function Test-BuildRuntimeDeps {
     param([string]$Python)
-    & $Python -c "import customtkinter,numpy,pandas,networkx,matplotlib,docx,lxml.etree,openpyxl,pdfplumber,yake; from sklearn.feature_extraction.text import CountVectorizer; from sklearn.decomposition import LatentDirichletAllocation; print('runtime_deps_ok')"
+    & $Python -c "import customtkinter,numpy,pandas,networkx,matplotlib,docx,lxml.etree,openpyxl,pdfplumber,yake,cleantext,tkinterweb; from sklearn.feature_extraction.text import CountVectorizer; from sklearn.decomposition import LatentDirichletAllocation; print('runtime_deps_ok')"
     return ($LASTEXITCODE -eq 0)
 }
 
@@ -240,7 +264,7 @@ if ($signing.Enabled) {
     Write-Host "[build] Code signing: habilitado (OV + timestamp)"
 }
 else {
-    Write-Host "[build] Code signing: desabilitado por -SkipSigning"
+    Write-Host "[build] Code signing: desabilitado ($($signing.Reason))"
 }
 
 if (-not (Test-Path $specPath)) {
@@ -487,7 +511,7 @@ if (-not $SkipInno) {
     if (Test-Path $stageDebugDir) {
         Remove-Item -Path $stageDebugDir -Recurse -Force
     }
-    $expectedSetupPath = Join-Path $installerDistDir ("LabiiaLex-Setup-x64-{0}.exe" -f $AppVersion)
+    $expectedSetupPath = Join-Path $installerDistDir ("labiia_lex-Setup-x64-{0}.exe" -f $AppVersion)
     if (Test-Path $expectedSetupPath) {
         try {
             Remove-Item -Path $expectedSetupPath -Force
@@ -505,9 +529,9 @@ if (-not $SkipInno) {
         throw "ISCC falhou com codigo $LASTEXITCODE"
     }
 
-    $setupPath = Join-Path $installerDistDir ("LabiiaLex-Setup-x64-{0}.exe" -f $AppVersion)
+    $setupPath = Join-Path $installerDistDir ("labiia_lex-Setup-x64-{0}.exe" -f $AppVersion)
     if (-not (Test-Path $setupPath)) {
-        $latest = Get-ChildItem $installerDistDir -Filter "LabiiaLex-Setup-x64-*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $latest = Get-ChildItem $installerDistDir -Filter "labiia_lex-Setup-x64-*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if ($latest) {
             $setupPath = $latest.FullName
         }

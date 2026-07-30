@@ -115,7 +115,7 @@ class CCADialog(ctk.CTkToplevel):
         self.grab_set()
 
         self._corpus_text = corpus_text
-        self._output_dir = output_dir or Path.home() / "LabiiaLex_CCA"
+        self._output_dir = output_dir or Path.home() / "labiia_lex_CCA"
         self._concept_map: Dict[str, List[str]] = {}       # conceito → [palavras]
         self._concept_colors: Dict[str, str] = {}          # conceito → cor
         self._word_rows: List[Dict[str, Any]] = []         # cache para Aba 1

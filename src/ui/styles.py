@@ -1,5 +1,5 @@
 """
-Estilos visuais para a interface do LabiiaLex.
+Estilos visuais para a interface do aplicativo.
 Baseado no Windows 11 Fluent Design System + DWM API para barra de titulo nativa.
 """
 from typing import Any, Dict

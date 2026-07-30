@@ -1,4 +1,4 @@
-# Instalacao e Desenvolvimento - LabiiaLex 1.0.9
+# Instalacao e Desenvolvimento - labiia_lex 1.0.9
 
 Este guia parte de um clone limpo do repositorio-fonte publico. O codigo ativo
 fica na raiz do repositorio, sem subdiretorio de produto.
@@ -8,8 +8,12 @@ fica na raiz do repositorio, sem subdiretorio de produto.
 - Windows 10/11 64-bit.
 - Python 3.9 ou superior.
 - Git com Git LFS.
-- R 4.0 ou superior. O LabiiaLex e compativel com R 4.6.0 e tenta usar o R
-  configurado no sistema.
+- R 4.0 ou superior. O labiia_lex procura automaticamente instalacoes do R e usa
+  a versao mais nova encontrada no computador.
+
+Para o usuario final do instalador `.exe`, Python, Java, pacotes Python,
+arquivos de ajuda e recursos do aplicativo ficam empacotados. O unico
+pre-requisito externo esperado e o R ja instalado no Windows.
 
 ## Clonar o repositorio
 
@@ -42,18 +46,14 @@ py -3 -m venv venv
 
 ## Preparar o R
 
-O aplicativo nao baixa uma versao nova do R automaticamente. Ele usa o R
-configurado no computador e pode tentar instalar pacotes faltantes na biblioteca
-de usuario desse R.
+O aplicativo nao baixa uma versao nova do R automaticamente. Ele detecta o R
+mais novo instalado no computador e pode instalar pacotes faltantes em uma
+biblioteca de usuario isolada para o labiia_lex.
 
-Para instalacao manual no R configurado:
-
-```r
-install.packages(c(
-  "igraph", "sna", "network", "intergraph", "jsonlite",
-  "ca", "wordcloud", "ape", "irlba", "proxy"
-))
-```
+Para instalacao manual em ambiente de desenvolvimento, use como fonte de verdade
+`installer/manifests/r_packages_core.json` e
+`installer/manifests/r_packages_optional.json`. Nao mantenha listas paralelas de
+pacotes em scripts avulsos.
 
 Se uma versao antiga do R nao tiver binarios/pacotes compativeis, atualize o R
 ou use os modos de analise que nao dependem do pacote ausente.
@@ -87,6 +87,12 @@ py -3 main.py --self-test --json-out tmp_self_test_install.json
 powershell -ExecutionPolicy Bypass -File .\scripts\build_release_installer.ps1
 ```
 
+Saida esperada:
+
+```text
+installer\dist\labiia_lex-Setup-x64-<versao>.exe
+```
+
 Para uma validacao sem assinar e sem Inno Setup:
 
 ```powershell
@@ -111,13 +117,10 @@ Verifique:
 Rscript --version
 ```
 
-Se necessario, configure o caminho do R nas configuracoes do LabiiaLex.
+Se necessario, configure o caminho do R nas configuracoes do labiia_lex.
 
 ### Pacotes R faltando
 
-Use o reparo guiado do aplicativo quando disponivel ou instale manualmente no R
-configurado:
-
-```r
-install.packages(c("igraph", "sna", "network", "intergraph", "jsonlite"))
-```
+No aplicativo instalado, abra o Menu Iniciar e execute **Reparar pacotes R do
+labiia_lex**. O reparo usa o R mais novo instalado, baixa pacotes do CRAN quando
+ha internet e grava logs em `%LOCALAPPDATA%\LabiiaLex\logs`.

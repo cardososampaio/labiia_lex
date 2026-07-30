@@ -1,6 +1,6 @@
 """
-LabiiaLex - Dialogs Package
-=============================
+Dialogs Package
+===============
 
 Dialogos da interface grafica.
 """

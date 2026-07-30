@@ -22,3 +22,5 @@ pylabeladjust>=0.1.13
 clean-text>=0.7.1
 pytest>=8.2.0
 scikit-learn>=1.3.0
+tkinterweb>=3.24.0
+yake>=0.4.8

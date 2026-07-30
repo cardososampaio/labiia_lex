@@ -187,6 +187,8 @@ function Get-RCandidates {
         Add-RootCandidates -Candidates $candidates -Seen $seen -RootPath (Join-Path $env:LOCALAPPDATA "Programs\R") -SourcePrefix "localappdata_programs"
         Add-RootCandidates -Candidates $candidates -Seen $seen -RootPath (Join-Path $env:LOCALAPPDATA "R") -SourcePrefix "localappdata_r"
     }
+    Add-RootCandidates -Candidates $candidates -Seen $seen -RootPath "C:\R" -SourcePrefix "c_root"
+    Add-RootCandidates -Candidates $candidates -Seen $seen -RootPath "C:\tools\R" -SourcePrefix "tools_r"
 
     return $candidates
 }
@@ -321,7 +323,7 @@ try {
         source = ""
         cran_reachable = $cranReachable
         cran_url_tested = $CranUrl
-        message_ptbr = "O LabiiaLex requer o R (versao 4.0 ou superior). Instale o R e execute este instalador novamente."
+        message_ptbr = ("O labiia_lex requer o R {0} ou superior. Instale o R e execute este instalador novamente." -f $MinVersion)
         download_url = $downloadUrl
     }) -ExitCode 1
 }

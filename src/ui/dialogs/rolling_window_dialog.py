@@ -64,7 +64,7 @@ class RollingWindowDialog(ctk.CTkToplevel):
         self.grab_set()
 
         self._corpus_text = corpus_text
-        self._output_dir  = output_dir or Path.home() / "LabiiaLex_RW"
+        self._output_dir  = output_dir or Path.home() / "labiia_lex_RW"
         self._result      = None
         self._fig         = None         # matplotlib Figure
         self._analyzer    = None

@@ -14,6 +14,9 @@ libs_user <- args[[5]]
 default_mirror <- if (length(args) >= 6 && nzchar(args[[6]])) args[[6]] else "https://cloud.r-project.org"
 lock_manifest <- if (length(args) >= 7 && nzchar(args[[7]])) args[[7]] else ""
 
+Sys.setenv(RGL_USE_NULL = "TRUE")
+options(rgl.useNULL = TRUE)
+
 log_lines <- c()
 append_log <- function(msg) {
   line <- sprintf("[%s] %s", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), msg)
@@ -236,14 +239,16 @@ select_cran_mirror <- function(candidates) {
 
 order_packages_by_dependency <- function(pkgs) {
   priority <- c(
-    "jsonlite", "slam", "topicmodels", "png", "Matrix",
-    "ggplot2", "dplyr", "tidyr",
-    "ggwordcloud", "syuzhet",
-    "igraph", "cluster", "ca", "proxy", "ape",
+    "jsonlite", "XML", "Matrix", "Rmpfr",
+    "slam", "topicmodels", "png",
+    "ggplot2", "scales", "reshape2", "dplyr", "tidyr",
+    "ggwordcloud", "syuzhet", "fmsb",
+    "igraph", "cluster", "ca", "proxy", "ape", "MASS", "ade4",
     "quanteda", "quanteda.textstats", "quanteda.textplots",
     "stopwords", "stringi",
     "ggraph", "wordcloud", "wordcloud2", "network", "sna", "intergraph",
-    "colorspace", "RColorBrewer", "scatterplot3d", "irlba"
+    "colorspace", "RColorBrewer", "scatterplot3d", "irlba",
+    "servr", "rgl", "textometry", "rgexf", "ldatuning"
   )
   unique(c(intersect(priority, pkgs), setdiff(pkgs, priority)))
 }
@@ -263,6 +268,57 @@ cleanup_install_artifacts <- function(pkg, libs_user_path = "") {
     }
   }
   invisible(TRUE)
+}
+
+archive_source_url <- function(pkg) {
+  switch(
+    pkg,
+    "ldatuning" = "https://cran.r-project.org/src/contrib/Archive/ldatuning/ldatuning_1.0.2.tar.gz",
+    "rgexf" = "https://cran.r-project.org/src/contrib/Archive/rgexf/rgexf_0.16.2.tar.gz",
+    ""
+  )
+}
+
+install_archive_source <- function(pkg, url, libs_user_path = "") {
+  result <- list(ok = FALSE, archive_source = url, error = "")
+  if (!nzchar(url)) {
+    result$error <- "archive URL absent"
+    return(result)
+  }
+  append_log(sprintf("[WARN] Trying CRAN Archive fallback for %s: %s", pkg, url))
+  cleanup_install_artifacts(pkg, libs_user_path)
+  tryCatch({
+    if (nzchar(libs_user_path)) {
+      install.packages(
+        url,
+        repos = NULL,
+        lib = libs_user_path,
+        quiet = TRUE,
+        dependencies = FALSE,
+        type = "source"
+      )
+    } else {
+      install.packages(
+        url,
+        repos = NULL,
+        quiet = TRUE,
+        dependencies = FALSE,
+        type = "source"
+      )
+    }
+    result$ok <- check_installed(pkg)
+    if (!result$ok) {
+      result$error <- "package absent after CRAN Archive install"
+    }
+  }, error = function(e) {
+    result$error <<- conditionMessage(e)
+  })
+  if (isTRUE(result$ok)) {
+    append_log(sprintf("[OK] %s installed from CRAN Archive", pkg))
+  } else {
+    append_log(sprintf("[FAIL] CRAN Archive fallback for %s failed: %s", pkg, result$error))
+  }
+  result
 }
 
 safe_install <- function(pkg, mirrors, retries = 3, timeout_sec = 1200, libs_user_path = "", allow_source_fallback = FALSE) {
@@ -321,6 +377,7 @@ safe_install <- function(pkg, mirrors, retries = 3, timeout_sec = 1200, libs_use
         attempts = attempt,
         mirror = mirror,
         fallback_source = used_fallback_source,
+        archive_source = "",
         error = ""
       ))
     }
@@ -360,6 +417,7 @@ safe_install <- function(pkg, mirrors, retries = 3, timeout_sec = 1200, libs_use
         attempts = retries + 1,
         mirror = mirror,
         fallback_source = used_fallback_source,
+        archive_source = "",
         error = ""
       ))
     }
@@ -369,12 +427,31 @@ safe_install <- function(pkg, mirrors, retries = 3, timeout_sec = 1200, libs_use
     append_log(sprintf("[WARN] Final clean retry for %s failed: %s", pkg, last_error))
   }
 
+  archive_url <- archive_source_url(pkg)
+  if (nzchar(archive_url)) {
+    archive_result <- install_archive_source(pkg, archive_url, libs_user_path)
+    if (isTRUE(archive_result$ok)) {
+      return(list(
+        ok = TRUE,
+        attempts = retries + 2,
+        mirror = "",
+        fallback_source = TRUE,
+        archive_source = archive_url,
+        error = ""
+      ))
+    }
+    if (nzchar(archive_result$error)) {
+      last_error <- archive_result$error
+    }
+  }
+
   append_log(sprintf("[FAIL] %s", pkg))
   list(
     ok = FALSE,
     attempts = retries,
     mirror = mirrors[[length(mirrors)]],
     fallback_source = used_fallback_source,
+    archive_source = archive_url,
     error = last_error
   )
 }
@@ -647,6 +724,7 @@ if (!ensure_writable_library(libs_user_norm)) {
 append_log(sprintf("R version: %s", current_r_version))
 append_log(sprintf("R minor library token: %s", current_r_minor))
 append_log(sprintf("Rscript path: %s", current_rscript_path))
+append_log("RGL headless mode enabled for installer validation.")
 
 cloud_mirrors <- c(
   "https://cloud.r-project.org",
@@ -739,7 +817,7 @@ append_log(sprintf("R source fallback allowed: %s", ifelse(allow_source_fallback
 for (pkg in core_pkgs) {
   if (check_installed(pkg) && !package_needs_reinstall_for_r(pkg)) {
     append_log(sprintf("[SKIP] %s already installed", pkg))
-    core_results[[pkg]] <- list(ok = TRUE, attempts = 0, mirror = "", fallback_source = FALSE, error = "")
+    core_results[[pkg]] <- list(ok = TRUE, attempts = 0, mirror = "", fallback_source = FALSE, archive_source = "", error = "")
   } else if (!mirror_available) {
     append_log(sprintf("[FAIL] %s missing and no CRAN mirror available (offline mode)", pkg))
     core_results[[pkg]] <- list(
@@ -767,7 +845,7 @@ for (pkg in core_pkgs) {
 for (pkg in opt_pkgs) {
   if (check_installed(pkg) && !package_needs_reinstall_for_r(pkg)) {
     append_log(sprintf("[SKIP] %s already installed (optional)", pkg))
-    opt_results[[pkg]] <- list(ok = TRUE, attempts = 0, mirror = "", fallback_source = FALSE, error = "")
+    opt_results[[pkg]] <- list(ok = TRUE, attempts = 0, mirror = "", fallback_source = FALSE, archive_source = "", error = "")
   } else if (!mirror_available) {
     append_log(sprintf("[WARN] Optional package %s missing (offline mode without CRAN).", pkg))
     opt_results[[pkg]] <- list(
@@ -795,30 +873,7 @@ for (pkg in opt_pkgs) {
 core_failed <- names(core_results)[!vapply(core_results, function(x) isTRUE(x$ok), logical(1))]
 opt_failed <- names(opt_results)[!vapply(opt_results, function(x) isTRUE(x$ok), logical(1))]
 
-critical_load_pkgs <- unique(c(
-  "ca",
-  "quanteda",
-  "quanteda.textstats",
-  "quanteda.textplots",
-  "igraph",
-  "sna",
-  "network",
-  "intergraph",
-  "ggplot2",
-  "ggwordcloud",
-  "syuzhet",
-  "dplyr",
-  "tidyr",
-  "jsonlite",
-  "stopwords",
-  "stringi",
-  "slam",
-  "topicmodels",
-  "png",
-  "ggraph",
-  "wordcloud",
-  "wordcloud2"
-))
+critical_load_pkgs <- unique(core_pkgs)
 
 critical_load_failed <- character(0)
 for (pkg in critical_load_pkgs) {
@@ -953,6 +1008,8 @@ if (check_installed("jsonlite") && check_installed("quanteda") && check_installe
 }
 
 all_runtime_pkgs <- unique(c(core_pkgs, opt_pkgs, critical_load_pkgs))
+archive_sources <- setNames(vapply(all_runtime_pkgs, archive_source_url, character(1)), all_runtime_pkgs)
+archive_sources <- archive_sources[nzchar(archive_sources)]
 package_builds <- setNames(lapply(all_runtime_pkgs, package_built_record), all_runtime_pkgs)
 r_packages_built_mismatch <- all_runtime_pkgs[
   vapply(all_runtime_pkgs, package_needs_reinstall_for_r, logical(1))
@@ -970,6 +1027,7 @@ state <- list(
   lock_snapshot = lock_snapshot,
   lock_snapshot_mirror = lock_snapshot_mirror,
   lock_package_count = length(lock_packages),
+  archive_sources = as.list(archive_sources),
   mirror_available = mirror_available,
   libs_user = libs_user_norm,
   lib_paths = .libPaths(),

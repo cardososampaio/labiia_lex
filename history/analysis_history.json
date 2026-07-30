@@ -1,80 +1,143 @@
 [
   {
-    "entry_id": "2d3c61cb46b641a187cbd6e1b6423248",
-    "analysis_type": "chd",
+    "entry_id": "d16cdc7315534e92b599ad4378b1acba",
+    "analysis_type": "thematic_chd",
     "params": {
-      "analysis_mode": "strict",
-      "nb_classes": 5,
-      "min_classes": 5,
+      "n_topics": 5,
       "min_freq": 2,
-      "min_uce": 0,
-      "method": "ward.D2",
-      "classif_mode": 1,
-      "tailleuc1": 12,
-      "tailleuc2": 14,
-      "max_actives": 20000,
-      "stopword_policy": "aggressive_pt",
-      "strict_stopword_filter": true,
-      "prefer_portuguese_br": false,
-      "strict_iramuteq_clone": true,
-      "use_native_chd": true,
-      "native_fallback_legacy": true,
-      "nbcl_p1": 5,
-      "svd_method": "irlba",
-      "prefer_readable_afc_profiles": false,
-      "nb_per_class": 80,
-      "max_words": 600,
-      "min_visible_words": 120,
-      "typegraph": "png",
-      "width": 1400,
-      "height": 1000,
-      "dendro_type": "profile",
-      "type_dendro": "phylogram",
-      "nb_words": 60,
-      "bw": false,
-      "lab": null,
-      "direction": "downwards"
+      "max_features": 2000
     },
-    "result_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\chd",
-    "timestamp": "2026-06-10T12:01:55.612591+00:00",
+    "result_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\d16cdc7315534e92b599ad4378b1acba\\thematic_chd",
+    "timestamp": "2026-07-30T15:17:12.018830+00:00",
     "metadata": {
-      "analysis_name": "CHD",
+      "analysis_name": "CHD Temático",
       "has_visualization": true,
-      "report_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\chd_report_20260610_120154.html",
-      "n_classes": 5,
-      "chd_afc_graph_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\AFC2DCL.png",
-      "chd_profile_afc_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\chd_profiles_afc.png",
-      "chd_alternative_profile_afc_path": "",
-      "chd_metadata_profiles_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\chd_metadata_profiles.csv",
-      "chd_colored_corpus_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\colored_corpus.html",
-      "chd_manifest_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\manifest.json",
-      "chd_profile_ca_coords_path": "",
-      "chd_profile_matrix_path": "",
-      "chd_profile_chi2_path": "",
-      "chd_vocabulary_path": "",
-      "chd_matrix_uce_term_path": "",
-      "chd_uce_table_path": "",
-      "chd_chistable_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\chistable.csv",
-      "chd_afc_row_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\afc_row.csv",
-      "chd_afc_col_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\afc_col.csv",
-      "chd_row_coords_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\row_coords.csv",
-      "chd_col_coords_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\col_coords.csv",
-      "chd_afc_facteur_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\afc_facteur.csv",
-      "chd_afc2dl_notplotted_path": "",
-      "chd_eigenvalues_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\eigenvalues.csv",
-      "chd_class_text_paths": {
-        "1": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\class_1.txt",
-        "2": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\class_2.txt",
-        "3": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\class_3.txt",
-        "4": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\class_4.txt",
-        "5": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\class_5.txt"
-      },
-      "dendrogram_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\dendrogramme_enhanced.png",
+      "analysis_type": "thematic_chd",
+      "output_dir": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_analysis_d97_vwvu\\thematic_chd",
+      "primary_image": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\d16cdc7315534e92b599ad4378b1acba\\thematic_chd_class_topic_heatmap.png",
+      "primary_table": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\d16cdc7315534e92b599ad4378b1acba\\class_topic_mix.csv"
+    }
+  },
+  {
+    "entry_id": "8427917b18d04b4d92fe39585c17d2c0",
+    "analysis_type": "thematic_map",
+    "params": {
+      "min_freq": 4,
+      "min_cooc": 4,
+      "top_edges": 160,
+      "max_nodes": 120,
+      "max_features": 300,
+      "use_lemmas": true
+    },
+    "result_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\thematic_map",
+    "timestamp": "2026-07-30T15:16:10.927132+00:00",
+    "metadata": {
+      "analysis_name": "Mapa Temático",
+      "has_visualization": true,
+      "analysis_type": "thematic_map",
+      "output_dir": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_analysis_d97_vwvu\\thematic_map",
+      "primary_image": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\strategic_map.png",
+      "primary_table": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\thematic_communities.csv",
+      "summary_json": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\thematic_map_summary.json",
+      "secondary_images": [
+        "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\expression_network.png"
+      ],
+      "secondary_tables": [
+        "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\expression_nodes.csv",
+        "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\expression_edges.csv",
+        "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\strategic_map.csv",
+        "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\thematic_representative_sentences.csv"
+      ],
       "graph_gallery": {
-        "Dendrograma": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\dendrogramme_enhanced.png",
-        "AFC Perfis": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\chd_profiles_afc.png"
+        "Mapa Estratégico": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\strategic_map.png",
+        "Rede de Expressões": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\expression_network.png"
       },
-      "run_manifest_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2d3c61cb46b641a187cbd6e1b6423248\\chd_manifest.json"
+      "table_gallery": {
+        "Comunidades Temáticas": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\thematic_communities.csv",
+        "Nós": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\expression_nodes.csv",
+        "Arestas": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\expression_edges.csv",
+        "Mapa Estratégico": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\strategic_map.csv",
+        "Frases Representativas": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\8427917b18d04b4d92fe39585c17d2c0\\thematic_representative_sentences.csv"
+      },
+      "n_nodes": 119,
+      "n_edges": 160,
+      "community_count": 23
+    }
+  },
+  {
+    "entry_id": "b92c53db16b5447d94d749198975d49b",
+    "analysis_type": "thematic_map",
+    "params": {
+      "min_freq": 2,
+      "min_cooc": 2,
+      "top_edges": 160,
+      "max_nodes": 120,
+      "max_features": 300,
+      "use_lemmas": true
+    },
+    "result_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\thematic_map",
+    "timestamp": "2026-07-30T15:11:37.300164+00:00",
+    "metadata": {
+      "analysis_name": "Mapa Temático",
+      "has_visualization": true,
+      "analysis_type": "thematic_map",
+      "output_dir": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_analysis_d97_vwvu\\thematic_map",
+      "primary_image": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\strategic_map.png",
+      "primary_table": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\thematic_communities.csv",
+      "summary_json": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\thematic_map_summary.json",
+      "secondary_images": [
+        "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\expression_network.png"
+      ],
+      "secondary_tables": [
+        "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\expression_nodes.csv",
+        "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\expression_edges.csv",
+        "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\strategic_map.csv",
+        "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\thematic_representative_sentences.csv"
+      ],
+      "graph_gallery": {
+        "Mapa Estratégico": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\strategic_map.png",
+        "Rede de Expressões": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\expression_network.png"
+      },
+      "table_gallery": {
+        "Comunidades Temáticas": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\thematic_communities.csv",
+        "Nós": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\expression_nodes.csv",
+        "Arestas": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\expression_edges.csv",
+        "Mapa Estratégico": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\strategic_map.csv",
+        "Frases Representativas": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\b92c53db16b5447d94d749198975d49b\\thematic_representative_sentences.csv"
+      },
+      "n_nodes": 120,
+      "n_edges": 154,
+      "community_count": 25
+    }
+  },
+  {
+    "entry_id": "2a1ab6170e4e47ce8cd3d1ef6b70b69e",
+    "analysis_type": "wordcloud",
+    "params": {
+      "analysis_type": "wordcloud",
+      "max_words": 50,
+      "min_freq": 5,
+      "colors": "Set2",
+      "active_only": true,
+      "use_lemmas": true,
+      "shape": "diamond",
+      "sizing_mode": "area",
+      "eccentricity": 0.65,
+      "typegraph": "png"
+    },
+    "result_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2a1ab6170e4e47ce8cd3d1ef6b70b69e\\wordcloud.png",
+    "timestamp": "2026-07-30T15:01:40.919814+00:00",
+    "metadata": {
+      "analysis_name": "Nuvem de Palavras",
+      "has_visualization": true,
+      "report_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2a1ab6170e4e47ce8cd3d1ef6b70b69e\\wordcloud_report_20260730_150139.html",
+      "graph_gallery": {
+        "Nuvem": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2a1ab6170e4e47ce8cd3d1ef6b70b69e\\wordcloud_2.png"
+      },
+      "table_gallery": {
+        "Tabela": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2a1ab6170e4e47ce8cd3d1ef6b70b69e\\word_frequencies.csv"
+      },
+      "run_manifest_path": "C:\\Users\\cardo\\Desktop\\labiia_lex\\history\\artifacts\\2a1ab6170e4e47ce8cd3d1ef6b70b69e\\wordcloud_manifest.json"
     }
   }
 ]

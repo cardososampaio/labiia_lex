@@ -11,7 +11,15 @@
     "legacy_snapshot_max_minor": "4.5",
     "legacy_snapshot": "2026-03-01"
   },
+  "archive_sources": {
+    "ldatuning": "https://cran.r-project.org/src/contrib/Archive/ldatuning/ldatuning_1.0.2.tar.gz",
+    "rgexf": "https://cran.r-project.org/src/contrib/Archive/rgexf/rgexf_0.16.2.tar.gz"
+  },
   "packages": [
+    "XML",
+    "Rmpfr",
+    "MASS",
+    "ade4",
     "jsonlite",
     "slam",
     "topicmodels",
@@ -41,6 +49,14 @@
     "quanteda.textstats",
     "quanteda.textplots",
     "stopwords",
-    "stringi"
+    "stringi",
+    "rgl",
+    "textometry",
+    "rgexf",
+    "fmsb",
+    "ldatuning",
+    "reshape2",
+    "scales",
+    "servr"
   ]
 }

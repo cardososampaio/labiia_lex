@@ -18,7 +18,7 @@ from scipy import sparse
 
 from src.core.corpus import Corpus
 from src.analysis.semantic_contracts import SemanticAnalysisError
-from src.analysis.lda_analysis import LDAParams, LDAAnalysis
+from src.analysis.lda_analysis import LDAParams, LDAAnalysis, LDAResult
 from src.analysis.topic_modeling import LDAModelResult, TopicTerms, DocTopicRow
 from src.analysis.topic_modeling import train_lda
 
@@ -139,6 +139,46 @@ class TestLDAAnalysis:
         assert "k_effective" in summary
         assert "representative_sentences" in summary
         assert summary["representative_sentences_count"] >= 1
+
+    def test_lda_result_history_metadata_does_not_use_fragile_super(self, tmp_path):
+        """Serializacao de historico deve funcionar no runtime empacotado."""
+        model_result = LDAModelResult(
+            topic_terms=[TopicTerms(topic_id=0, label="T0", terms=[("dados", 1.0)])],
+            doc_topic_rows=[DocTopicRow(doc_id=0, doc_label="Doc_0", topic_probabilities=[1.0])],
+            perplexity=12.5,
+            n_topics=1,
+            topic_labels=["T0"],
+            doc_topic_matrix=np.array([[1.0]]),
+        )
+        result = LDAResult(
+            analysis_type="lda",
+            output_dir=tmp_path,
+            model_result=model_result,
+            topics_csv_path=tmp_path / "lda_topics.csv",
+            doc_topic_csv_path=tmp_path / "lda_doc_topic.csv",
+            terms_beta_csv_path=tmp_path / "lda_terms_beta.csv",
+            documents_gamma_csv_path=tmp_path / "lda_documents_gamma.csv",
+            distribution_image_path=tmp_path / "lda_distribution.png",
+            top_terms_image_path=tmp_path / "lda_top_terms.png",
+            heatmap_image_path=tmp_path / "lda_doc_topic_heatmap.png",
+            representative_sentences_csv_path=tmp_path / "lda_representative_sentences.csv",
+            summary_json_path=tmp_path / "lda_summary.json",
+            method="VEM",
+            k_requested=1,
+            k_effective=1,
+            seed=42,
+            backend="python_sklearn_lda_fallback",
+            tuning_available=False,
+        )
+
+        metadata = result.to_history_metadata()
+
+        assert metadata["analysis_type"] == "lda"
+        assert metadata["primary_image"] == str(tmp_path / "lda_distribution.png")
+        assert metadata["primary_table"] == str(tmp_path / "lda_terms_beta.csv")
+        assert metadata["graph_gallery"]["Distribuição de Tópicos"] == str(tmp_path / "lda_distribution.png")
+        assert metadata["table_gallery"]["Termos por Tópico (beta)"] == str(tmp_path / "lda_terms_beta.csv")
+        assert metadata["k_effective"] == 1
 
     def test_lda_rejects_invalid_params(self, sample_corpus, tmp_path):
         """Rejeita k infeasivel (ex: <= 0)."""
@@ -365,6 +405,15 @@ class TestLDAAnalysis:
         assert result.stability_summary_json_path.exists()
         assert result.representative_sentences_csv_path is not None
         assert result.representative_sentences_csv_path.exists()
+
+        metadata = result.to_history_metadata()
+        assert metadata["graph_gallery"]["Diagnóstico Avançado"] == str(result.diagnostics_image_path)
+        assert metadata["table_gallery"]["Prevalência Doc-Tópico (gamma)"] == str(result.documents_gamma_csv_path)
+        assert metadata["table_gallery"]["Distribuição Doc-Tópico"] == str(result.doc_topic_csv_path)
+        assert metadata["table_gallery"]["Diagnóstico de Tópicos"] == str(result.topic_diagnostics_csv_path)
+        assert metadata["table_gallery"]["Documentos Misturados"] == str(result.document_mixing_csv_path)
+        assert metadata["table_gallery"]["Qualidade por K"] == str(result.k_quality_csv_path)
+        assert metadata["table_gallery"]["Estabilidade por Seed"] == str(result.stability_csv_path)
 
         summary = json.loads((tmp_path / "lda_summary.json").read_text(encoding="utf-8"))
         assert summary["advanced_diagnostics_available"] is True

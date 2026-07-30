@@ -9,7 +9,7 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $installerDist = Join-Path $root "installer\dist"
 if (-not $SetupPath) {
-    $setup = Get-ChildItem $installerDist -Filter "LabiiaLex-Setup-x64-*.exe" -ErrorAction SilentlyContinue |
+    $setup = Get-ChildItem $installerDist -Filter "labiia_lex-Setup-x64-*.exe" -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
     if (-not $setup) {

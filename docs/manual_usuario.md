@@ -1,8 +1,8 @@
-# Manual do Usuário - LabiiaLex
+# Manual do Usuário - labiia_lex
 
 **Versão 1.0.9**
 
-Este manual orienta o uso do LabiiaLex, uma ferramenta de análise textual e lexicométrica.
+Este manual orienta o uso do labiia_lex, uma ferramenta de análise textual e lexicométrica.
 
 ---
 
@@ -19,7 +19,7 @@ Este manual orienta o uso do LabiiaLex, uma ferramenta de análise textual e lex
 
 ## Introdução
 
-O LabiiaLex é um software para análise de textos baseado no IRaMuTeQ. Ele permite:
+O labiia_lex é um software para análise de textos baseado no IRaMuTeQ. Ele permite:
 
 - Importar textos de diversos formatos (TXT, PDF, DOCX, XLSX)
 - Limpar e preparar o corpus para análise
@@ -28,7 +28,7 @@ O LabiiaLex é um software para análise de textos baseado no IRaMuTeQ. Ele perm
 
 ### Público-Alvo
 
-O LabiiaLex é destinado a:
+O labiia_lex é destinado a:
 - Pesquisadores de ciências sociais e humanas
 - Estudantes de pós-graduação
 - Profissionais que trabalham com análise de conteúdo
@@ -49,7 +49,7 @@ O LabiiaLex é destinado a:
 
 ### Passo a Passo
 
-1. **Abra o LabiiaLex**
+1. **Abra o labiia_lex**
    - Execute `.\venv\Scripts\python.exe main.py` ou clique no executável
 
 2. **Clique em "Importar"**
@@ -433,7 +433,7 @@ Na visualização de resultados, use o botão direito do mouse ou os botões de 
 **Solução:**
 1. Baixe R de https://cran.r-project.org/
 2. Instale normalmente
-3. Reinicie o LabiiaLex
+3. Reinicie o labiia_lex
 4. Se persistir, configure manualmente em ⚙️ Configurações
 
 ### Erro: "Corpus muito pequeno"
@@ -466,7 +466,7 @@ Na visualização de resultados, use o botão direito do mouse ou os botões de 
    install.packages(c("igraph", "ca", "wordcloud", "ape"))
    ```
 3. Aguarde a instalação
-4. Reinicie o LabiiaLex
+4. Reinicie o labiia_lex
 
 ### A interface está muito pequena
 
@@ -512,9 +512,11 @@ Também foi validada a suíte completa de regressão do diretório `tests/`.
 ## Contato e Suporte
 
 - **Ajuda local:** docs/help/geral.html
-- **Código-fonte:** repositório GitHub público do LabiiaLex
+- **Código-fonte:** repositório GitHub público do labiia_lex
 - **Bugs:** Abra uma Issue no GitHub
 
 ---
 
-*LabiiaLex v1.0.9 - Baseado no IRaMuTeQ*
+*labiia_lex v1.0.9 - Baseado no IRaMuTeQ*
+
+

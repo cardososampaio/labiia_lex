@@ -12,6 +12,9 @@ Cobre:
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 from scipy import sparse
@@ -241,6 +244,147 @@ class TestTrainLDA:
             n_topics=2,
         )
         assert result.doc_topic_matrix.shape == (5, 2)
+
+    def test_topicmodels_r_receives_absolute_paths_for_relative_output_dir(self, tmp_path, monkeypatch):
+        import src.analysis.topic_modeling as topic_modeling
+
+        calls = []
+
+        class FakeRExecutor:
+            def check_packages(self, packages):
+                return {pkg: True for pkg in packages}
+
+            def execute_with_args(self, *, script_path, args, working_dir, timeout):
+                calls.append(
+                    {
+                        "script_path": script_path,
+                        "args": args,
+                        "working_dir": working_dir,
+                        "timeout": timeout,
+                    }
+                )
+
+        def fake_load_outputs(**kwargs):
+            return LDAModelResult(
+                topic_terms=[
+                    TopicTerms(topic_id=0, label="governo / economia", terms=[("governo", 0.7)]),
+                    TopicTerms(topic_id=1, label="saude / educacao", terms=[("saude", 0.7)]),
+                ],
+                doc_topic_rows=[
+                    DocTopicRow(doc_id=0, doc_label="d0", topic_probabilities=[0.8, 0.2]),
+                    DocTopicRow(doc_id=1, doc_label="d1", topic_probabilities=[0.2, 0.8]),
+                ],
+                perplexity=10.0,
+                n_topics=2,
+                topic_labels=["governo / economia", "saude / educacao"],
+                doc_topic_matrix=np.array([[0.8, 0.2], [0.2, 0.8]]),
+            )
+
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(topic_modeling, "RExecutor", FakeRExecutor)
+        monkeypatch.setattr(topic_modeling, "_load_r_lda_outputs", fake_load_outputs)
+
+        result = topic_modeling.train_lda_classic(
+            sparse.csr_matrix(np.array([[2, 1], [1, 2]], dtype=np.float64)),
+            vocabulary=["governo", "saude"],
+            doc_ids=[0, 1],
+            doc_labels=["d0", "d1"],
+            output_dir=Path("relative_lda_output"),
+            k=2,
+            fallback_to_python=False,
+        )
+
+        assert result.n_topics == 2
+        assert len(calls) == 1
+
+        call = calls[0]
+        assert Path(call["script_path"]).is_absolute()
+        assert Path(call["working_dir"]).is_absolute()
+        assert Path(call["args"][0]).is_absolute()
+
+        payload = json.loads(Path(call["args"][0]).read_text(encoding="utf-8"))
+        for key in [
+            "input_dtm_csv",
+            "output_topics_csv",
+            "output_doc_topic_csv",
+            "output_terms_beta_csv",
+            "output_documents_gamma_csv",
+            "output_summary_json",
+            "output_tuning_csv",
+        ]:
+            assert Path(payload[key]).is_absolute(), key
+
+    def test_topicmodels_r_script_writes_semicolon_outputs_and_summary(self, tmp_path):
+        from src.core.r_executor import RExecutor, RExecutionError, RNotFoundError
+        from src.utils.paths import PathManager
+
+        try:
+            executor = RExecutor()
+        except RNotFoundError:
+            pytest.skip("R indisponivel neste ambiente")
+
+        required = ["topicmodels", "jsonlite", "slam"]
+        status = executor.check_packages(required)
+        missing = [pkg for pkg, ok in status.items() if not ok]
+        if missing:
+            pytest.skip(f"Pacotes R ausentes: {', '.join(missing)}")
+
+        input_csv = tmp_path / "lda_dtm_input.csv"
+        input_csv.write_text(
+            "\n".join(
+                [
+                    "Doc_ID;Label;governo;economia;saude;educacao",
+                    "0;Doc_0;3;2;0;0",
+                    "1;Doc_1;2;3;0;0",
+                    "2;Doc_2;0;0;3;2",
+                    "3;Doc_3;0;0;2;3",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        payload = {
+            "input_dtm_csv": str(input_csv),
+            "output_topics_csv": str(tmp_path / "lda_topics.csv"),
+            "output_doc_topic_csv": str(tmp_path / "lda_doc_topic.csv"),
+            "output_terms_beta_csv": str(tmp_path / "lda_terms_beta.csv"),
+            "output_documents_gamma_csv": str(tmp_path / "lda_documents_gamma.csv"),
+            "output_summary_json": str(tmp_path / "lda_summary.json"),
+            "output_tuning_csv": str(tmp_path / "lda_tuning.csv"),
+            "k_requested": 2,
+            "k_effective": 2,
+            "seed": 42,
+            "method": "VEM",
+            "gibbs_burnin": 100,
+            "gibbs_iter": 50,
+            "gibbs_thin": 10,
+            "n_top_terms": 4,
+            "enable_tuning": True,
+            "k_min": 2,
+            "k_max": 3,
+        }
+        args_json = tmp_path / "lda_topicmodels_args.json"
+        args_json.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        script_path = PathManager.rscripts_dir() / "lda_topicmodels.R"
+
+        try:
+            executor.execute_with_args(
+                script_path=str(script_path),
+                args=[str(args_json)],
+                working_dir=str(tmp_path),
+                timeout=120,
+            )
+        except RExecutionError as exc:
+            pytest.fail(str(exc))
+
+        topics_header = (tmp_path / "lda_topics.csv").read_text(encoding="utf-8-sig").splitlines()[0]
+        doc_topic_header = (tmp_path / "lda_doc_topic.csv").read_text(encoding="utf-8-sig").splitlines()[0]
+        summary = json.loads((tmp_path / "lda_summary.json").read_text(encoding="utf-8"))
+
+        assert topics_header.split(";") == ["Topic_ID", "Topic_Label", "Term", "Weight"]
+        assert doc_topic_header.split(";")[:4] == ["Doc_ID", "Label", "Dominant_Topic", "T0"]
+        assert summary["backend"] == "r_topicmodels"
+        assert summary["k_effective"] == 2
 
 
 class TestGenerateTopicLabels:

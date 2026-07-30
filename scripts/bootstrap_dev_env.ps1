@@ -14,19 +14,24 @@ $projectRoot = if ($Root) {
     (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 }
 
+function Test-IsWindowsAppAlias {
+    param([string]$Path)
+    return ($Path -and $Path -like "*\Microsoft\WindowsApps\*")
+}
+
 function Resolve-PythonLauncher {
-    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
-    if ($pythonCmd) {
-        return [PSCustomObject]@{
-            Exe = $pythonCmd.Source
-            PrefixArgs = @()
-        }
-    }
     $pyCmd = Get-Command py -ErrorAction SilentlyContinue
     if ($pyCmd) {
         return [PSCustomObject]@{
             Exe = $pyCmd.Source
             PrefixArgs = @("-3")
+        }
+    }
+    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($pythonCmd -and -not (Test-IsWindowsAppAlias $pythonCmd.Source)) {
+        return [PSCustomObject]@{
+            Exe = $pythonCmd.Source
+            PrefixArgs = @()
         }
     }
     throw "Python launcher nao encontrado (python/py)."
@@ -55,7 +60,7 @@ if (-not (Test-Path $venvPython)) {
 }
 
 Write-Host "[bootstrap] Atualizando pip..."
-& $venvPython -m pip install --upgrade pip --disable-pip-version-check --no-warn-script-location
+& $venvPython -m pip install --upgrade pip --disable-pip-version-check --no-warn-script-location --no-cache-dir
 if ($LASTEXITCODE -ne 0) {
     throw "Falha ao atualizar pip no ambiente virtual."
 }
@@ -88,7 +93,7 @@ if (-not $SkipInstall) {
         try {
             Set-Content -Path $tmpReq -Value $requiredLines -Encoding ascii
             Write-Host "[bootstrap] Instalando dependencias essenciais..."
-            & $venvPython -m pip install -r $tmpReq --disable-pip-version-check --no-warn-script-location
+            & $venvPython -m pip install -r $tmpReq --disable-pip-version-check --no-warn-script-location --no-cache-dir
             if ($LASTEXITCODE -ne 0) {
                 throw "Falha ao instalar dependencias essenciais."
             }
@@ -102,7 +107,7 @@ if (-not $SkipInstall) {
 
     foreach ($optionalReq in $optionalLines) {
         Write-Host "[bootstrap] Tentando instalar opcional: $optionalReq"
-        & $venvPython -m pip install $optionalReq --disable-pip-version-check --no-warn-script-location
+        & $venvPython -m pip install $optionalReq --disable-pip-version-check --no-warn-script-location --no-cache-dir
         if ($LASTEXITCODE -ne 0) {
             Write-Warning "Dependencia opcional nao instalada: $optionalReq. O sistema seguira com fallback interno."
         }

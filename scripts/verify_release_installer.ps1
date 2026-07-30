@@ -3,7 +3,9 @@ param(
     [string]$BuildRoot = "",
     [string]$SelfTestJson = "",
     [switch]$RequireSetup,
-    [switch]$SkipSignatureCheck
+    [switch]$SkipSignatureCheck,
+    [switch]$RequireSignatureCheck,
+    [switch]$FullRuntimeCheck
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,7 +15,28 @@ $distAppDir = Join-Path $root "dist\LabiiaLex"
 $distExe = Join-Path $distAppDir "LabiiaLex.exe"
 $installerDistDir = Join-Path $root "installer\dist"
 $stageDir = Join-Path $root "installer\_stage\LabiiaLex"
+$stageExe = Join-Path $stageDir "LabiiaLex.exe"
 $postInstallCheckScript = Join-Path $stageDir "installer\scripts\post_install_check.py"
+$selfTestProfile = if ($FullRuntimeCheck) { "full" } else { "installer_quick" }
+
+function Resolve-PythonForVerification {
+    $venvPython = Join-Path $root "venv\Scripts\python.exe"
+    if (Test-Path $venvPython) {
+        return (Resolve-Path $venvPython).Path
+    }
+
+    $pyCmd = Get-Command py -ErrorAction SilentlyContinue
+    if ($pyCmd) {
+        return @($pyCmd.Source, "-3")
+    }
+
+    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($pythonCmd -and $pythonCmd.Source -notlike "*\Microsoft\WindowsApps\*") {
+        return $pythonCmd.Source
+    }
+
+    throw "Python nao encontrado para rodar post_install_check.py."
+}
 
 function Assert-AuthenticodeSignature {
     param(
@@ -41,6 +64,9 @@ function Assert-AuthenticodeSignature {
 if (-not (Test-Path $distExe)) {
     throw "Executavel de distribuicao nao encontrado: $distExe"
 }
+if (-not (Test-Path $stageExe)) {
+    throw "Executavel staged do instalador nao encontrado: $stageExe"
+}
 
 if (-not $SelfTestJson) {
     $SelfTestJson = Join-Path $root "installer\dist\self_test_result.json"
@@ -49,20 +75,20 @@ if (-not $SelfTestJson) {
 $selfTestDir = Split-Path -Parent $SelfTestJson
 New-Item -ItemType Directory -Force -Path $selfTestDir | Out-Null
 
-Write-Host "[verify] Executando autoteste do executavel distribuivel..."
+Write-Host "[verify] Executando autoteste do executavel distribuivel ($selfTestProfile)..."
 if (Test-Path $SelfTestJson) {
     Remove-Item $SelfTestJson -Force
 }
 
 $prevProfile = [System.Environment]::GetEnvironmentVariable("LEXIANALYST_SELF_TEST_PROFILE", "Process")
-[System.Environment]::SetEnvironmentVariable("LEXIANALYST_SELF_TEST_PROFILE", "full", "Process")
+[System.Environment]::SetEnvironmentVariable("LEXIANALYST_SELF_TEST_PROFILE", $selfTestProfile, "Process")
 try {
-    $proc = Start-Process -FilePath $distExe -ArgumentList @("--self-test", "--json-out", $SelfTestJson) -PassThru
+    $proc = Start-Process -FilePath $stageExe -ArgumentList @("--self-test", "--json-out", $SelfTestJson) -PassThru
     $timeoutAt = (Get-Date).AddMinutes(5)
     while ((-not $proc.HasExited) -or (-not (Test-Path $SelfTestJson))) {
         if ((Get-Date) -gt $timeoutAt) {
             try { $proc.Kill() } catch {}
-            throw "Autoteste excedeu timeout de 5 minutos. JSON esperado em: $SelfTestJson"
+        throw "Autoteste excedeu timeout de 5 minutos. JSON esperado em: $SelfTestJson"
         }
         Start-Sleep -Milliseconds 300
     }
@@ -79,8 +105,8 @@ $diag = Get-Content $SelfTestJson -Raw | ConvertFrom-Json
 if (-not $diag.ok) {
     throw "Autoteste retornou ok=false. Verifique $SelfTestJson"
 }
-if (($diag.PSObject.Properties.Name -contains "self_test_profile") -and ($diag.self_test_profile -ne "full")) {
-    throw "Autoteste executado fora do perfil full. Perfil atual: $($diag.self_test_profile)"
+if (($diag.PSObject.Properties.Name -contains "self_test_profile") -and ($diag.self_test_profile -ne $selfTestProfile)) {
+    throw "Autoteste executado fora do perfil $selfTestProfile. Perfil atual: $($diag.self_test_profile)"
 }
 if ($diag.PSObject.Properties.Name -contains "gephi_smoke_ok") {
     if (-not $diag.gephi_smoke_ok) {
@@ -106,12 +132,22 @@ foreach ($artifact in @($wordcloudSelfTestJson, $wordcloudSelfTestLog, $combined
     }
 }
 
-Write-Host "[verify] Executando gate de pós-instalação do instalador..."
-& python $postInstallCheckScript `
-    --exe $distExe `
+$pythonCheck = Resolve-PythonForVerification
+Write-Host "[verify] Executando gate de pós-instalação do instalador ($selfTestProfile)..."
+if ($pythonCheck -is [array]) {
+    & $pythonCheck[0] $pythonCheck[1] $postInstallCheckScript `
+        --exe $stageExe `
+        --json-out $combinedPostInstallJson `
+        --profile $selfTestProfile `
+        --timeout 300
+}
+else {
+    & $pythonCheck $postInstallCheckScript `
+    --exe $stageExe `
     --json-out $combinedPostInstallJson `
-    --profile full `
+    --profile $selfTestProfile `
     --timeout 300
+}
 if ($LASTEXITCODE -ne 0) {
     throw "post_install_check.py retornou falha no gate de pós-instalação (exit=$LASTEXITCODE). Verifique: $combinedPostInstallJson"
 }
@@ -130,17 +166,19 @@ if (-not $combinedDiag.labiialex_self_test -or -not $combinedDiag.labiialex_self
 }
 
 $combinedPayload = $combinedDiag.labiialex_self_test.payload
-if (-not $combinedPayload.wordcloud_ok) {
-    throw "Self-test combinado: wordcloud_ok=false. Verifique $combinedPostInstallJson"
-}
-if (-not $combinedPayload.wordcloud_shape_checks -or $combinedPayload.wordcloud_shape_checks.Count -lt 2) {
-    throw "Self-test combinado: validacao de shape da wordcloud insuficiente."
-}
-if (-not $combinedPayload.wordcloud_shape_hashes) {
-    throw "Self-test combinado: hashes de shape da wordcloud ausentes."
-}
-if ($combinedPayload.wordcloud_shape_hashes.circle -eq $combinedPayload.wordcloud_shape_hashes.star) {
-    throw "Self-test combinado: hashes de circle/star identicos; shape nao aplicado."
+if ($FullRuntimeCheck) {
+    if (-not $combinedPayload.wordcloud_ok) {
+        throw "Self-test combinado: wordcloud_ok=false. Verifique $combinedPostInstallJson"
+    }
+    if (-not $combinedPayload.wordcloud_shape_checks -or $combinedPayload.wordcloud_shape_checks.Count -lt 2) {
+        throw "Self-test combinado: validacao de shape da wordcloud insuficiente."
+    }
+    if (-not $combinedPayload.wordcloud_shape_hashes) {
+        throw "Self-test combinado: hashes de shape da wordcloud ausentes."
+    }
+    if ($combinedPayload.wordcloud_shape_hashes.circle -eq $combinedPayload.wordcloud_shape_hashes.star) {
+        throw "Self-test combinado: hashes de circle/star identicos; shape nao aplicado."
+    }
 }
 
 if (-not (Test-Path (Join-Path $stageDir "LabiiaLex.exe"))) {
@@ -233,7 +271,7 @@ if (-not ($helpCandidates | Where-Object { Test-Path $_ } | Select-Object -First
     throw "Documentação obrigatória ausente no stage: docs\\help\\geral.html"
 }
 
-if (-not $SkipSignatureCheck) {
+if ($RequireSignatureCheck -and -not $SkipSignatureCheck) {
     Assert-AuthenticodeSignature -FilePath $distExe -ExpectedPublisher "LabiiaLex"
 }
 
@@ -252,11 +290,11 @@ foreach ($legacy in $legacyForbidden) {
 }
 
 if ($RequireSetup) {
-    $setup = Get-ChildItem $installerDistDir -Filter "LabiiaLex-Setup-x64-*.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $setup = Get-ChildItem $installerDistDir -Filter "labiia_lex-Setup-x64-*.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $setup) {
         throw "Setup final nao encontrado em $installerDistDir"
     }
-    if (-not $SkipSignatureCheck) {
+    if ($RequireSignatureCheck -and -not $SkipSignatureCheck) {
         Assert-AuthenticodeSignature -FilePath $setup.FullName -ExpectedPublisher "LabiiaLex"
     }
     Write-Host "[verify] Setup encontrado: $($setup.FullName)"

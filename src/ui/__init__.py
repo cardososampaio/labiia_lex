@@ -1,6 +1,6 @@
 """
-LabiiaLex - UI Package
-========================
+UI Package
+==========
 
 Interface grafica usando CustomTkinter.
 """

@@ -65,6 +65,18 @@ safe_bool <- function(x, default = FALSE) {
   isTRUE(default)
 }
 
+write_semicolon_csv <- function(data, path) {
+  write.table(
+    data,
+    file = path,
+    sep = ";",
+    row.names = FALSE,
+    col.names = TRUE,
+    quote = FALSE,
+    fileEncoding = "UTF-8"
+  )
+}
+
 method_raw <- toupper(as.character(cfg$method %||% "VEM"))
 method_name <- if (method_raw %in% c("VEM", "GIBBS")) method_raw else "VEM"
 seed <- safe_int(cfg$seed, 42L, 1L)
@@ -278,23 +290,32 @@ if (enable_tuning && k_max >= 2L && k_min <= k_max) {
     if (!is.null(extra_metrics)) {
       extra_metrics <- as.data.frame(extra_metrics, stringsAsFactors = FALSE)
       names(extra_metrics) <- gsub("\\.", "_", names(extra_metrics))
-      tuning_df <- merge(tuning_df, extra_metrics, by = "k", all.x = TRUE, sort = TRUE)
+      if (!("k" %in% names(extra_metrics)) && "topics" %in% names(extra_metrics)) {
+        names(extra_metrics)[names(extra_metrics) == "topics"] <- "k"
+      }
+      if ("k" %in% names(extra_metrics)) {
+        tuning_df <- merge(tuning_df, extra_metrics, by = "k", all.x = TRUE, sort = TRUE)
+      } else {
+        tuning_error <- "ldatuning output without k/topics column"
+      }
     }
   }
 
   if (!is.null(tuning_df) && nrow(tuning_df) > 0) {
-    write.csv(tuning_df, cfg$output_tuning_csv, sep = ";", row.names = FALSE, fileEncoding = "UTF-8")
+    write_semicolon_csv(tuning_df, cfg$output_tuning_csv)
     tuning_available <- TRUE
   }
 }
 
-write.csv(topics_df, cfg$output_topics_csv, sep = ";", row.names = FALSE, fileEncoding = "UTF-8")
-write.csv(doc_topic_df, cfg$output_doc_topic_csv, sep = ";", row.names = FALSE, fileEncoding = "UTF-8")
-write.csv(beta_df, cfg$output_terms_beta_csv, sep = ";", row.names = FALSE, fileEncoding = "UTF-8")
-write.csv(gamma_df, cfg$output_documents_gamma_csv, sep = ";", row.names = FALSE, fileEncoding = "UTF-8")
+write_semicolon_csv(topics_df, cfg$output_topics_csv)
+write_semicolon_csv(doc_topic_df, cfg$output_doc_topic_csv)
+write_semicolon_csv(beta_df, cfg$output_terms_beta_csv)
+write_semicolon_csv(gamma_df, cfg$output_documents_gamma_csv)
 
 topic_mass <- colMeans(gamma)
 empty_topics <- which(topic_mass <= 1e-12) - 1L
+perplexity_json <- if (length(perplexity_value) == 0L || is.na(perplexity_value)) NULL else as.numeric(perplexity_value)
+ldatuning_error_json <- if (identical(tuning_error, "")) NULL else tuning_error
 
 summary_payload <- list(
   backend = "r_topicmodels",
@@ -304,12 +325,12 @@ summary_payload <- list(
   k_effective = as.integer(k_effective),
   n_docs = as.integer(nrow(term_matrix)),
   n_terms = as.integer(ncol(term_matrix)),
-  perplexity = ifelse(is.na(perplexity_value), NULL, as.numeric(perplexity_value)),
+  perplexity = perplexity_json,
   topic_labels = as.list(topic_labels),
   tuning_available = tuning_available,
   diagnostics = list(
     ldatuning_installed = tuning_has_ldatuning,
-    ldatuning_error = ifelse(tuning_error == "", NULL, tuning_error),
+    ldatuning_error = ldatuning_error_json,
     topic_mass = as.list(as.numeric(topic_mass)),
     empty_topics = as.list(as.integer(empty_topics))
   )

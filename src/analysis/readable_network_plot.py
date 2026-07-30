@@ -182,7 +182,8 @@ def write_readable_network_plot(
         key=lambda node: (float(node_strength.get(node, 0.0)), str(node)),
         reverse=True,
     )
-    label_nodes = set(ranked_labels[: max(8, min(max_labels, len(ranked_labels)))])
+    label_limit = min(max(1, int(max_labels)), len(ranked_labels))
+    label_nodes = set(ranked_labels[:label_limit])
     label_positions, label_passes = _resolve_label_positions(positions, label_nodes, node_strength)
 
     fig_w = max(13.0, min(28.0, 8.5 + math.sqrt(graph.number_of_nodes()) * 1.55))
