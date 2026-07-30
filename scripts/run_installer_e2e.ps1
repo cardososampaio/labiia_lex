@@ -9,13 +9,8 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $installerDist = Join-Path $root "installer\dist"
 if (-not $SetupPath) {
-    $setup = Get-ChildItem $installerDist -Filter "labiia_lex-Setup-x64-*.exe" -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 1
-    if (-not $setup) {
-        throw "Setup nao encontrado em $installerDist"
-    }
-    $SetupPath = $setup.FullName
+    $version = (Get-Content -LiteralPath (Join-Path $root "VERSION") -TotalCount 1).Trim()
+    $SetupPath = Join-Path $installerDist ("labiia_lex-Setup-x64-{0}.exe" -f $version)
 }
 else {
     $SetupPath = (Resolve-Path $SetupPath).Path

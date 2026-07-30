@@ -23,6 +23,28 @@ function Test-IsWindowsAppAlias {
     return ($Path -and $Path -like "*\Microsoft\WindowsApps\*")
 }
 
+function Assert-CleanTrackedWorktree {
+    param([string]$ProjectRoot)
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        throw "Git nao encontrado; nao foi possivel validar a arvore de build."
+    }
+
+    Push-Location $ProjectRoot
+    try {
+        $trackedChanges = @(git status --porcelain --untracked-files=no)
+        if ($LASTEXITCODE -ne 0) {
+            throw "Falha ao consultar o estado do Git."
+        }
+    }
+    finally {
+        Pop-Location
+    }
+
+    if ($trackedChanges) {
+        throw "Build recusado: ha alteracoes rastreadas sem commit. Use um commit limpo para nao empacotar preferencias locais."
+    }
+}
+
 function Resolve-PythonExe {
     param(
         [string]$Preferred,
@@ -87,15 +109,7 @@ function Resolve-AppVersion {
         }
     }
 
-    $readme = Join-Path $Root "README.md"
-    if (Test-Path $readme) {
-        $m = Select-String -Path $readme -Pattern "version-([0-9]+\.[0-9]+\.[0-9]+)" -AllMatches | Select-Object -First 1
-        if ($m -and $m.Matches.Count -gt 0) {
-            return $m.Matches[0].Groups[1].Value
-        }
-    }
-
-    return "1.0.8"
+    throw "VERSION ausente ou invalido. Informe uma versao no formato X.Y.Z."
 }
 
 function Resolve-Iscc {
@@ -256,6 +270,7 @@ $innoScript = Join-Path $root "installer\inno\LabiiaLex.iss"
 $python = Resolve-PythonExe -Preferred $PythonExe -ProjectRoot $root
 $AppVersion = Resolve-AppVersion -Current $AppVersion -Root $root
 $signing = Resolve-CodeSigningConfig -Skip:$SkipSigning
+Assert-CleanTrackedWorktree -ProjectRoot $root
 
 Write-Host "[build] Root: $root"
 Write-Host "[build] Python: $python"
@@ -531,14 +546,7 @@ if (-not $SkipInno) {
 
     $setupPath = Join-Path $installerDistDir ("labiia_lex-Setup-x64-{0}.exe" -f $AppVersion)
     if (-not (Test-Path $setupPath)) {
-        $latest = Get-ChildItem $installerDistDir -Filter "labiia_lex-Setup-x64-*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($latest) {
-            $setupPath = $latest.FullName
-        }
-    }
-
-    if (-not (Test-Path $setupPath)) {
-        throw "Setup final nao encontrado em $installerDistDir"
+        throw "Setup final esperado nao encontrado: $setupPath"
     }
 
     if ($signing.Enabled) {

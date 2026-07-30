@@ -112,7 +112,19 @@ def _required_resource_relatives(*, frozen: bool) -> list[str]:
         "resources/jre17/bin/java.exe",
         "Rscripts/lda_topicmodels.R",
         "dictionaries/lexique_pt.txt",
+        "dictionaries/lexique_en.txt",
+        "dictionaries/lexique_sp.txt",
+        "dictionaries/expression_pt.txt",
+        "dictionaries/expression_en.txt",
+        "dictionaries/expression_sp.txt",
+        "docs/help/analises.html",
+        "docs/help/faq.html",
         "docs/help/geral.html",
+        "docs/help/glossario.html",
+        "docs/help/limpeza.html",
+        "docs/help/matriz.html",
+        "docs/help/sobre.html",
+        "docs/help/styles.css",
     ]
     if frozen:
         required.append("installer/manifests/r_environment_lock.json")

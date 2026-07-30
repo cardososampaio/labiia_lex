@@ -2,6 +2,7 @@
 param(
     [string]$BuildRoot = "",
     [string]$SelfTestJson = "",
+    [string]$SetupPath = "",
     [switch]$RequireSetup,
     [switch]$SkipSignatureCheck,
     [switch]$RequireSignatureCheck,
@@ -290,10 +291,14 @@ foreach ($legacy in $legacyForbidden) {
 }
 
 if ($RequireSetup) {
-    $setup = Get-ChildItem $installerDistDir -Filter "labiia_lex-Setup-x64-*.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if (-not $setup) {
-        throw "Setup final nao encontrado em $installerDistDir"
+    if (-not $SetupPath) {
+        $version = (Get-Content -LiteralPath (Join-Path $root "VERSION") -TotalCount 1).Trim()
+        $SetupPath = Join-Path $installerDistDir ("labiia_lex-Setup-x64-{0}.exe" -f $version)
     }
+    if (-not (Test-Path -LiteralPath $SetupPath)) {
+        throw "Setup final esperado nao encontrado: $SetupPath"
+    }
+    $setup = Get-Item -LiteralPath $SetupPath
     if ($RequireSignatureCheck -and -not $SkipSignatureCheck) {
         Assert-AuthenticodeSignature -FilePath $setup.FullName -ExpectedPublisher "LabiiaLex"
     }

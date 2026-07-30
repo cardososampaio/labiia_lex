@@ -1,13 +1,13 @@
 ; LabiiaLex Windows Installer (single-file wizard)
 ; Build example:
-;   iscc /DSourceDir="C:\path\to\stage" /DAppVersion="1.0.8" installer\inno\LabiiaLex.iss
+;   iscc /DSourceDir="C:\path\to\stage" /DAppVersion="1.10.0" installer\inno\LabiiaLex.iss
 
 #ifndef SourceDir
   #define SourceDir "..\\..\\dist\\LabiiaLex"
 #endif
 
 #ifndef AppVersion
-  #define AppVersion "1.0.8"
+  #error AppVersion must be supplied by the release build
 #endif
 
 #ifndef SetupOutputDir
@@ -94,6 +94,7 @@ var
   RCheckSource: string;
   RCheckMessage: string;
   RCheckDownloadUrl: string;
+  InstallFailed: Boolean;
 
 function RunRPrereqCheck(): Boolean;
   forward;
@@ -598,6 +599,13 @@ begin
       Result := 'O labiia_lex requer o R instalado neste computador.';
     Exit;
   end;
+  if not RCheckCranReachable then
+  begin
+    Result :=
+      'O R foi encontrado, mas o CRAN nao esta acessivel. ' +
+      'Conecte este computador a internet e tente novamente.';
+    Exit;
+  end;
 
   RLibsUserPath := AddBackslash(LexiDataRoot) + 'R\library\' + MajorMinorVersionToken(ExtractFirstVersionToken(DetectedRVersion));
   ForceDirectories(RLibsUserPath);
@@ -693,6 +701,29 @@ begin
   begin
     Log('R package provisioning failed. ExitCode=' + IntToStr(ResultCode));
     SetProvisioningError('Falha ao instalar pacotes R. Verifique: ' + RInstallLogPath);
+  end;
+end;
+
+function RunRPackageProvisioningWithRetry(): Boolean;
+var
+  Response: Integer;
+begin
+  Result := RunRPackageProvisioning();
+  while not Result do
+  begin
+    if WizardSilent then
+      Exit;
+    Response := SuppressibleMsgBox(
+      'Nao foi possivel instalar todos os pacotes R essenciais.' + #13#10 + #13#10 +
+      LastProvisioningError + #13#10 + #13#10 +
+      'Verifique a internet e clique em Repetir. Para sair, clique em Cancelar.',
+      mbError,
+      MB_RETRYCANCEL,
+      IDRETRY
+    );
+    if Response <> IDRETRY then
+      Exit;
+    Result := RunRPackageProvisioning();
   end;
 end;
 
@@ -1035,11 +1066,12 @@ begin
     begin
       SuppressibleMsgBox(
         'O R foi encontrado, mas o instalador nao conseguiu acessar o CRAN agora.' + #13#10 + #13#10 +
-        'A instalacao continuara. Se os pacotes R nao forem instalados, use o atalho "Reparar pacotes R do labiia_lex" depois.',
-        mbInformation,
+        'Conecte este computador a internet e tente novamente.',
+        mbCriticalError,
         MB_OK,
         IDOK
       );
+      Result := False;
     end;
   end;
 end;
@@ -1145,21 +1177,36 @@ begin
       WizardForm.StatusLabel.Caption := 'Instalando pacotes R (pode demorar alguns minutos)...';
       WizardForm.StatusLabel.Update;
 
-      if not RunRPackageProvisioning() then
+      if not RunRPackageProvisioningWithRetry() then
+      begin
+        InstallFailed := True;
         AddPostInstallWarning('Nao foi possivel instalar ou validar todos os pacotes R essenciais.');
+      end;
 
       WizardForm.StatusLabel.Caption := 'Validando instalacao do labiia_lex...';
       WizardForm.StatusLabel.Update;
 
       if not RunPostInstallSelfTest() then
+      begin
+        InstallFailed := True;
         AddPostInstallWarning('Autoteste rapido do labiia_lex indicou uma pendencia apos a instalacao.');
+      end;
     except
       ErrMsg := GetExceptionMessage;
+      InstallFailed := True;
       SetProvisioningError('Erro interno no instalador: ' + ErrMsg);
       AddPostInstallWarning('Falha interna durante a configuracao automatica do labiia_lex.');
     end;
     ShowPostInstallWarnings();
   end;
+end;
+
+function GetCustomSetupExitCode(): Integer;
+begin
+  if InstallFailed then
+    Result := 1
+  else
+    Result := 0;
 end;
 
 

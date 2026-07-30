@@ -19,6 +19,41 @@ def test_frozen_self_test_requires_lock_not_bundled_r():
     assert "resources/R/bin/Rscript.exe" not in required
 
 
+def test_shipped_config_starts_imports_in_portuguese():
+    config = json.loads((PROJECT_ROOT / "config.json").read_text(encoding="utf-8"))
+
+    assert config["corpus_language"] == "pt"
+
+
+def test_self_test_requires_all_multilingual_dictionary_resources():
+    import main
+
+    required = set(main._required_resource_relatives(frozen=True))
+
+    assert {
+        f"dictionaries/{kind}_{language}.txt"
+        for kind in ("lexique", "expression")
+        for language in ("pt", "en", "sp")
+    }.issubset(required)
+
+
+def test_self_test_requires_the_complete_help_site():
+    import main
+
+    required = set(main._required_resource_relatives(frozen=True))
+
+    assert {
+        "docs/help/analises.html",
+        "docs/help/faq.html",
+        "docs/help/geral.html",
+        "docs/help/glossario.html",
+        "docs/help/limpeza.html",
+        "docs/help/matriz.html",
+        "docs/help/sobre.html",
+        "docs/help/styles.css",
+    }.issubset(required)
+
+
 def test_r_core_manifest_matches_required_packages():
     from src.visualization.r_integration.r_bridge import REQUIRED_PACKAGES
     from src.analysis.similitude.visualization import _STRICT_R_PACKAGES
@@ -81,6 +116,8 @@ def test_build_script_does_not_require_bundled_r_runtime():
     assert "Get-TrimmedEnvValue \"LEXI_SIGN_PFX_PATH\"" in build_script
     assert "ForEach-Object { $_.Trim() }" not in build_script
     assert "labiia_lex-Setup-x64-" in build_script
+    assert "git status --porcelain --untracked-files=no" in build_script
+    assert "Sort-Object LastWriteTime" not in build_script
 
 
 def test_verify_script_validates_staged_installer_runtime_by_default():
@@ -94,6 +131,17 @@ def test_verify_script_validates_staged_installer_runtime_by_default():
     assert "Start-Process -FilePath $stageExe" in verify_script
     assert "--exe $stageExe" in verify_script
     assert "Resolve-PythonForVerification" in verify_script
+    assert "labiia_lex-Setup-x64-{0}.exe" in verify_script
+    assert "Sort-Object LastWriteTime" not in verify_script
+
+
+def test_e2e_script_uses_the_versioned_setup_path():
+    e2e_script = (PROJECT_ROOT / "scripts" / "run_installer_e2e.ps1").read_text(
+        encoding="utf-8"
+    )
+
+    assert "labiia_lex-Setup-x64-{0}.exe" in e2e_script
+    assert "Sort-Object LastWriteTime" not in e2e_script
 
 
 def test_pyinstaller_spec_does_not_bundle_legacy_textual_network_resource():
@@ -153,7 +201,7 @@ def test_inno_installer_uses_external_r_check_script():
     assert "DelTree(ExpandConstant('{app}')" not in iss_text
 
 
-def test_inno_installer_keeps_app_installed_when_post_install_checks_warn():
+def test_inno_installer_reports_r_provisioning_failure_as_setup_failure():
     iss_text = (PROJECT_ROOT / "installer" / "inno" / "LabiiaLex.iss").read_text(
         encoding="utf-8"
     )
@@ -161,7 +209,24 @@ def test_inno_installer_keeps_app_installed_when_post_install_checks_warn():
     assert "GetExceptionMessage" in iss_text
     assert "AddPostInstallWarning" in iss_text
     assert "ShowPostInstallWarnings" in iss_text
+    assert "#error AppVersion" in iss_text
+    assert "RunRPackageProvisioningWithRetry" in iss_text
+    assert "MB_RETRYCANCEL" in iss_text
+    assert "WizardSilent" in iss_text
+    assert "InstallFailed := True" in iss_text
+    assert "function GetCustomSetupExitCode(): Integer;" in iss_text
     assert "Abort;" not in iss_text
+
+
+def test_inno_installer_requires_cran_before_copying_files():
+    iss_text = (PROJECT_ROOT / "installer" / "inno" / "LabiiaLex.iss").read_text(
+        encoding="utf-8"
+    )
+
+    prepare_to_install = iss_text.split("function PrepareToInstall", 1)[1].split(
+        "function RunRPackageProvisioning", 1
+    )[0]
+    assert "if not RCheckCranReachable then" in prepare_to_install
 
 
 def test_r_package_installer_cleans_stale_lock_directories():

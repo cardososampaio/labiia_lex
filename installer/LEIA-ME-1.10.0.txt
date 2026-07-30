@@ -1,0 +1,35 @@
+COMO INSTALAR O LABIIA_LEX 1.10.0
+
+ANTES DE COMECAR
+
+Instale o R (gratuito) em:
+https://cran.r-project.org/bin/windows/base/
+
+O R e o unico programa que voce precisa instalar por conta propria.
+Python, Java e os demais componentes ja estao no instalador.
+
+PASSO A PASSO
+
+1. Conecte o computador a internet.
+
+2. Execute labiia_lex-Setup-x64-1.10.0.exe.
+
+3. Se o Windows mostrar "O Windows protegeu o computador", clique em
+   "Mais informacoes" e depois em "Executar assim mesmo". Esse aviso aparece
+   porque o instalador ainda nao possui assinatura digital paga.
+
+4. O instalador encontrara o R e baixara automaticamente todos os pacotes
+   necessarios. A primeira instalacao pode demorar bastante. Nao desligue o
+   computador nem interrompa a internet.
+
+5. Se a instalacao dos pacotes falhar, confira a conexao e clique em
+   "Repetir". Se cancelar, execute o instalador novamente. O atalho
+   "Reparar pacotes R do labiia_lex" tambem fica disponivel no Menu Iniciar.
+
+INFORMACOES
+
+- Nao e preciso ser administrador.
+- Requer Windows 64 bits.
+- Recomendado: 8 GB de memoria RAM.
+- Ao importar o primeiro corpus, o idioma inicial e Portugues.
+- O programa tambem analisa textos em Espanhol e Ingles.

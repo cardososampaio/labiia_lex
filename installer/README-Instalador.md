@@ -62,19 +62,21 @@ assinatura/reputacao Authenticode.
 
 1. Exibe a pagina "Verificacao do R".
 2. Roda `installer\scripts\check_r.ps1`.
-3. Bloqueia apenas se:
+3. Bloqueia se:
    - R nao for encontrado;
-   - a versao for menor que 4.0.
-4. Se o CRAN estiver inacessivel, avisa e continua a instalacao.
-5. Copia os arquivos do app.
-6. Executa `install_r_packages.R` com:
+   - a versao for menor que 4.0;
+   - o CRAN estiver inacessivel.
+4. Copia os arquivos do app.
+5. Executa `install_r_packages.R` com:
    - `R_LIBS_USER=%LOCALAPPDATA%\LabiiaLex\R\library`
    - fallback `binary -> source`
    - mirrors alternativos
    - lock `r_environment_lock.json`
+6. Se os pacotes R falharem, oferece nova tentativa; em modo silencioso,
+   finaliza com codigo diferente de zero.
 7. Executa `LabiiaLex.exe --self-test --json-out ...`.
-8. Se pacotes R ou autoteste falharem, mostra aviso com o caminho dos logs e
-   preserva a instalacao.
+8. Se o provisionamento ou o autoteste falhar, mostra o caminho dos logs,
+   preserva a instalacao para reparo e finaliza com codigo diferente de zero.
 
 ## Validacao manual apos instalar
 
@@ -119,8 +121,7 @@ O desinstalador remove:
 
 - Verifique proxy, firewall ou VPN.
 - Confirme acesso a `https://cloud.r-project.org`.
-- A instalacao nao deve ser removida por esse motivo. Apos restaurar internet,
-  use o atalho **Reparar pacotes R do labiia_lex** no Menu Iniciar.
+- Restaure a internet e execute o instalador novamente.
 
 ### Pacotes R falharam
 
@@ -142,7 +143,7 @@ O desinstalador remove:
   - bloqueio sem R
   - bloqueio com R menor que 4.0
   - instalacao completa com internet
-  - instalacao sem CRAN acessivel, confirmando aviso e app preservado
+  - bloqueio da instalacao sem CRAN acessivel
   - reparo de pacotes R pelo Menu Iniciar
   - `validate_install.ps1`
   - WordCloud `cardioid`
