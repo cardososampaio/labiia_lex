@@ -14,11 +14,14 @@
             margin: 1.5rem 0 0;
         }
 
+        /* A tira de letras fica DENTRO do hero azul-marinho, entao seu texto
+           precisa ser claro. Usar var(--text) aqui deixava letra escura sobre
+           fundo escuro, praticamente ilegivel. */
         .alphabet-strip a {
-            color: var(--text);
+            color: var(--on-rail);
             text-decoration: none;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.35);
             border-radius: 999px;
             padding: 0.35rem 0.75rem;
             font-weight: 700;
@@ -26,8 +29,9 @@
         }
 
         .alphabet-strip a:hover {
-            color: var(--primary);
-            border-color: var(--primary);
+            color: var(--rail);
+            background: var(--on-rail);
+            border-color: var(--on-rail);
             transform: translateY(-1px);
         }
 
@@ -38,7 +42,7 @@
         }
 
         .glossary-entry {
-            background: rgba(255, 255, 255, 0.03);
+            background: var(--sheet);
             border: 1px solid var(--border);
             border-left: 4px solid var(--primary);
             border-radius: 14px;
