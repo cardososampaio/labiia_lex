@@ -15,6 +15,9 @@ default_mirror <- if (length(args) >= 6 && nzchar(args[[6]])) args[[6]] else "ht
 lock_manifest <- if (length(args) >= 7 && nzchar(args[[7]])) args[[7]] else ""
 
 Sys.setenv(RGL_USE_NULL = "TRUE")
+if (.Platform$OS.type == "windows") {
+  Sys.setenv(R_LIBCURL_SSL_REVOKE_BEST_EFFORT = "TRUE")
+}
 options(rgl.useNULL = TRUE)
 
 log_lines <- c()
@@ -144,7 +147,7 @@ package_needs_reinstall_for_r <- function(pkg) {
     return(FALSE)
   }
   desc <- tryCatch(packageDescription(pkg), error = function(e) NULL)
-  if (is.null(desc)) {
+  if (is.null(desc) || !is.list(desc)) {
     return(TRUE)
   }
   needs_compilation <- identical(tolower(as.character(desc$NeedsCompilation %||% "no")), "yes")
@@ -160,7 +163,7 @@ package_needs_reinstall_for_r <- function(pkg) {
 
 package_built_record <- function(pkg) {
   desc <- tryCatch(packageDescription(pkg), error = function(e) NULL)
-  if (is.null(desc)) {
+  if (is.null(desc) || !is.list(desc)) {
     return(list(installed = FALSE, version = "", built = "", needs_compilation = ""))
   }
   list(

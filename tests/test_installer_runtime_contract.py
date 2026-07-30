@@ -240,6 +240,15 @@ def test_r_package_installer_cleans_stale_lock_directories():
     assert "Final clean retry" in installer_text
 
 
+def test_r_package_installer_handles_windows_revocation_and_missing_descriptions():
+    installer_text = (
+        PROJECT_ROOT / "installer" / "scripts" / "install_r_packages.R"
+    ).read_text(encoding="utf-8")
+
+    assert 'Sys.setenv(R_LIBCURL_SSL_REVOKE_BEST_EFFORT = "TRUE")' in installer_text
+    assert installer_text.count("is.null(desc) || !is.list(desc)") == 2
+
+
 def test_r_package_installer_load_validates_strict_similitude_packages():
     installer_text = (
         PROJECT_ROOT / "installer" / "scripts" / "install_r_packages.R"
