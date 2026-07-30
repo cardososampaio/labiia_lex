@@ -1,12 +1,20 @@
 # labiia_lex
 
-[![Version](https://img.shields.io/badge/version-1.0.9-blue.svg)](VERSION)
+[![Version](https://img.shields.io/badge/version-1.10.0-blue.svg)](VERSION)
 [![Python](https://img.shields.io/badge/python-3.9+-green.svg)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Clone melhorado do IRaMuTeQ para análise textual.**
 
 labiia_lex é uma ferramenta de análise lexicométrica e textual, compatível com o formato IRaMuTeQ, que permite realizar análises estatísticas, classificações hierárquicas e visualizações de corpus textuais.
+
+## Novidades da 1.10.0
+
+- 🌍 **Português, espanhol e inglês** - O idioma é escolhido na importação e orienta dicionários, palavras vazias, lematização, sentimentos e rótulos das visualizações.
+- 🎨 **Ajuda renovada** - Novo visual para a central de ajuda, alinhado à interface do aplicativo, com documentação multilíngue.
+- 🛠️ **Correções e estabilidade** - Corrigidos problemas no tutorial guiado, no Mapa Temático, no glossário, nas legendas e em testes de regressão.
+
+Esta é a versão principal atual. As versões anteriores permanecem disponíveis no histórico de [releases](https://github.com/cardososampaio/labiia_lex/releases) e nas tags do repositório.
 
 ## Características
 
@@ -17,7 +25,7 @@ labiia_lex é uma ferramenta de análise lexicométrica e textual, compatível c
 - ☁️ **Nuvem de Palavras** - Visualização de frequências
 - 🧭 **Mapa Temático** - Comunidades e mapa estratégico com expressões preparadas ou termos filtrados
 - 🧪 **Diagnóstico LDA** - Avaliação opcional de K, estabilidade, tópicos pequenos e documentos misturados
-- 🧾 **labiia_lex 1.0.9** - Importação rápida, preparação inteligente, entidades leves e frases representativas
+- 🧾 **labiia_lex 1.10.0** - Importação rápida, preparação inteligente, suporte a português, espanhol e inglês, entidades leves e frases representativas
 - 📄 **Múltiplos formatos** - Importa TXT, PDF, DOCX, XLSX
 
 ## Requisitos
