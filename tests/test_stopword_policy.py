@@ -151,6 +151,40 @@ def test_brazilian_acronyms_do_not_override_other_languages():
     assert is_visual_content_term("sus", language="pt") is True
 
 
+def test_visual_allowlist_never_rescues_a_function_word():
+    """Uma sigla na allowlist nao pode ser palavra funcional do idioma.
+
+    Se for, ela sobrepoe a lista de stopwords e volta como "conteudo" nos
+    graficos. Foi o que aconteceu com 'sus' em espanhol e, depois, com
+    'us'/'un' em ingles quando a allowlist foi dividida por idioma.
+
+    Excecao documentada: 'ia' em portugues (Inteligencia Artificial) colide
+    com o imperfeito de 'ir'. E intencional e anterior ao suporte multilingue.
+    """
+    from src.core.stopword_policy import (
+        VISUAL_ALLOWLIST_BY_LANGUAGE,
+        VISUAL_ALLOWLIST_SHARED,
+    )
+
+    excecoes = {("pt", "ia")}
+
+    for language in ("pt", "en", "es"):
+        stops = default_stopwords(language)
+        allowlist = VISUAL_ALLOWLIST_SHARED | VISUAL_ALLOWLIST_BY_LANGUAGE.get(language, set())
+        conflitos = {
+            (language, token)
+            for token in allowlist
+            if token in stops
+        } - excecoes
+        assert not conflitos, f"siglas conflitando com stopwords: {sorted(conflitos)}"
+
+
+def test_english_pronoun_us_is_not_treated_as_content():
+    """Regressao direta do bug acima."""
+    assert is_stopword_like("us", language="en") is True
+    assert is_visual_content_term("us", language="en") is False
+
+
 def test_citation_and_url_noise_is_filtered_in_every_language():
     """Ruido de referencia bibliografica nao deve virar termo de conteudo."""
     for language in ("pt", "en", "es"):

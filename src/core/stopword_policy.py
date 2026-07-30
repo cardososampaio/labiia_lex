@@ -121,9 +121,19 @@ VISUAL_ALLOWLIST_SHARED: Set[str] = {
     "chatgpt",
 }
 
+# REGRA: uma sigla aqui NAO pode ser palavra funcional do proprio idioma --
+# senao ela sobrepoe a lista de stopwords e volta como "conteudo". O caso
+# "sus" em portugues (Sistema Unico de Saude vs. possessivo espanhol) e a
+# excecao deliberada, herdada do produto. Ver o teste
+# test_visual_allowlist_never_rescues_a_function_word.
 VISUAL_ALLOWLIST_BY_LANGUAGE: Dict[str, Set[str]] = {
+    # "ia" (Inteligencia Artificial) colide com o imperfeito de "ir" em
+    # portugues. Conflito preexistente e intencional do produto.
     "pt": {"pt", "stf", "sus", "stj", "tse"},
-    "en": {"un", "eu", "us", "ai"},
+    # "un" e "us" foram REMOVIDOS: o proprio dicionario ingles os marca como
+    # palavra suplementar (sw), e "us" e o pronome. Mantê-los aqui fazia o
+    # pronome voltar como termo de conteudo nas nuvens e nos topicos.
+    "en": {"eu", "ai"},
     "es": {"ue", "onu", "ia"},
 }
 
