@@ -173,7 +173,12 @@ class GuidedTour:
             width=440,
             height=320,
         )
-        card.place(x=20, y=20)
+        # NAO posicionar o card aqui. Ele e construido com titulo vazio e o
+        # tamanho/posicao reais so sao calculados em _position_card(), depois
+        # de o passo ser preenchido. Um place() nesta altura exibia por um
+        # instante um card vazio no canto superior esquerdo, antes de saltar
+        # para o lugar certo -- o "flash" de uma janela aparentemente antiga.
+        # O primeiro place() acontece em _position_card().
         try:
             card.pack_propagate(False)
             card.grid_propagate(False)
