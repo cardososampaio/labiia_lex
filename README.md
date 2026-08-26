@@ -1,6 +1,6 @@
 # labiia_lex
 
-[![Version](https://img.shields.io/badge/version-1.10.0-blue.svg)](VERSION)
+[![Version](https://img.shields.io/badge/version-1.10.1-blue.svg)](VERSION)
 [![Python](https://img.shields.io/badge/python-3.9+-green.svg)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -8,13 +8,21 @@
 
 labiia_lex é uma ferramenta de análise lexicométrica e textual, compatível com o formato IRaMuTeQ, que permite realizar análises estatísticas, classificações hierárquicas e visualizações de corpus textuais.
 
+## Novidades da 1.10.1
+
+- ✅ **Normalização mais confiável** - A escolha Sim/Não responde a um único clique e permanece legível quando a linha está selecionada.
+- 🧹 **Controle de variantes** - Um duplo clique permite retirar variantes individuais antes de aplicar a normalização ortográfica.
+- 🧭 **Fluxo preservado** - Ao fechar a normalização, as opções Normalizar formas e Preparar corpus continuam disponíveis.
+
+Esta é a versão principal atual. As versões anteriores permanecem disponíveis no histórico de [releases](https://github.com/cardososampaio/labiia_lex/releases) e nas tags do repositório.
+
 ## Novidades da 1.10.0
 
 - 🌍 **Português, espanhol e inglês** - O idioma é escolhido na importação e orienta dicionários, palavras vazias, lematização, sentimentos e rótulos das visualizações.
 - 🎨 **Ajuda renovada** - Novo visual para a central de ajuda, alinhado à interface do aplicativo, com documentação multilíngue.
 - 🛠️ **Correções e estabilidade** - Corrigidos problemas no tutorial guiado, no Mapa Temático, no glossário, nas legendas e em testes de regressão.
 
-Esta é a versão principal atual. As versões anteriores permanecem disponíveis no histórico de [releases](https://github.com/cardososampaio/labiia_lex/releases) e nas tags do repositório.
+A 1.10.0 permanece disponível no histórico de [releases](https://github.com/cardososampaio/labiia_lex/releases) e nas tags do repositório.
 
 ## Características
 
