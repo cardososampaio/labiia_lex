@@ -48,6 +48,8 @@ _ALGO_DESCRIPTIONS = {
     ),
 }
 
+_TREE_TOGGLE_EVENT = "<Button-1>"
+
 
 class FuzzyNormalizerDialog(ctk.CTkToplevel):
     """
@@ -228,7 +230,7 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
             background=c["header_bg"],
             foreground=c["text"],
         )
-        style.map("Fuzzy.Treeview", background=[("selected", c["selection"])])
+        style.map("Fuzzy.Treeview", **self._selection_style_map(c))
 
         self._tree = ttk.Treeview(
             tv_frame,
@@ -259,7 +261,7 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
         tv_frame.rowconfigure(0, weight=1)
         tv_frame.columnconfigure(0, weight=1)
 
-        self._tree.bind("<ButtonRelease-1>", self._on_tree_click)
+        self._tree.bind(_TREE_TOGGLE_EVENT, self._on_tree_click)
         self._tree.bind("<Double-1>", self._on_tree_double_click)
 
         # Botões de seleção rápida
@@ -405,8 +407,13 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
             )
             self._selected_rows[iid] = True
 
-        self._tree.tag_configure("checked",   background=get_current_colors()["selection"])
-        self._tree.tag_configure("unchecked", background=get_current_colors()["surface"])
+        colors = get_current_colors()
+        self._tree.tag_configure(
+            "checked", background=colors["selection"], foreground=colors["text"]
+        )
+        self._tree.tag_configure(
+            "unchecked", background=colors["surface"], foreground=colors["text"]
+        )
 
         count = len(clusters)
         self._status_label.configure(
@@ -440,6 +447,13 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
                 border_color=get_themed_color("border"),
             )
 
+    @staticmethod
+    def _selection_style_map(colors):
+        return {
+            "background": [("selected", colors["selection"])],
+            "foreground": [("selected", colors["text"])],
+        }
+
     def _clear_tree(self) -> None:
         for item in self._tree.get_children():
             self._tree.delete(item)
@@ -463,6 +477,7 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
         # Toggle checkbox
         current = self._selected_rows.get(iid, True)
         self._set_row_selected(iid, not current)
+        return "break"
 
     def _on_tree_double_click(self, event) -> None:
         """Duplo clique na coluna canonical → edita a forma canônica."""
