@@ -207,7 +207,10 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             tree_frame,
-            text="Clusters detectados  (clique para marcar/desmarcar, duplo-clique para editar a forma canônica):",
+            text=(
+                "Clusters detectados  (clique para marcar/desmarcar; duplo-clique "
+                "para editar a forma canônica ou as variantes):"
+            ),
             font=FONTS["small"], text_color=get_themed_color("text_secondary"), anchor="w",
         ).pack(anchor="w")
 
@@ -480,13 +483,18 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
         return "break"
 
     def _on_tree_double_click(self, event) -> None:
-        """Duplo clique na coluna canonical → edita a forma canônica."""
+        """Edita a forma canônica ou as variantes conforme a coluna clicada."""
         region = self._tree.identify("region", event.x, event.y)
         col    = self._tree.identify_column(event.x)
         iid    = self._tree.identify_row(event.y)
-        if not iid or col != "#2":  # #2 = canonical
+        if region not in ("cell", "tree") or not iid:
             return
-        self._edit_canonical(iid)
+        if col == "#2":  # #2 = canonical
+            self._edit_canonical(iid)
+            return "break"
+        if col == "#3":  # #3 = variantes
+            self._edit_variants(iid)
+            return "break"
 
     def _set_row_selected(self, iid: str, selected: bool) -> None:
         self._selected_rows[iid] = selected
@@ -519,6 +527,141 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
                     self._cluster_objects[idx].canonical = new_val
             except (ValueError, IndexError):
                 pass
+
+    def _apply_variant_selection(self, iid: str, kept_variants) -> None:
+        """Atualiza um cluster com as variantes mantidas no popup."""
+        try:
+            idx = int(iid)
+            cluster = self._cluster_objects[idx]
+        except (ValueError, IndexError):
+            return
+
+        canonical = str(cluster.canonical)
+        seen = {canonical}
+        kept = []
+        for variant in kept_variants:
+            value = str(variant).strip()
+            if not value or value in seen:
+                continue
+            seen.add(value)
+            kept.append(value)
+
+        cluster.variants = [canonical, *kept]
+        vals = list(self._tree.item(iid, "values"))
+        vals[2] = " | ".join(kept)
+        self._tree.item(iid, values=vals)
+        if not kept:
+            self._set_row_selected(iid, False)
+
+    def _edit_variants(self, iid: str) -> None:
+        """Abre um popup para retirar variantes individuais do cluster."""
+        try:
+            idx = int(iid)
+            cluster = self._cluster_objects[idx]
+        except (ValueError, IndexError):
+            return
+
+        canonical = str(cluster.canonical)
+        variants = [variant for variant in cluster.variants if variant != canonical]
+
+        popup = ctk.CTkToplevel(self)
+        popup.title("Editar variantes encontradas")
+        popup.geometry("520x420")
+        popup.minsize(420, 320)
+        popup.transient(self)
+        popup.grab_set()
+
+        ctk.CTkLabel(
+            popup,
+            text="Retire a marca das variantes que não devem ser normalizadas.",
+            font=FONTS["heading"],
+            anchor="w",
+        ).pack(fill="x", padx=16, pady=(16, 8))
+
+        canonical_frame = ctk.CTkFrame(
+            popup,
+            fg_color=get_themed_color("surface"),
+            border_width=1,
+            border_color=get_themed_color("border"),
+        )
+        canonical_frame.pack(fill="x", padx=16, pady=(0, 10))
+        ctk.CTkLabel(
+            canonical_frame,
+            text="Forma canônica (protegida):",
+            font=FONTS["small"],
+            text_color=get_themed_color("text_secondary"),
+            anchor="w",
+        ).pack(fill="x", padx=12, pady=(8, 0))
+        ctk.CTkLabel(
+            canonical_frame,
+            text=canonical,
+            font=FONTS["body"],
+            anchor="w",
+        ).pack(fill="x", padx=12, pady=(2, 8))
+
+        variants_frame = ctk.CTkScrollableFrame(
+            popup,
+            label_text="Variantes encontradas",
+            fg_color=get_themed_color("surface"),
+        )
+        variants_frame.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+
+        variant_vars = []
+        for variant in variants:
+            selected = ctk.BooleanVar(value=True)
+            ctk.CTkCheckBox(
+                variants_frame,
+                text=variant,
+                variable=selected,
+                onvalue=True,
+                offvalue=False,
+                anchor="w",
+            ).pack(fill="x", padx=8, pady=4)
+            variant_vars.append((variant, selected))
+
+        if not variant_vars:
+            ctk.CTkLabel(
+                variants_frame,
+                text="Não há variantes removíveis neste cluster.",
+                text_color=get_themed_color("text_secondary"),
+            ).pack(anchor="w", padx=8, pady=8)
+
+        button_row = ctk.CTkFrame(popup, fg_color="transparent")
+        button_row.pack(fill="x", padx=16, pady=(0, 14))
+
+        def close_popup() -> None:
+            try:
+                popup.grab_release()
+            except Exception:
+                pass
+            popup.destroy()
+
+        def save_variants() -> None:
+            kept = [variant for variant, selected in variant_vars if selected.get()]
+            self._apply_variant_selection(iid, kept)
+            close_popup()
+
+        popup.protocol("WM_DELETE_WINDOW", close_popup)
+        ctk.CTkButton(
+            button_row,
+            text="Cancelar",
+            width=100,
+            fg_color=get_themed_color("button"),
+            hover_color=get_themed_color("button_hover"),
+            text_color=get_themed_color("text"),
+            border_width=1,
+            border_color=get_themed_color("border"),
+            command=close_popup,
+        ).pack(side="right")
+        ctk.CTkButton(
+            button_row,
+            text="Salvar",
+            width=100,
+            fg_color=get_themed_color("accent"),
+            hover_color=get_themed_color("primary_hover"),
+            text_color=("#FFFFFF", "#FFFFFF"),
+            command=save_variants,
+        ).pack(side="right", padx=(0, 8))
 
     # ------------------------------------------------------------------
     # Aplicar

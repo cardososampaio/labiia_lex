@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from src.ui.dialogs import fuzzy_normalizer_dialog as dialog_module
 from src.ui.dialogs.fuzzy_normalizer_dialog import FuzzyNormalizerDialog
+from src.importers.fuzzy_normalizer import FuzzyCluster
 
 
 class FakeTree:
@@ -42,6 +43,24 @@ class FakeTree:
         return {"values": tuple(self.values), "tags": self.tags}
 
 
+def make_dialog_with_cluster(canonical: str, variants: list[str]):
+    dialog = FuzzyNormalizerDialog.__new__(FuzzyNormalizerDialog)
+    dialog._tree = FakeTree(
+        column="#3",
+        values=("Sim", canonical, " | ".join(variants[1:]), 3, "levenshtein1"),
+    )
+    dialog._cluster_objects = [
+        FuzzyCluster(
+            canonical=canonical,
+            variants=list(variants),
+            frequency=3,
+            source="levenshtein1",
+        )
+    ]
+    dialog._selected_rows = {"0": True}
+    return dialog
+
+
 def test_selection_cell_click_toggles_once_and_consumes_event() -> None:
     dialog = FuzzyNormalizerDialog.__new__(FuzzyNormalizerDialog)
     dialog._tree = FakeTree()
@@ -66,3 +85,55 @@ def test_selection_style_maps_define_contrasting_foreground() -> None:
 
     assert style_map["background"] == [("selected", "#D7E8FF")]
     assert style_map["foreground"] == [("selected", "#10213A")]
+
+
+def test_double_click_variants_routes_to_variant_editor() -> None:
+    dialog = FuzzyNormalizerDialog.__new__(FuzzyNormalizerDialog)
+    dialog._tree = FakeTree(column="#3")
+    calls = []
+    dialog._edit_variants = calls.append
+
+    result = dialog._on_tree_double_click(SimpleNamespace(x=50, y=5))
+
+    assert result == "break"
+    assert calls == ["0"]
+
+
+def test_apply_variant_selection_keeps_canonical_and_updates_table() -> None:
+    dialog = make_dialog_with_cluster(
+        "publico", ["publico", "publicos", "publica"]
+    )
+
+    dialog._apply_variant_selection("0", ["publica"])
+
+    assert dialog._cluster_objects[0].variants == ["publico", "publica"]
+    assert dialog._tree.values[2] == "publica"
+    assert dialog._selected_rows["0"] is True
+
+
+def test_apply_variant_selection_deduplicates_and_protects_canonical() -> None:
+    dialog = make_dialog_with_cluster(
+        "publico", ["publico", "publicos", "publica"]
+    )
+
+    dialog._apply_variant_selection(
+        "0", ["publico", "publica", "publica", "publicos"]
+    )
+
+    assert dialog._cluster_objects[0].variants == [
+        "publico",
+        "publica",
+        "publicos",
+    ]
+    assert dialog._tree.values[2] == "publica | publicos"
+
+
+def test_removing_every_variant_deselects_cluster() -> None:
+    dialog = make_dialog_with_cluster("publico", ["publico", "publicos"])
+
+    dialog._apply_variant_selection("0", [])
+
+    assert dialog._cluster_objects[0].variants == ["publico"]
+    assert dialog._tree.values[0] == "Não"
+    assert dialog._tree.values[2] == ""
+    assert dialog._selected_rows["0"] is False
