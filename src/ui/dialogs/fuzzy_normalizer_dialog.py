@@ -599,6 +599,9 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
             anchor="w",
         ).pack(fill="x", padx=12, pady=(2, 8))
 
+        button_row = ctk.CTkFrame(popup, fg_color="transparent")
+        button_row.pack(fill="x", side="bottom", padx=16, pady=(0, 14))
+
         variants_frame = ctk.CTkScrollableFrame(
             popup,
             label_text="Variantes encontradas",
@@ -615,7 +618,6 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
                 variable=selected,
                 onvalue=True,
                 offvalue=False,
-                anchor="w",
             ).pack(fill="x", padx=8, pady=4)
             variant_vars.append((variant, selected))
 
@@ -625,9 +627,6 @@ class FuzzyNormalizerDialog(ctk.CTkToplevel):
                 text="Não há variantes removíveis neste cluster.",
                 text_color=get_themed_color("text_secondary"),
             ).pack(anchor="w", padx=8, pady=8)
-
-        button_row = ctk.CTkFrame(popup, fg_color="transparent")
-        button_row.pack(fill="x", padx=16, pady=(0, 14))
 
         def close_popup() -> None:
             try:

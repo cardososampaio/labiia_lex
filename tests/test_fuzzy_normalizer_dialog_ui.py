@@ -137,3 +137,60 @@ def test_removing_every_variant_deselects_cluster() -> None:
     assert dialog._tree.values[0] == "Não"
     assert dialog._tree.values[2] == ""
     assert dialog._selected_rows["0"] is False
+
+
+def test_variant_popup_opens_with_supported_customtkinter_arguments() -> None:
+    import customtkinter as ctk
+    import pytest
+
+    try:
+        root = ctk.CTk()
+    except Exception as exc:
+        pytest.skip(f"Tk indisponível no ambiente atual: {exc}")
+
+    try:
+        root.withdraw()
+        dialog = FuzzyNormalizerDialog(
+            root,
+            corpus_text="publico publicos publica",
+        )
+        dialog._run_detection = lambda *_args, **_kwargs: None
+        dialog._populate_tree(
+            [
+                FuzzyCluster(
+                    canonical="publico",
+                    variants=["publico", "publicos", "publica"],
+                    frequency=3,
+                    source="levenshtein1",
+                )
+            ],
+            "levenshtein1",
+        )
+
+        dialog._edit_variants("0")
+        root.update()
+
+        popup = next(
+            child
+            for child in dialog.winfo_children()
+            if isinstance(child, ctk.CTkToplevel)
+        )
+
+        def descendants(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from descendants(child)
+
+        buttons = [
+            child for child in descendants(popup) if isinstance(child, ctk.CTkButton)
+        ]
+        popup_bottom = popup.winfo_rooty() + popup.winfo_height()
+
+        assert len(buttons) == 2
+        assert all(button.winfo_height() >= 26 for button in buttons)
+        assert all(
+            button.winfo_rooty() + button.winfo_height() <= popup_bottom
+            for button in buttons
+        )
+    finally:
+        root.destroy()
