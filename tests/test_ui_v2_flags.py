@@ -228,11 +228,76 @@ def test_analysis_ribbon_normalize_reveals_second_level_options():
         assert view.get_normalize_option_button("prepare") is not None
         view.get_normalize_option_button("prepare").invoke()
         assert calls == ["prepare"]
+        assert view._normalize_visible is True
+        assert view._actions_row.winfo_manager() == "pack"
+        assert view._normalize_frame.winfo_manager() == "pack"
     finally:
         try:
             root.destroy()
         except Exception:
             pass
+
+
+def test_analysis_ribbon_normalize_forms_keeps_second_level_options_visible():
+    from src.ui.widgets.analysis_ribbon import AnalysisRibbonView
+    import customtkinter
+
+    calls = []
+
+    try:
+        root = customtkinter.CTk()
+    except Exception as exc:
+        pytest.skip(f"Tk indisponível no ambiente atual: {exc}")
+
+    try:
+        root.withdraw()
+        view = AnalysisRibbonView(
+            root,
+            registry={},
+            on_execute=lambda _key: None,
+            on_import=lambda: None,
+            on_normalize=lambda: calls.append("normalize"),
+            on_prepare_corpus=lambda: None,
+        )
+        view.pack(fill="both", expand=True)
+        view.refresh_enabled_state(corpus_loaded=True)
+        view._dispatch_normalize()
+
+        view.get_normalize_option_button("forms").invoke()
+
+        assert calls == ["normalize"]
+        assert view._normalize_visible is True
+        assert view._actions_row.winfo_manager() == "pack"
+        assert view._normalize_frame.winfo_manager() == "pack"
+    finally:
+        try:
+            root.destroy()
+        except Exception:
+            pass
+
+
+def test_analysis_ribbon_normalize_option_does_not_hide_submenu_headless():
+    from src.ui.widgets.analysis_ribbon import AnalysisRibbonView
+
+    class _NormalizeFrame:
+        def __init__(self):
+            self.hidden = False
+
+        def pack_forget(self):
+            self.hidden = True
+
+    calls = []
+    view = AnalysisRibbonView.__new__(AnalysisRibbonView)
+    view._normalize_frame = _NormalizeFrame()
+    view._normalize_visible = True
+    view._group_filter = "Todos"
+    view._show_group = lambda _group: None
+
+    view._run_normalize_option(lambda: calls.append("normalize"))
+
+    assert calls == ["normalize"]
+    assert view._normalize_visible is True
+    assert view._normalize_frame.hidden is False
 
 
 def test_main_window_about_text_is_current_and_contains_contact_links():

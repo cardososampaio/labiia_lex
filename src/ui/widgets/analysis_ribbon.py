@@ -584,7 +584,6 @@ class AnalysisRibbonView(ctk.CTkFrame):
             handler()
 
     def _run_normalize_option(self, handler: Optional[Callable[[], None]]) -> None:
-        self._hide_normalize_options()
         if callable(handler):
             handler()
 
