@@ -1,6 +1,6 @@
 # AGENTS.md - LabiiaLex
 
-Este repositorio-fonte fica em `C:\Users\cardo\Desktop\analisador`.
+Este repositorio-fonte fica em `C:\Users\cardo\Desktop\labiia_lex`.
 A arvore ativa do produto esta na raiz do Git; nao ha subdiretorio de produto
 para o codigo-fonte publicado.
 
@@ -9,12 +9,33 @@ Esse caminho e legado e nao deve receber mudancas da 1.0.9.
 
 ## Produto
 
-LabiiaLex 1.0.9 e uma aplicacao Windows em Python + R + CustomTkinter para
+LabiiaLex 1.10.x e uma aplicacao Windows em Python + R + CustomTkinter para
 analise textual computacional. O foco atual e estabilidade: importacao rapida,
 preparacao opcional do corpus, CHD, similitude, LDA, YAKE, redes, mapa
 tematico, sentimentos, bigramas, trigramas e fluxos de matriz.
 
 ## Regras de manutencao
+
+### Regra canonica de branch e execucao
+
+- `C:\Users\cardo\Desktop\labiia_lex` e a pasta canonica que o usuario abre.
+- Essa pasta deve terminar cada trabalho na branch local `main`, materializando
+  a versao mais recente em desenvolvimento. O arquivo aberto pelo usuario e
+  sempre `C:\Users\cardo\Desktop\labiia_lex\main.py`.
+- Branches e worktrees auxiliares podem ser usados durante a implementacao, mas
+  antes da entrega devem ser mesclados localmente em `main` e a pasta canonica
+  deve voltar a ter `main` como checkout.
+- Nunca deixar a pasta canonica em branch auxiliar ao concluir uma tarefa. Nao
+  basta mover o ponteiro de `main`; os arquivos visiveis no disco precisam ser
+  os arquivos da propria `main`.
+- Se houver alteracoes locais que impeçam a troca, preserva-las de modo
+  recuperavel, incluindo arquivos nao versionados, antes de mudar para `main`.
+  Registrar e informar ao usuario onde ficaram preservadas.
+- Antes da resposta final, confirmar `git branch --show-current` = `main`,
+  `git rev-parse HEAD` = `git rev-parse main`, a versao esperada em `VERSION` e
+  o caminho absoluto de `main.py`.
+- Nao enviar `main` ao remoto sem pedido explicito; a regra acima refere-se ao
+  checkout e a branch local.
 
 - Nao reintroduzir SVO, rede de acoes, rede de conceitos ou testes antigos
   retirados.
@@ -49,7 +70,7 @@ tematico, sentimentos, bigramas, trigramas e fluxos de matriz.
 ## Comandos uteis
 
 ```powershell
-cd C:\Users\cardo\Desktop\analisador
+cd C:\Users\cardo\Desktop\labiia_lex
 git lfs install
 git lfs pull
 
