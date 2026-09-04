@@ -162,6 +162,22 @@ def test_pyinstaller_spec_bundles_semantic_runtime_dependencies():
     assert "'sklearn'," not in spec_text
 
 
+def test_pyinstaller_spec_embeds_current_windows_version_metadata():
+    spec_text = (PROJECT_ROOT / "labiialex_app.spec").read_text(encoding="utf-8")
+    version_info_path = PROJECT_ROOT / "installer" / "windows_version_info.txt"
+
+    assert "version='installer/windows_version_info.txt'" in spec_text
+    assert version_info_path.exists()
+
+    version_info = version_info_path.read_text(encoding="utf-8")
+    assert "filevers=(1, 10, 1, 0)" in version_info
+    assert "prodvers=(1, 10, 1, 0)" in version_info
+    assert "StringStruct('FileVersion', '1.10.1.0')" in version_info
+    assert "StringStruct('ProductVersion', '1.10.1')" in version_info
+    assert "StringStruct('ProductName', '<labiia_lex>')" in version_info
+    assert "StringStruct('OriginalFilename', 'LabiiaLex.exe')" in version_info
+
+
 def test_python_manifest_includes_semantic_runtime_dependencies():
     manifest_path = PROJECT_ROOT / "installer" / "manifests" / "python_packages_core.json"
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -199,6 +215,37 @@ def test_inno_installer_uses_external_r_check_script():
     assert "Reparar pacotes R do labiia_lex" in iss_text
     assert "--repair-r-packages" in iss_text
     assert "DelTree(ExpandConstant('{app}')" not in iss_text
+
+
+def test_inno_installer_exposes_real_project_identity_and_version_metadata():
+    iss_text = (PROJECT_ROOT / "installer" / "inno" / "LabiiaLex.iss").read_text(
+        encoding="utf-8"
+    )
+
+    assert "AppPublisherURL=https://github.com/cardososampaio/labiia_lex" in iss_text
+    assert "AppSupportURL=https://github.com/cardososampaio/labiia_lex/issues" in iss_text
+    assert "AppUpdatesURL=https://github.com/cardososampaio/labiia_lex/releases" in iss_text
+    assert "labiialex.local" not in iss_text
+    assert "VersionInfoCompany=labiia_lab" in iss_text
+    assert "VersionInfoDescription=<labiia_lex> Setup" in iss_text
+    assert "VersionInfoProductName=<labiia_lex>" in iss_text
+    assert "VersionInfoProductVersion={#AppVersion}" in iss_text
+    assert "VersionInfoVersion={#AppVersion}" in iss_text
+
+    build_script = (PROJECT_ROOT / "scripts" / "build_release_installer.ps1").read_text(
+        encoding="utf-8"
+    )
+    assert 'https://github.com/cardososampaio/labiia_lex' in build_script
+    assert "labiialex.local" not in build_script
+
+
+def test_installer_documentation_uses_current_setup_name():
+    readme = (PROJECT_ROOT / "installer" / "README-Instalador.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert "labiia_lex-Setup-x64-1.10.1.exe" in readme
+    assert "labiia_lex-Setup-x64-1.0.9.exe" not in readme
 
 
 def test_inno_installer_reports_r_provisioning_failure_as_setup_failure():

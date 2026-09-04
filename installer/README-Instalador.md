@@ -95,7 +95,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\scripts\validate
 ## Instalacao silenciosa
 
 ```powershell
-.\labiia_lex-Setup-x64-1.0.9.exe /VERYSILENT /NORESTART /LOG="$env:TEMP\labiialex_setup.log"
+.\labiia_lex-Setup-x64-1.10.1.exe /VERYSILENT /NORESTART /LOG="$env:TEMP\labiialex_setup.log"
 ```
 
 ## Desinstalacao silenciosa

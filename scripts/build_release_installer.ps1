@@ -240,7 +240,7 @@ function Sign-FileAuthenticode {
     if (-not (Test-Path $FilePath)) {
         throw "Arquivo para assinatura nao encontrado: $FilePath"
     }
-    & $SignTool sign /fd SHA256 /td SHA256 /tr $TimestampUrl /f $PfxPath /p $PfxPassword /d "LabiiaLex" /du "https://labiialex.local" $FilePath
+    & $SignTool sign /fd SHA256 /td SHA256 /tr $TimestampUrl /f $PfxPath /p $PfxPassword /d "LabiiaLex" /du "https://github.com/cardososampaio/labiia_lex" $FilePath
     if ($LASTEXITCODE -ne 0) {
         throw "Falha ao assinar arquivo: $FilePath (signtool exit=$LASTEXITCODE)"
     }
