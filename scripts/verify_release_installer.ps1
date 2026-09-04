@@ -19,6 +19,7 @@ $stageDir = Join-Path $root "installer\_stage\LabiiaLex"
 $stageExe = Join-Path $stageDir "LabiiaLex.exe"
 $postInstallCheckScript = Join-Path $stageDir "installer\scripts\post_install_check.py"
 $selfTestProfile = if ($FullRuntimeCheck) { "full" } else { "installer_quick" }
+$selfTestTimeoutSeconds = if ($FullRuntimeCheck) { 900 } else { 300 }
 
 function Resolve-PythonForVerification {
     $venvPython = Join-Path $root "venv\Scripts\python.exe"
@@ -85,11 +86,11 @@ $prevProfile = [System.Environment]::GetEnvironmentVariable("LEXIANALYST_SELF_TE
 [System.Environment]::SetEnvironmentVariable("LEXIANALYST_SELF_TEST_PROFILE", $selfTestProfile, "Process")
 try {
     $proc = Start-Process -FilePath $stageExe -ArgumentList @("--self-test", "--json-out", $SelfTestJson) -PassThru
-    $timeoutAt = (Get-Date).AddMinutes(5)
+    $timeoutAt = (Get-Date).AddSeconds($selfTestTimeoutSeconds)
     while ((-not $proc.HasExited) -or (-not (Test-Path $SelfTestJson))) {
         if ((Get-Date) -gt $timeoutAt) {
             try { $proc.Kill() } catch {}
-        throw "Autoteste excedeu timeout de 5 minutos. JSON esperado em: $SelfTestJson"
+        throw "Autoteste excedeu timeout de $selfTestTimeoutSeconds segundos. JSON esperado em: $SelfTestJson"
         }
         Start-Sleep -Milliseconds 300
     }
@@ -140,14 +141,14 @@ if ($pythonCheck -is [array]) {
         --exe $stageExe `
         --json-out $combinedPostInstallJson `
         --profile $selfTestProfile `
-        --timeout 300
+        --timeout $selfTestTimeoutSeconds
 }
 else {
     & $pythonCheck $postInstallCheckScript `
     --exe $stageExe `
     --json-out $combinedPostInstallJson `
     --profile $selfTestProfile `
-    --timeout 300
+    --timeout $selfTestTimeoutSeconds
 }
 if ($LASTEXITCODE -ne 0) {
     throw "post_install_check.py retornou falha no gate de pós-instalação (exit=$LASTEXITCODE). Verifique: $combinedPostInstallJson"

@@ -135,6 +135,17 @@ def test_verify_script_validates_staged_installer_runtime_by_default():
     assert "Sort-Object LastWriteTime" not in verify_script
 
 
+def test_verify_script_allows_full_runtime_checks_to_finish():
+    verify_script = (
+        PROJECT_ROOT / "scripts" / "verify_release_installer.ps1"
+    ).read_text(encoding="utf-8")
+
+    assert '$selfTestTimeoutSeconds = if ($FullRuntimeCheck) { 900 } else { 300 }' in verify_script
+    assert ".AddSeconds($selfTestTimeoutSeconds)" in verify_script
+    assert "--timeout $selfTestTimeoutSeconds" in verify_script
+    assert ".AddMinutes(5)" not in verify_script
+
+
 def test_e2e_script_uses_the_versioned_setup_path():
     e2e_script = (PROJECT_ROOT / "scripts" / "run_installer_e2e.ps1").read_text(
         encoding="utf-8"
