@@ -1,4 +1,4 @@
-<labiia_lex> 1.10.0 passa a analisar corpora em espanhol e inglês, além do português. O idioma é escolhido na importação e define o dicionário de lematização, a lista de palavras vazias, o léxico de emoções e os rótulos dos gráficos. As variações latino-americanas do espanhol usam o mesmo dicionário pan-hispânico.
+<labiia_lex> 1.10.1 passa a analisar corpora em espanhol e inglês, além do português. O idioma é escolhido na importação e define o dicionário de lematização, a lista de palavras vazias, o léxico de emoções e os rótulos dos gráficos. As variações latino-americanas do espanhol usam o mesmo dicionário pan-hispânico. A normalização de variações ortográficas ganhou seleção Sim/Não mais confiável e edição individual das variantes encontradas.
 
 Da 1.0.9, mantém-se a importação rápida e a preparação inteligente do corpus, com expressões compostas auditáveis, entidades nomeadas leves e apoios interpretativos para LDA e mapas temáticos.
 

@@ -302,12 +302,13 @@ def test_analysis_ribbon_normalize_option_does_not_hide_submenu_headless():
 
 def test_main_window_about_text_is_current_and_contains_contact_links():
     from src.ui.main_window import MainWindow
+    from src.core.version import APP_VERSION
 
     window = MainWindow.__new__(MainWindow)
     text = MainWindow._build_about_text(window)
 
     # A versao atual precisa aparecer no texto, e a anterior so como historico.
-    assert "<labiia_lex> 1.10.0" in text
+    assert f"<labiia_lex> {APP_VERSION}" in text
     assert "espanhol e inglês" in text
 
     assert "coordenador do <labiia_lab>" in text

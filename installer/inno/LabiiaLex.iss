@@ -1,6 +1,6 @@
 ; LabiiaLex Windows Installer (single-file wizard)
 ; Build example:
-;   iscc /DSourceDir="C:\path\to\stage" /DAppVersion="1.10.0" installer\inno\LabiiaLex.iss
+;   iscc /DSourceDir="C:\path\to\stage" /DAppVersion="1.10.1" installer\inno\LabiiaLex.iss
 
 #ifndef SourceDir
   #define SourceDir "..\\..\\dist\\LabiiaLex"
