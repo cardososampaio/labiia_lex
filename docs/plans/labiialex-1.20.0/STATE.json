@@ -1,0 +1,1476 @@
+{
+  "schema": 1,
+  "release": "1.20.0",
+  "current_product": "1.10.1",
+  "paths": {
+    "canonical": "C:\\Users\\cardo\\Desktop\\labiia_lex",
+    "worktree": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-1.20.0",
+    "plan_source": "C:\\Users\\cardo\\.codex\\recovery\\labiialex-1.20.0\\approved-plan.md",
+    "documents": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-1.20.0\\docs\\plans\\labiialex-1.20.0"
+  },
+  "base_product_commit": "2cb6d9e03e6d296bcef59a341de4b288e4362a50",
+  "plan": {
+    "stage_count": 96,
+    "source_sha256_utf8_lf": "d863efd0d34d65e6015729ac8086a584d6b5f2f0746c1f0a48ef4b518ef0374c",
+    "snapshot": "C:\\Users\\cardo\\.codex\\recovery\\labiialex-1.20.0\\approved-plan.md"
+  },
+  "roles": {
+    "executor": "gpt-5.6-luna",
+    "reasoning_effort": "max",
+    "reviewer": "Astra",
+    "cadence": "uma etapa por rodada"
+  },
+  "current": {
+    "stage": "E002",
+    "status": "em revisão",
+    "next_after_review": "E003",
+    "next_action": "Astra revisar E002, integrar o checkpoint aprovado e despachar E003 apenas em futura rodada."
+  },
+  "stages": [
+    {
+      "id": "E001",
+      "title": "Registrar estado inicial e preparar worktree de implementação",
+      "objective": "Registrar estado inicial e preparar worktree de implementação",
+      "acceptance": "Branch, versão, commit e alterações locais documentados; materiais anteriores preservados",
+      "dependencies": [],
+      "task_path": "tasks/E001.md",
+      "report_path": "reports/E001.md",
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "288df20667c5cda9f7097b2ce37311dc02bf5083"
+      },
+      "commit": "ad2953eb0c63f5082e32f5d969edc2ebe25f0340",
+      "evidence": [
+        "reports/E001.md"
+      ]
+    },
+    {
+      "id": "E002",
+      "title": "Gravar plano, estado, handoff e modelos das fichas",
+      "objective": "Gravar plano, estado, handoff e modelos das fichas",
+      "acceptance": "Todos os identificadores E001–E096 cadastrados; retomada possível pelos arquivos",
+      "dependencies": [
+        "E001"
+      ],
+      "task_path": "tasks/E002.md",
+      "report_path": "reports/E002.md",
+      "status": "em revisão",
+      "review": null,
+      "commit": null,
+      "evidence": [
+        "reports/E002.md"
+      ]
+    },
+    {
+      "id": "E003",
+      "title": "Mapear funcionalidades e caminhos realmente acionados",
+      "objective": "Mapear funcionalidades e caminhos realmente acionados",
+      "acceptance": "Cada comando da interface ligado a seus módulos, scripts e dependências",
+      "dependencies": [
+        "E002"
+      ],
+      "task_path": "tasks/E003.md",
+      "report_path": "reports/E003.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E004",
+      "title": "Relacionar funcionalidades aos testes existentes",
+      "objective": "Relacionar funcionalidades aos testes existentes",
+      "acceptance": "Identificados testes reais, simulados, ignorados e lacunas de cobertura",
+      "dependencies": [
+        "E003"
+      ],
+      "task_path": "tasks/E004.md",
+      "report_path": "reports/E004.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E005",
+      "title": "Registrar ambiente de referência",
+      "objective": "Registrar ambiente de referência",
+      "acceptance": "Python, R, pacotes, Java, hardware e configuração numérica identificados",
+      "dependencies": [
+        "E004"
+      ],
+      "task_path": "tasks/E005.md",
+      "report_path": "reports/E005.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E006",
+      "title": "Registrar o corpus real indicado pelo usuário e os corpus auxiliares",
+      "objective": "Registrar o corpus real indicado pelo usuário e os corpus auxiliares",
+      "acceptance": "Manifesto com hashes, dimensões, parâmetros e localização; fontes preservadas",
+      "dependencies": [
+        "E005"
+      ],
+      "task_path": "tasks/E006.md",
+      "report_path": "reports/E006.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E007",
+      "title": "Criar medidor de tempo, memória e processos",
+      "objective": "Criar medidor de tempo, memória e processos",
+      "acceptance": "Relatórios por etapa e árvore de processos, com limites protetivos",
+      "dependencies": [
+        "E006"
+      ],
+      "task_path": "tasks/E007.md",
+      "report_path": "reports/E007.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E008",
+      "title": "Executar baseline da versão atual",
+      "objective": "Executar baseline da versão atual",
+      "acceptance": "Tempos, picos, falhas e resultados registrados; nenhum desempenho inventado",
+      "dependencies": [
+        "E007"
+      ],
+      "task_path": "tasks/E008.md",
+      "report_path": "reports/E008.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E009",
+      "title": "Definir solicitações, eventos e resultados versionados",
+      "objective": "Definir solicitações, eventos e resultados versionados",
+      "acceptance": "Contratos pequenos, testados e independentes da interface",
+      "dependencies": [
+        "E008"
+      ],
+      "task_path": "tasks/E009.md",
+      "report_path": "reports/E009.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E010",
+      "title": "Implementar estados e categorias de erro",
+      "objective": "Implementar estados e categorias de erro",
+      "acceptance": "Diferenciar erro científico, ambiente, recursos, cancelamento e interrupção",
+      "dependencies": [
+        "E009"
+      ],
+      "task_path": "tasks/E010.md",
+      "report_path": "reports/E010.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E011",
+      "title": "Extrair construção do corpus da janela principal",
+      "objective": "Extrair construção do corpus da janela principal",
+      "acceptance": "Serviço reproduz o comportamento atual em testes de caracterização",
+      "dependencies": [
+        "E010"
+      ],
+      "task_path": "tasks/E011.md",
+      "report_path": "reports/E011.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E012",
+      "title": "Extrair despacho de análises da interface",
+      "objective": "Extrair despacho de análises da interface",
+      "acceptance": "Operações identificadas por registro único, mantendo parâmetros atuais",
+      "dependencies": [
+        "E011"
+      ],
+      "task_path": "tasks/E012.md",
+      "report_path": "reports/E012.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E013",
+      "title": "Criar entrada do processo trabalhador",
+      "objective": "Criar entrada do processo trabalhador",
+      "acceptance": "Executa operação de teste sem inicializar componentes gráficos",
+      "dependencies": [
+        "E012"
+      ],
+      "task_path": "tasks/E013.md",
+      "report_path": "reports/E013.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E014",
+      "title": "Implementar eventos e logs separados",
+      "objective": "Implementar eventos e logs separados",
+      "acceptance": "Progresso estruturado não se mistura à saída de R ou bibliotecas",
+      "dependencies": [
+        "E013"
+      ],
+      "task_path": "tasks/E014.md",
+      "report_path": "reports/E014.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E015",
+      "title": "Implementar fila serial de tarefas",
+      "objective": "Implementar fila serial de tarefas",
+      "acceptance": "Apenas uma análise pesada começa por vez; ordem e estados corretos",
+      "dependencies": [
+        "E014"
+      ],
+      "task_path": "tasks/E015.md",
+      "report_path": "reports/E015.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E016",
+      "title": "Controlar a árvore de processos no Windows",
+      "objective": "Controlar a árvore de processos no Windows",
+      "acceptance": "Trabalhador e descendentes rastreados; nenhuma atuação sobre processos externos",
+      "dependencies": [
+        "E015"
+      ],
+      "task_path": "tasks/E016.md",
+      "report_path": "reports/E016.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E017",
+      "title": "Implementar cancelamento",
+      "objective": "Implementar cancelamento",
+      "acceptance": "Pedido reconhecido e árvore encerrada; arquivos incompletos identificados",
+      "dependencies": [
+        "E016"
+      ],
+      "task_path": "tasks/E017.md",
+      "report_path": "reports/E017.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E018",
+      "title": "Implementar orçamento de memória e disco",
+      "objective": "Implementar orçamento de memória e disco",
+      "acceptance": "Alocações previstas respeitam o orçamento; restrições geram estado compreensível",
+      "dependencies": [
+        "E017"
+      ],
+      "task_path": "tasks/E018.md",
+      "report_path": "reports/E018.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E019",
+      "title": "Publicar artefatos de tarefas atomicamente",
+      "objective": "Publicar artefatos de tarefas atomicamente",
+      "acceptance": "Interrupção não produz resultado final aparentemente válido",
+      "dependencies": [
+        "E018"
+      ],
+      "task_path": "tasks/E019.md",
+      "report_path": "reports/E019.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E020",
+      "title": "Validar o supervisor de ponta a ponta",
+      "objective": "Validar o supervisor de ponta a ponta",
+      "acceptance": "Sucesso, erro, cancelamento e morte do trabalhador cobertos por execução real",
+      "dependencies": [
+        "E019"
+      ],
+      "task_path": "tasks/E020.md",
+      "report_path": "reports/E020.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E021",
+      "title": "Evoluir o esquema SQLite com versão explícita",
+      "objective": "Evoluir o esquema SQLite com versão explícita",
+      "acceptance": "Banco criado e identificado sem sobrescrever projetos anteriores",
+      "dependencies": [
+        "E020"
+      ],
+      "task_path": "tasks/E021.md",
+      "report_path": "reports/E021.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E022",
+      "title": "Persistir documentos, metadados e segmentos",
+      "objective": "Persistir documentos, metadados e segmentos",
+      "acceptance": "Ordem, origem e identificadores preservados ao reabrir",
+      "dependencies": [
+        "E021"
+      ],
+      "task_path": "tasks/E022.md",
+      "report_path": "reports/E022.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E023",
+      "title": "Persistir contagens e criar índices apropriados",
+      "objective": "Persistir contagens e criar índices apropriados",
+      "acceptance": "Consultas por segmento e por forma retornam contagens exatas",
+      "dependencies": [
+        "E022"
+      ],
+      "task_path": "tasks/E023.md",
+      "report_path": "reports/E023.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E024",
+      "title": "Implementar transações e escrita em lotes",
+      "objective": "Implementar transações e escrita em lotes",
+      "acceptance": "Rollback preserva a última situação consistente",
+      "dependencies": [
+        "E023"
+      ],
+      "task_path": "tasks/E024.md",
+      "report_path": "reports/E024.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E025",
+      "title": "Implementar revisões de preparação",
+      "objective": "Implementar revisões de preparação",
+      "acceptance": "Mudanças invalidam apenas os derivados correspondentes",
+      "dependencies": [
+        "E024"
+      ],
+      "task_path": "tasks/E025.md",
+      "report_path": "reports/E025.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E026",
+      "title": "Adaptar a interface de acesso ao corpus",
+      "objective": "Adaptar a interface de acesso ao corpus",
+      "acceptance": "Consumidores existentes acessam dados sem carregar todas as ocorrências",
+      "dependencies": [
+        "E025"
+      ],
+      "task_path": "tasks/E026.md",
+      "report_path": "reports/E026.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E027",
+      "title": "Reconstruir DTM pelas ocorrências",
+      "objective": "Reconstruir DTM pelas ocorrências",
+      "acceptance": "Matriz idêntica à referência; desaparece a varredura integral por segmento",
+      "dependencies": [
+        "E026"
+      ],
+      "task_path": "tasks/E027.md",
+      "report_path": "reports/E027.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E028",
+      "title": "Separar presença, contagens e exportação esparsa ao R",
+      "objective": "Separar presença, contagens e exportação esparsa ao R",
+      "acceptance": "Dimensões, valores e mapas de identificadores conferidos",
+      "dependencies": [
+        "E027"
+      ],
+      "task_path": "tasks/E028.md",
+      "report_path": "reports/E028.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E029",
+      "title": "Criar cache persistente de matrizes",
+      "objective": "Criar cache persistente de matrizes",
+      "acceptance": "Reutilização correta; alteração relevante invalida o cache",
+      "dependencies": [
+        "E028"
+      ],
+      "task_path": "tasks/E029.md",
+      "report_path": "reports/E029.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E030",
+      "title": "Implementar fechamento e reabertura completos",
+      "objective": "Implementar fechamento e reabertura completos",
+      "acceptance": "Projeto reabre sem reconstruir corpus e preserva os dados científicos",
+      "dependencies": [
+        "E029"
+      ],
+      "task_path": "tasks/E030.md",
+      "report_path": "reports/E030.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E031",
+      "title": "Unificar descoberta e seleção dos arquivos",
+      "objective": "Unificar descoberta e seleção dos arquivos",
+      "acceptance": "Total solicitado e importado explícitos; nenhum corte silencioso em 500 arquivos",
+      "dependencies": [
+        "E030"
+      ],
+      "task_path": "tasks/E031.md",
+      "report_path": "reports/E031.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E032",
+      "title": "Adaptar texto e importadores tabulares ativos",
+      "objective": "Adaptar texto e importadores tabulares ativos",
+      "acceptance": "Fronteiras documentais, campos e texto preservados",
+      "dependencies": [
+        "E031"
+      ],
+      "task_path": "tasks/E032.md",
+      "report_path": "reports/E032.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E033",
+      "title": "Adaptar DOCX, ODT e coleções compactadas",
+      "objective": "Adaptar DOCX, ODT e coleções compactadas",
+      "acceptance": "Extração equivalente e publicação progressiva dos documentos",
+      "dependencies": [
+        "E032"
+      ],
+      "task_path": "tasks/E033.md",
+      "report_path": "reports/E033.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E034",
+      "title": "Reduzir retenção de objetos na extração de PDF",
+      "objective": "Reduzir retenção de objetos na extração de PDF",
+      "acceptance": "Texto de referência preservado; memória medida por documento",
+      "dependencies": [
+        "E033"
+      ],
+      "task_path": "tasks/E034.md",
+      "report_path": "reports/E034.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E035",
+      "title": "Implementar extração com concorrência limitada",
+      "objective": "Implementar extração com concorrência limitada",
+      "acceptance": "Até dois extratores; ordem final determinística e orçamento respeitado",
+      "dependencies": [
+        "E034"
+      ],
+      "task_path": "tasks/E035.md",
+      "report_path": "reports/E035.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E036",
+      "title": "Separar limpeza, léxico e normalizações",
+      "objective": "Separar limpeza, léxico e normalizações",
+      "acceptance": "Ordem das transformações e escolhas do usuário preservadas",
+      "dependencies": [
+        "E035"
+      ],
+      "task_path": "tasks/E036.md",
+      "report_path": "reports/E036.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E037",
+      "title": "Substituir cópias repetidas na segmentação por cursores",
+      "objective": "Substituir cópias repetidas na segmentação por cursores",
+      "acceptance": "Mesmos segmentos, inclusive pontuação e limites especiais",
+      "dependencies": [
+        "E036"
+      ],
+      "task_path": "tasks/E037.md",
+      "report_path": "reports/E037.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E038",
+      "title": "Integrar preparação opcional e cache por etapa",
+      "objective": "Integrar preparação opcional e cache por etapa",
+      "acceptance": "Mudar preparação não obriga repetir extração válida",
+      "dependencies": [
+        "E037"
+      ],
+      "task_path": "tasks/E038.md",
+      "report_path": "reports/E038.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E039",
+      "title": "Conectar a importação ao supervisor e à interface",
+      "objective": "Conectar a importação ao supervisor e à interface",
+      "acceptance": "Janela responsiva, progresso real e cancelamento",
+      "dependencies": [
+        "E038"
+      ],
+      "task_path": "tasks/E039.md",
+      "report_path": "reports/E039.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E040",
+      "title": "Validar importação completa e escalabilidade",
+      "objective": "Validar importação completa e escalabilidade",
+      "acceptance": "Igualdade de documentos, segmentos e contagens; ganho e memória registrados",
+      "dependencies": [
+        "E039"
+      ],
+      "task_path": "tasks/E040.md",
+      "report_path": "reports/E040.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E041",
+      "title": "Fixar referências dos modos simples, duplo e por documento",
+      "objective": "Fixar referências dos modos simples, duplo e por documento",
+      "acceptance": "Matrizes, parâmetros e resultados de comparação registrados",
+      "dependencies": [
+        "E040"
+      ],
+      "task_path": "tasks/E041.md",
+      "report_path": "reports/E041.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E042",
+      "title": "Separar a execução da CHD em etapas persistidas",
+      "objective": "Separar a execução da CHD em etapas persistidas",
+      "acceptance": "Classificação, perfis, AFC e apresentação têm estados próprios",
+      "dependencies": [
+        "E041"
+      ],
+      "task_path": "tasks/E042.md",
+      "report_path": "reports/E042.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E043",
+      "title": "Implementar perfis locais por agregação esparsa",
+      "objective": "Implementar perfis locais por agregação esparsa",
+      "acceptance": "Frequências e qui-quadrado equivalentes, sem matriz completa de presença",
+      "dependencies": [
+        "E042"
+      ],
+      "task_path": "tasks/E043.md",
+      "report_path": "reports/E043.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E044",
+      "title": "Eliminar o cálculo antecipado redundante de perfis",
+      "objective": "Eliminar o cálculo antecipado redundante de perfis",
+      "acceptance": "Fluxo principal usa perfis válidos do R; teste prova ausência de trabalho duplicado",
+      "dependencies": [
+        "E043"
+      ],
+      "task_path": "tasks/E044.md",
+      "report_path": "reports/E044.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E045",
+      "title": "Corrigir a política de falhas e alternativas",
+      "objective": "Corrigir a política de falhas e alternativas",
+      "acceptance": "Sem mudança automática de motor, filtros ou modo após falha de recurso",
+      "dependencies": [
+        "E044"
+      ],
+      "task_path": "tasks/E045.md",
+      "report_path": "reports/E045.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E046",
+      "title": "Separar timeout, progresso e meta de desempenho",
+      "objective": "Separar timeout, progresso e meta de desempenho",
+      "acceptance": "Ultrapassar dez minutos não dispara outra análise; parâmetros operacionais explícitos",
+      "dependencies": [
+        "E045"
+      ],
+      "task_path": "tasks/E046.md",
+      "report_path": "reports/E046.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E047",
+      "title": "Instrumentar as fases internas do R",
+      "objective": "Instrumentar as fases internas do R",
+      "acceptance": "Tempo de AFC, busca, realocação e pós-processamento separado",
+      "dependencies": [
+        "E046"
+      ],
+      "task_path": "tasks/E047.md",
+      "report_path": "reports/E047.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E048",
+      "title": "Otimizar a busca de divisões no R",
+      "objective": "Otimizar a busca de divisões no R",
+      "acceptance": "Mesmas decisões; menos recomputação e cópias",
+      "dependencies": [
+        "E047"
+      ],
+      "task_path": "tasks/E048.md",
+      "report_path": "reports/E048.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E049",
+      "title": "Otimizar realocação e estruturas auxiliares no R",
+      "objective": "Otimizar realocação e estruturas auxiliares no R",
+      "acceptance": "Ordem, desempates e critérios de parada preservados",
+      "dependencies": [
+        "E048"
+      ],
+      "task_path": "tasks/E049.md",
+      "report_path": "reports/E049.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E050",
+      "title": "Proteger o caminho esparso e a decomposição",
+      "objective": "Proteger o caminho esparso e a decomposição",
+      "acceptance": "Sem densificação inesperada; método e sementes registrados",
+      "dependencies": [
+        "E049"
+      ],
+      "task_path": "tasks/E050.md",
+      "report_path": "reports/E050.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E051",
+      "title": "Recuperar gráficos e exportações sem repetir classificação",
+      "objective": "Recuperar gráficos e exportações sem repetir classificação",
+      "acceptance": "Falha visual simulada e recuperação demonstradas",
+      "dependencies": [
+        "E050"
+      ],
+      "task_path": "tasks/E051.md",
+      "report_path": "reports/E051.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E052",
+      "title": "Executar paridade científica da CHD",
+      "objective": "Executar paridade científica da CHD",
+      "acceptance": "Classes, não classificados, perfis e AFC aprovados",
+      "dependencies": [
+        "E051"
+      ],
+      "task_path": "tasks/E052.md",
+      "report_path": "reports/E052.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E053",
+      "title": "Medir CHD otimizada no corpus-alvo",
+      "objective": "Medir CHD otimizada no corpus-alvo",
+      "acceptance": "Relatório comparável à baseline e decisão explícita sobre gargalos restantes",
+      "dependencies": [
+        "E052"
+      ],
+      "task_path": "tasks/E053.md",
+      "report_path": "reports/E053.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E054",
+      "title": "Fixar referências dos coeficientes e grafos",
+      "objective": "Fixar referências dos coeficientes e grafos",
+      "acceptance": "Valores, diagonal, sinais, limiares e desempates registrados",
+      "dependencies": [
+        "E053"
+      ],
+      "task_path": "tasks/E054.md",
+      "report_path": "reports/E054.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E055",
+      "title": "Calcular contingências por blocos",
+      "objective": "Calcular contingências por blocos",
+      "acceptance": "Resultados exatos sem manter todas as matrizes quadradas em RAM",
+      "dependencies": [
+        "E054"
+      ],
+      "task_path": "tasks/E055.md",
+      "report_path": "reports/E055.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E056",
+      "title": "Adaptar todos os coeficientes ativos",
+      "objective": "Adaptar todos os coeficientes ativos",
+      "acceptance": "Pares sem coocorrência tratados corretamente para cada coeficiente",
+      "dependencies": [
+        "E055"
+      ],
+      "task_path": "tasks/E056.md",
+      "report_path": "reports/E056.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E057",
+      "title": "Persistir matrizes extensas e exportações",
+      "objective": "Persistir matrizes extensas e exportações",
+      "acceptance": "Leitura e exportação por partes sem reconstrução integral desnecessária",
+      "dependencies": [
+        "E056"
+      ],
+      "task_path": "tasks/E057.md",
+      "report_path": "reports/E057.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E058",
+      "title": "Adaptar geração de arestas e árvores",
+      "objective": "Adaptar geração de arestas e árvores",
+      "acceptance": "Mesmos grafos e pesos; nenhuma aproximação introduzida",
+      "dependencies": [
+        "E057"
+      ],
+      "task_path": "tasks/E058.md",
+      "report_path": "reports/E058.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E059",
+      "title": "Adaptar consumidores em R",
+      "objective": "Adaptar consumidores em R",
+      "acceptance": "Ponte não recria as alocações densas eliminadas no Python",
+      "dependencies": [
+        "E058"
+      ],
+      "task_path": "tasks/E059.md",
+      "report_path": "reports/E059.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E060",
+      "title": "Separar e supervisionar layouts Gephi/Java",
+      "objective": "Separar e supervisionar layouts Gephi/Java",
+      "acceptance": "Layout cancelável e repetível sem recalcular associações",
+      "dependencies": [
+        "E059"
+      ],
+      "task_path": "tasks/E060.md",
+      "report_path": "reports/E060.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E061",
+      "title": "Migrar a rede textual ativa",
+      "objective": "Migrar a rede textual ativa",
+      "acceptance": "Parâmetros e resultados preservados no novo executor",
+      "dependencies": [
+        "E060"
+      ],
+      "task_path": "tasks/E061.md",
+      "report_path": "reports/E061.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E062",
+      "title": "Migrar o fluxo CCA ativo identificado no inventário",
+      "objective": "Migrar o fluxo CCA ativo identificado no inventário",
+      "acceptance": "Funcionalidade existente preservada, sem reintroduzir protótipos retirados",
+      "dependencies": [
+        "E061"
+      ],
+      "task_path": "tasks/E062.md",
+      "report_path": "reports/E062.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E063",
+      "title": "Validar similitude e redes de ponta a ponta",
+      "objective": "Validar similitude e redes de ponta a ponta",
+      "acceptance": "Equivalência numérica, visual e memória dentro do orçamento",
+      "dependencies": [
+        "E062"
+      ],
+      "task_path": "tasks/E063.md",
+      "report_path": "reports/E063.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E064",
+      "title": "Migrar estatísticas e frequências",
+      "objective": "Migrar estatísticas e frequências",
+      "acceptance": "Totais, hapax e distribuições idênticos",
+      "dependencies": [
+        "E063"
+      ],
+      "task_path": "tasks/E064.md",
+      "report_path": "reports/E064.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E065",
+      "title": "Migrar nuvem de palavras",
+      "objective": "Migrar nuvem de palavras",
+      "acceptance": "Dados e qualidade visual preservados; execução supervisionada",
+      "dependencies": [
+        "E064"
+      ],
+      "task_path": "tasks/E065.md",
+      "report_path": "reports/E065.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E066",
+      "title": "Migrar concordância/KWIC",
+      "objective": "Migrar concordância/KWIC",
+      "acceptance": "Contextos corretos e resultados paginados",
+      "dependencies": [
+        "E065"
+      ],
+      "task_path": "tasks/E066.md",
+      "report_path": "reports/E066.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E067",
+      "title": "Migrar Word Tree e X-Ray",
+      "objective": "Migrar Word Tree e X-Ray",
+      "acceptance": "Posições e contextos preservados, sem carregar tudo na interface",
+      "dependencies": [
+        "E066"
+      ],
+      "task_path": "tasks/E067.md",
+      "report_path": "reports/E067.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E068",
+      "title": "Migrar YAKE",
+      "objective": "Migrar YAKE",
+      "acceptance": "Ranking e preparação equivalentes com parâmetros fixos",
+      "dependencies": [
+        "E067"
+      ],
+      "task_path": "tasks/E068.md",
+      "report_path": "reports/E068.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E069",
+      "title": "Corrigir transporte e matrizes do LDA",
+      "objective": "Corrigir transporte e matrizes do LDA",
+      "acceptance": "Preservar o motor atual e evitar densificações desnecessárias",
+      "dependencies": [
+        "E068"
+      ],
+      "task_path": "tasks/E069.md",
+      "report_path": "reports/E069.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E070",
+      "title": "Migrar diagnósticos e gráficos de LDA",
+      "objective": "Migrar diagnósticos e gráficos de LDA",
+      "acceptance": "Mesmas medidas e possibilidade de refazer apresentação",
+      "dependencies": [
+        "E069"
+      ],
+      "task_path": "tasks/E070.md",
+      "report_path": "reports/E070.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E071",
+      "title": "Migrar heatmap associativo",
+      "objective": "Migrar heatmap associativo",
+      "acceptance": "Valores corretos e seleção visual separada da base estatística",
+      "dependencies": [
+        "E070"
+      ],
+      "task_path": "tasks/E071.md",
+      "report_path": "reports/E071.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E072",
+      "title": "Migrar mapa temático",
+      "objective": "Migrar mapa temático",
+      "acceptance": "Comunidades, métricas e gráficos preservados",
+      "dependencies": [
+        "E071"
+      ],
+      "task_path": "tasks/E072.md",
+      "report_path": "reports/E072.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E073",
+      "title": "Migrar CHD temática",
+      "objective": "Migrar CHD temática",
+      "acceptance": "Dependências coordenadas sem repetir cálculos válidos",
+      "dependencies": [
+        "E072"
+      ],
+      "task_path": "tasks/E073.md",
+      "report_path": "reports/E073.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E074",
+      "title": "Migrar sentimentos",
+      "objective": "Migrar sentimentos",
+      "acceptance": "Léxico, polaridade e agregações preservados",
+      "dependencies": [
+        "E073"
+      ],
+      "task_path": "tasks/E074.md",
+      "report_path": "reports/E074.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E075",
+      "title": "Migrar emoções",
+      "objective": "Migrar emoções",
+      "acceptance": "Categorias e resultados do léxico preservados",
+      "dependencies": [
+        "E074"
+      ],
+      "task_path": "tasks/E075.md",
+      "report_path": "reports/E075.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E076",
+      "title": "Migrar bigramas",
+      "objective": "Migrar bigramas",
+      "acceptance": "Contagens, fronteiras e rede equivalentes",
+      "dependencies": [
+        "E075"
+      ],
+      "task_path": "tasks/E076.md",
+      "report_path": "reports/E076.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E077",
+      "title": "Migrar trigramas",
+      "objective": "Migrar trigramas",
+      "acceptance": "Contagens e regras de formação equivalentes",
+      "dependencies": [
+        "E076"
+      ],
+      "task_path": "tasks/E077.md",
+      "report_path": "reports/E077.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E078",
+      "title": "Migrar Wordfish",
+      "objective": "Migrar Wordfish",
+      "acceptance": "Resultados e convenções do modelo preservados",
+      "dependencies": [
+        "E077"
+      ],
+      "task_path": "tasks/E078.md",
+      "report_path": "reports/E078.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E079",
+      "title": "Migrar Voyant Suite ativa",
+      "objective": "Migrar Voyant Suite ativa",
+      "acceptance": "Painéis usam o novo acesso a dados sem regressão funcional",
+      "dependencies": [
+        "E078"
+      ],
+      "task_path": "tasks/E079.md",
+      "report_path": "reports/E079.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E080",
+      "title": "Migrar Keyness e especificidades",
+      "objective": "Migrar Keyness e especificidades",
+      "acceptance": "Comparações entre subconjuntos e estatísticas equivalentes",
+      "dependencies": [
+        "E079"
+      ],
+      "task_path": "tasks/E080.md",
+      "report_path": "reports/E080.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E081",
+      "title": "Migrar os fluxos de matriz",
+      "objective": "Migrar os fluxos de matriz",
+      "acceptance": "AFC, CHD e similitude de matrizes continuam disponíveis e supervisionadas",
+      "dependencies": [
+        "E080"
+      ],
+      "task_path": "tasks/E081.md",
+      "report_path": "reports/E081.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E082",
+      "title": "Migrar prototípica e distância de Labbé quando ativas",
+      "objective": "Migrar prototípica e distância de Labbé quando ativas",
+      "acceptance": "Resultados de referência preservados; alocações extensas controladas",
+      "dependencies": [
+        "E081"
+      ],
+      "task_path": "tasks/E082.md",
+      "report_path": "reports/E082.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E083",
+      "title": "Integrar histórico, relatórios e exportações",
+      "objective": "Integrar histórico, relatórios e exportações",
+      "acceptance": "Resultados reabrem sem recomputar; arquivos anteriores preservados",
+      "dependencies": [
+        "E082"
+      ],
+      "task_path": "tasks/E083.md",
+      "report_path": "reports/E083.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E084",
+      "title": "Paginar textos, tabelas e navegação",
+      "objective": "Paginar textos, tabelas e navegação",
+      "acceptance": "Interface acessa grandes projetos com carregamento limitado",
+      "dependencies": [
+        "E083"
+      ],
+      "task_path": "tasks/E084.md",
+      "report_path": "reports/E084.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E085",
+      "title": "Finalizar cache e ciclo de vida dos objetos",
+      "objective": "Finalizar cache e ciclo de vida dos objetos",
+      "acceptance": "Limpeza segura; fechamento libera imagens, conexões e trabalhadores",
+      "dependencies": [
+        "E084"
+      ],
+      "task_path": "tasks/E085.md",
+      "report_path": "reports/E085.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E086",
+      "title": "Implementar rastreabilidade e contratos necessários à IA futura",
+      "objective": "Implementar rastreabilidade e contratos necessários à IA futura",
+      "acceptance": "Origem, revisão e artefatos identificados; nenhum modelo ou chamada externa implementado",
+      "dependencies": [
+        "E085"
+      ],
+      "task_path": "tasks/E086.md",
+      "report_path": "reports/E086.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E087",
+      "title": "Fixar manifestos de dependências e versões de distribuição",
+      "objective": "Fixar manifestos de dependências e versões de distribuição",
+      "acceptance": "Componentes necessários identificados; sem dependências flutuantes na instalação",
+      "dependencies": [
+        "E086"
+      ],
+      "task_path": "tasks/E087.md",
+      "report_path": "reports/E087.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E088",
+      "title": "Empacotar Python e o modo trabalhador",
+      "objective": "Empacotar Python e o modo trabalhador",
+      "acceptance": "Executável inicia UI ou trabalhador corretamente, sem exigir Python externo",
+      "dependencies": [
+        "E087"
+      ],
+      "task_path": "tasks/E088.md",
+      "report_path": "reports/E088.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E089",
+      "title": "Automatizar preparação do R compatível",
+      "objective": "Automatizar preparação do R compatível",
+      "acceptance": "Ambiente próprio do aplicativo e detecção de instalação compatível",
+      "dependencies": [
+        "E088"
+      ],
+      "task_path": "tasks/E089.md",
+      "report_path": "reports/E089.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E090",
+      "title": "Implementar download inicial, reparo e retomada",
+      "objective": "Implementar download inicial, reparo e retomada",
+      "acceptance": "Falha de rede recuperável; pacotes disponíveis offline após configuração",
+      "dependencies": [
+        "E089"
+      ],
+      "task_path": "tasks/E090.md",
+      "report_path": "reports/E090.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E091",
+      "title": "Integrar JRE/Gephi e demais recursos necessários",
+      "objective": "Integrar JRE/Gephi e demais recursos necessários",
+      "acceptance": "Layouts funcionam no aplicativo instalado; recursos LFS conferidos",
+      "dependencies": [
+        "E090"
+      ],
+      "task_path": "tasks/E091.md",
+      "report_path": "reports/E091.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E092",
+      "title": "Validar instalação limpa, atualização e desinstalação",
+      "objective": "Validar instalação limpa, atualização e desinstalação",
+      "acceptance": "Sem compiladores para o usuário; projetos preservados; funcionamento offline demonstrado",
+      "dependencies": [
+        "E091"
+      ],
+      "task_path": "tasks/E092.md",
+      "report_path": "reports/E092.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E093",
+      "title": "Executar regressão funcional, falhas e recuperação",
+      "objective": "Executar regressão funcional, falhas e recuperação",
+      "acceptance": "Todas as funções ativas cobertas; cancelamento, disco cheio e processos órfãos verificados",
+      "dependencies": [
+        "E092"
+      ],
+      "task_path": "tasks/E093.md",
+      "report_path": "reports/E093.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E094",
+      "title": "Executar benchmarks finais",
+      "objective": "Executar benchmarks finais",
+      "acceptance": "CHD, importação, memória, interface e ciclos repetidos medidos no cenário definido",
+      "dependencies": [
+        "E093"
+      ],
+      "task_path": "tasks/E094.md",
+      "report_path": "reports/E094.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E095",
+      "title": "Auditar equivalência científica e visuais do aplicativo instalado",
+      "objective": "Auditar equivalência científica e visuais do aplicativo instalado",
+      "acceptance": "Resultados e gráficos aprovados; testes obrigatórios realmente executados",
+      "dependencies": [
+        "E094"
+      ],
+      "task_path": "tasks/E095.md",
+      "report_path": "reports/E095.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    },
+    {
+      "id": "E096",
+      "title": "Consolidar documentação, build e versão local",
+      "objective": "Consolidar documentação, build e versão local",
+      "acceptance": "`1.20.0`, hashes, relatório final, `main` materializada e handoff de manutenção",
+      "dependencies": [
+        "E095"
+      ],
+      "task_path": "tasks/E096.md",
+      "report_path": "reports/E096.md",
+      "status": "pendente",
+      "review": null,
+      "commit": null,
+      "evidence": null
+    }
+  ]
+}

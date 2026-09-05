@@ -1,32 +1,41 @@
-# Handoff E001 → E002
+# Handoff E002 — revisão pendente
 
-E001 foi revisada e aprovada pelo Astra. O commit de execução é `ad2953eb0c63f5082e32f5d969edc2ebe25f0340`; confirmar sua integração com `git merge-base --is-ancestor ad2953e main`.
+## Estado atual
 
-## Referência aprovada
+- Versão alvo: LabiiaLex 1.20.0; produto atual: 1.10.1.
+- Checkout canônico: C:\Users\cardo\Desktop\labiia_lex, mantido em main com as alterações pessoais protegidas.
+- Worktree desta rodada: C:\Users\cardo\.codex\worktrees\labiialex-1.20.0, branch codex/labiialex-1.20.0.
+- Base do produto: 2cb6d9e03e6d296bcef59a341de4b288e4362a50.
+- E001 está integrada localmente; commit de execução ad2953eb0c63f5082e32f5d969edc2ebe25f0340; revisão do Astra em 288df20667c5cda9f7097b2ce37311dc02bf5083.
+- E002 está em revisão e não concluída. O checkpoint documental está no worktree desta branch; a integração depende da revisão do Astra.
+- A execução anterior foi interrompida pelo limite de uso e retomada a partir do checkpoint recuperado. Nenhuma codificação de produto foi iniciada.
+- Nenhum processo funcional, suíte de testes ou benchmark foi iniciado nesta E002.
 
-O plano aprovado completo está em:
+## Fonte do plano
 
-`C:\Users\cardo\.codex\recovery\labiialex-1.20.0\approved-plan.md`
+O plano integral vigente versionado nesta branch está em:
 
-SHA-256 confirmado: `d863efd0d34d65e6015729ac8086a584d6b5f2f0746c1f0a48ef4b518ef0374c`.
+docs/plans/labiialex-1.20.0/PLAN.md
 
-E001 apenas referencia esse arquivo; não o escreveu nem o alterou.
+O snapshot externo que originou essa cópia está em:
 
-## Decisões que E002 deve preservar
+C:\Users\cardo\.codex\recovery\labiialex-1.20.0\approved-plan.md
 
-- Meta do ciclo: LabiiaLex `1.20.0`.
-- Estratégia: backend Python + R primeiro.
-- Interface: preservar a UI atual durante as etapas iniciais.
-- Ambiente de referência: `16 GB` de RAM.
-- Meta de desempenho: CHD com 1 milhão de palavras em até 600 s; ainda não medida.
-- Plano: `96` etapas, executadas uma por rodada.
-- Papéis: Luna Max como executor e Astra como revisor.
-- Corpus real: será indicado antes da E006.
+SHA-256 UTF-8 normalizado em LF: d863efd0d34d65e6015729ac8086a584d6b5f2f0746c1f0a48ef4b518ef0374c.
 
-## Próximo trabalho
+## Entregas materializadas
 
-E002 deve materializar o plano completo, `STATE.json` e as fichas de acompanhamento no worktree desta branch, preservando as alterações locais preexistentes do checkout canônico. O ponto de partida é a main atual depois da integração de E001, conferida ao iniciar; o commit original fica registrado em [E001](reports/E001.md), com a recuperação externa em `C:\Users\cardo\.codex\recovery\labiialex-1.20.0\e001-20260905T181022Z`.
+- PLAN.md é a cópia do snapshot aprovado.
+- STATE.json registra schema 1, 96 etapas, dependências sequenciais, caminhos das fichas/relatórios, situações e campos de revisão, commit e evidências.
+- DECISIONS.md, CONTRACTS.md e INVENTORY.md registram decisões, limites de contratos e o inventário ainda pendente da E003.
+- tasks/E001.md até tasks/E096.md foram geradas a partir da tabela. E001 aponta para o relatório retrospectivo; E003 descreve apenas a leitura focalizada planejada; as fichas posteriores são rascunhos não despacháveis.
+- reports/E002.md registra os fatos e a validação documental desta rodada.
+- reports/E001.md não foi alterado.
 
-## Retomada após limite de uso
+## Próxima ação exata
 
-O Luna Max gravou a entrega E001 antes de atingir o limite da conta. Astra confirmou o diff documental, as cópias e os hashes. Nenhuma codificação de produto foi iniciada. Próxima etapa: E002, com Luna Max, sem iniciar E003 na mesma rodada. Conferir quota e estado Git antes de despachar. A versão do produto continua 1.10.1.
+1. Astra revisar E002 com foco no hash do plano, no schema/contagens do estado, na fidelidade dos campos das tabelas, nas referências das fichas e no limite documental.
+2. Se aprovada, integrar localmente o checkpoint na main conforme o handoff e as regras do repositório.
+3. Em uma rodada futura, após a revisão, despachar E003 para produzir o inventário real. O corpus do usuário será indicado antes de E006 e não bloqueia E003.
+
+Decisões que não devem ser modificadas nesta retomada: Python + R, UI preservada inicialmente, referência de 16 GB, meta CHD de 600 s ainda não atingida, uma etapa por rodada, Luna Max como executor e Astra como revisor. Não fazer push.
