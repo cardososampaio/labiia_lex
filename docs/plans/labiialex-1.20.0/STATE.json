@@ -12,7 +12,8 @@
   "plan": {
     "stage_count": 96,
     "source_sha256_utf8_lf": "d863efd0d34d65e6015729ac8086a584d6b5f2f0746c1f0a48ef4b518ef0374c",
-    "snapshot": "C:\\Users\\cardo\\.codex\\recovery\\labiialex-1.20.0\\approved-plan.md"
+    "snapshot": "C:\\Users\\cardo\\.codex\\recovery\\labiialex-1.20.0\\approved-plan.md",
+    "document": "PLAN.md"
   },
   "roles": {
     "executor": "gpt-5.6-luna",
@@ -21,10 +22,10 @@
     "cadence": "uma etapa por rodada"
   },
   "current": {
-    "stage": "E002",
-    "status": "em revisão",
-    "next_after_review": "E003",
-    "next_action": "Astra revisar E002, integrar o checkpoint aprovado e despachar E003 apenas em futura rodada."
+    "stage": "E003",
+    "status": "pendente",
+    "last_integrated": "E002",
+    "next_action": "Na próxima rodada, Astra confere o checkout e detalha a ficha E003; Luna Max produz o inventário real; Astra revisa antes da integração. Não iniciar E004 na mesma rodada."
   },
   "stages": [
     {
@@ -55,9 +56,13 @@
       ],
       "task_path": "tasks/E002.md",
       "report_path": "reports/E002.md",
-      "status": "em revisão",
-      "review": null,
-      "commit": null,
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "20c1a943100ec47251c9842feb6432241925fcd3",
+        "evidence": "reports/E002.md"
+      },
+      "commit": "20c1a943100ec47251c9842feb6432241925fcd3",
       "evidence": [
         "reports/E002.md"
       ]
