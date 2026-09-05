@@ -1,6 +1,6 @@
 # Handoff E001 → E002
 
-E001 concluiu a preparação isolada e aguarda revisão do Astra.
+E001 foi revisada e aprovada pelo Astra. O commit de execução é `ad2953eb0c63f5082e32f5d969edc2ebe25f0340`; confirmar sua integração com `git merge-base --is-ancestor ad2953e main`.
 
 ## Referência aprovada
 
@@ -25,4 +25,8 @@ E001 apenas referencia esse arquivo; não o escreveu nem o alterou.
 
 ## Próximo trabalho
 
-E002 deve materializar o plano completo, `STATE.json` e as fichas de acompanhamento no worktree desta branch, sem alterar o checkout canônico. O ponto de partida é o commit-base registrado em [E001](reports/E001.md), com a recuperação externa em `C:\Users\cardo\.codex\recovery\labiialex-1.20.0\e001-20260905T181022Z`.
+E002 deve materializar o plano completo, `STATE.json` e as fichas de acompanhamento no worktree desta branch, preservando as alterações locais preexistentes do checkout canônico. O ponto de partida é a main atual depois da integração de E001, conferida ao iniciar; o commit original fica registrado em [E001](reports/E001.md), com a recuperação externa em `C:\Users\cardo\.codex\recovery\labiialex-1.20.0\e001-20260905T181022Z`.
+
+## Retomada após limite de uso
+
+O Luna Max gravou a entrega E001 antes de atingir o limite da conta. Astra confirmou o diff documental, as cópias e os hashes. Nenhuma codificação de produto foi iniciada. Próxima etapa: E002, com Luna Max, sem iniciar E003 na mesma rodada. Conferir quota e estado Git antes de despachar. A versão do produto continua 1.10.1.
