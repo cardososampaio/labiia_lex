@@ -126,9 +126,6 @@
       "review": {"status": "aprovada pelo Astra; revisão Luna pendente por cota", "reviewed_commit": "a9496d2", "evidence": "reports/E006.md"},
       "commit": "a9496d2",
       "evidence": ["corpus-manifest-E006.json", "reports/E006.md"]
-      "review": null,
-      "commit": null,
-      "evidence": null
     },
     {
       "id": "E007",
