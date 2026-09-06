@@ -22,10 +22,10 @@
     "cadence": "uma etapa por rodada"
   },
   "current": {
-    "stage": "E008",
-    "status": "bloqueada",
-    "last_integrated": "E007",
-    "next_action": "Retomar a criação do harness watchdog e executar a baseline por grupo de corpus; não consumir créditos de restauração."
+    "stage": "E009",
+    "status": "integrada",
+    "last_integrated": "E009",
+    "next_action": "Implementar estados e categorias de erro versionados na E010, mantendo a baseline E008 pendente e sem consumir créditos de restauração."
   },
   "stages": [
     {
@@ -167,10 +167,10 @@
       ],
       "task_path": "tasks/E009.md",
       "report_path": "reports/E009.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {"status": "aprovada pelo Astra; E008 permanece pendente de execução científica", "evidence": "reports/E009.md"},
+      "commit": "3dbaa1e8699f5e1cb5c9166a3f19421a27c5fa09",
+      "evidence": ["reports/E009.md", "tests/test_execution_contracts.py"]
     },
     {
       "id": "E010",
