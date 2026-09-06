@@ -10,3 +10,5 @@ Este registro resume decisões do plano aprovado e do handoff de E001. Não é u
 - **Papéis:** Luna Max (gpt-5.6-luna, esforço max) como executor; Astra como orquestrador e revisor. O executor não marca a própria aprovação.
 - **Interface inicial:** CustomTkinter preservado nas etapas iniciais.
 - **Publicação:** trabalho local; sem push ou publicação remota automática.
+- **Créditos de restauração (2026-09-06):** proibição absoluta de consumo por agentes, ferramentas ou automações. O usuário controla pessoalmente reservas e resets. Não inferir autorização de "tenho créditos", "continue" ou "gaste tudo". A alegação anterior do assistente de autorização era incorreta. Usar apenas a cota já disponível e preservar checkpoint quando acabar.
+- **Lote autorizado:** o usuário pediu avanço até E010 em sequência. A cadência de uma etapa por rodada fica substituída por este lote, mantendo revisão por etapa.

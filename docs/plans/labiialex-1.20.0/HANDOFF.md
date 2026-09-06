@@ -1,5 +1,9 @@
 # Handoff E006 → E007
 
+## Regra permanente de créditos
+
+NUNCA consumir créditos de restauração: o usuário controla pessoalmente reservas e resets. Não chamar consume_usage_reset nem equivalentes. "Tenho créditos", "continue" ou "gaste tudo" não autorizam reset. A afirmação anterior de autorização pelo assistente era incorreta. Transmitir esta proibição aos subagentes. Lote atual autorizado até E010, utilizando apenas cota já disponível.
+
 ## Estado atual
 
 - Versão alvo: LabiiaLex 1.20.0; produto atual: 1.10.1.

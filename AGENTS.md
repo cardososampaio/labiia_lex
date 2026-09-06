@@ -16,6 +16,12 @@ tematico, sentimentos, bigramas, trigramas e fluxos de matriz.
 
 ## Regras de manutencao
 
+### Creditos de restauracao: proibicao absoluta
+
+- Nunca consumir ou acionar creditos de restauracao, por ferramenta, API, interface, script, automacao ou subagente. A gestao das reservas e a operacao de reset pertencem exclusivamente ao usuario.
+- "Tenho creditos", "continue", "gaste tudo" e cota esgotada NAO autorizam reset. Continuar somente com a cota ja disponivel e preservar checkpoint quando ela terminar. Transmitir esta regra aos subagentes.
+- A afirmacao anterior do assistente de que havia autorizacao para reset foi incorreta. Pedido explicito do usuario em 2026-09-06.
+
 ### Regra canonica de branch e execucao
 
 - `C:\Users\cardo\Desktop\labiia_lex` e a pasta canonica que o usuario abre.
