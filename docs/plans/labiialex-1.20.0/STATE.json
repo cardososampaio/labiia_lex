@@ -22,10 +22,10 @@
     "cadence": "uma etapa por rodada"
   },
   "current": {
-    "stage": "E009",
+    "stage": "E011",
     "status": "integrada",
-    "last_integrated": "E009",
-    "next_action": "Implementar estados e categorias de erro versionados na E010, mantendo a baseline E008 pendente e sem consumir créditos de restauração."
+    "last_integrated": "E011",
+    "next_action": "Extrair o despacho de análises da interface na E012, mantendo a baseline E008 pendente e sem consumir créditos de restauração."
   },
   "stages": [
     {
@@ -182,10 +182,10 @@
       ],
       "task_path": "tasks/E010.md",
       "report_path": "reports/E010.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {"status": "aprovada pelo Astra; E008 permanece pendente de benchmark", "evidence": "reports/E010.md"},
+      "commit": "CHECKPOINT_E010",
+      "evidence": ["reports/E010.md", "tests/test_execution_state.py"]
     },
     {
       "id": "E011",
@@ -197,10 +197,10 @@
       ],
       "task_path": "tasks/E011.md",
       "report_path": "reports/E011.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {"status": "aprovada pelo Astra; caracterização sem Tk passou", "evidence": "reports/E011.md"},
+      "commit": "CHECKPOINT_E011",
+      "evidence": ["reports/E011.md", "tests/test_corpus_builder.py"]
     },
     {
       "id": "E012",
