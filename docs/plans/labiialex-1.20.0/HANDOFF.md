@@ -47,7 +47,8 @@ SHA-256 UTF-8 normalizado em LF: d863efd0d34d65e6015729ac8086a584d6b5f2f0746c1f0
 
 1. Ler STATE.json, este HANDOFF.md, DECISIONS.md, CONTRACTS.md, INVENTORY.md e tasks/E007.md; consultar PLAN.md nos pontos relevantes.
 2. Conferir a quota, a branch main, os commits e as alterações pessoais preservadas. O backup E001 está em C:\Users\cardo\.codex\recovery\labiialex-1.20.0\e001-20260905T181022Z. Não restaurar a exclusão pessoal de history/analysis_history.json nem incluir arquivos pessoais nos commits.
-3. A próxima etapa é E007: implementar o medidor de tempo, memória e processos com limites protetivos para a baseline, sem iniciar análises automaticamente.
-4. A E008 deverá escolher/documentar o cenário de corpus antes da baseline. E009 e E010 exigem implementação e testes; não declarar essas etapas concluídas por documentação de intenção.
+3. E007 foi implementada e revisada no commit `b99fd6a235040c4ae74be4c3c04aef38d8ebd60d`; a suíte focalizada passou com 8 testes e a sonda Windows confirmou RSS/CPU.
+4. E008 está bloqueada: o pré-voo de Python/R/Java/corpus foi registrado em `reports/E008.md`, mas o executor ficou sem cota antes de criar o harness watchdog e executar a baseline. Retomar exatamente pela criação desse harness; não inventar métricas e não consumir créditos de restauração.
+5. E009 e E010 exigem implementação e testes; não declarar essas etapas concluídas por documentação de intenção.
 
 Decisões que não devem ser modificadas nesta retomada: Python + R, UI preservada inicialmente, referência de 16 GB, meta CHD de 600 s ainda não atingida, uma etapa por rodada, Luna Max como executor e Astra como revisor. Não fazer push.

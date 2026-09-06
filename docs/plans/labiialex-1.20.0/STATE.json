@@ -22,10 +22,10 @@
     "cadence": "uma etapa por rodada"
   },
   "current": {
-    "stage": "E007",
-    "status": "pendente",
-    "last_integrated": "E006",
-    "next_action": "Criar o medidor de tempo, memória e processos para a baseline, preservando a separação entre processo da UI, trabalhadores Python, R e Java."
+    "stage": "E008",
+    "status": "bloqueada",
+    "last_integrated": "E007",
+    "next_action": "Retomar a criação do harness watchdog e executar a baseline por grupo de corpus; não consumir créditos de restauração."
   },
   "stages": [
     {
@@ -137,10 +137,10 @@
       ],
       "task_path": "tasks/E007.md",
       "report_path": "reports/E007.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {"status": "aprovada pelo Astra", "reviewed_commit": "b99fd6a235040c4ae74be4c3c04aef38d8ebd60d", "evidence": "reports/E007.md"},
+      "commit": "b99fd6a235040c4ae74be4c3c04aef38d8ebd60d",
+      "evidence": ["reports/E007.md", "tests/test_performance_meter.py"]
     },
     {
       "id": "E008",
@@ -152,10 +152,10 @@
       ],
       "task_path": "tasks/E008.md",
       "report_path": "reports/E008.md",
-      "status": "pendente",
-      "review": null,
+      "status": "bloqueada",
+      "review": {"status": "registrada pelo Astra; execução bloqueada por cota do executor", "evidence": "reports/E008.md"},
       "commit": null,
-      "evidence": null
+      "evidence": ["reports/E008.md"]
     },
     {
       "id": "E009",
