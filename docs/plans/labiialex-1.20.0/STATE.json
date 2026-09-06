@@ -22,10 +22,10 @@
     "cadence": "uma etapa por rodada"
   },
   "current": {
-    "stage": "E004",
+    "stage": "E005",
     "status": "pendente",
-    "last_integrated": "E003",
-    "next_action": "Na próxima rodada, Astra detalha a ficha E004 a partir do inventário real; Luna Max relaciona funcionalidades aos testes; Astra revisa antes da integração. Não iniciar E005 na mesma rodada."
+    "last_integrated": "E004",
+    "next_action": "Na próxima rodada, Astra detalha a ficha E005; Luna Max registra o ambiente Python, R, pacotes, Java, hardware e configuração numérica; Astra revisa antes da integração. Não iniciar E006 na mesma rodada."
   },
   "stages": [
     {
@@ -92,10 +92,10 @@
       ],
       "task_path": "tasks/E004.md",
       "report_path": "reports/E004.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {"status": "aprovada pelo Astra como fallback documental; revisão Luna pendente quando a cota permitir", "reviewed_commit": "d40b3c7", "evidence": "reports/E004.md"},
+      "commit": "d40b3c7",
+      "evidence": ["reports/E004.md"]
     },
     {
       "id": "E005",
