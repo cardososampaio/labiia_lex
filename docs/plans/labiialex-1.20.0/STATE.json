@@ -184,7 +184,7 @@
       "report_path": "reports/E010.md",
       "status": "integrada",
       "review": {"status": "aprovada pelo Astra; E008 permanece pendente de benchmark", "evidence": "reports/E010.md"},
-      "commit": "CHECKPOINT_E010",
+      "commit": "0754c4a9e8ad7ebee5809ae6793e8077470ade7f",
       "evidence": ["reports/E010.md", "tests/test_execution_state.py"]
     },
     {
@@ -199,7 +199,7 @@
       "report_path": "reports/E011.md",
       "status": "integrada",
       "review": {"status": "aprovada pelo Astra; caracterização sem Tk passou", "evidence": "reports/E011.md"},
-      "commit": "CHECKPOINT_E011",
+      "commit": "0754c4a9e8ad7ebee5809ae6793e8077470ade7f",
       "evidence": ["reports/E011.md", "tests/test_corpus_builder.py"]
     },
     {
