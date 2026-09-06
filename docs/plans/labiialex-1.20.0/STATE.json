@@ -22,10 +22,10 @@
     "cadence": "uma etapa por rodada"
   },
   "current": {
-    "stage": "E003",
+    "stage": "E004",
     "status": "pendente",
-    "last_integrated": "E002",
-    "next_action": "Na próxima rodada, Astra confere o checkout e detalha a ficha E003; Luna Max produz o inventário real; Astra revisa antes da integração. Não iniciar E004 na mesma rodada."
+    "last_integrated": "E003",
+    "next_action": "Na próxima rodada, Astra detalha a ficha E004 a partir do inventário real; Luna Max relaciona funcionalidades aos testes; Astra revisa antes da integração. Não iniciar E005 na mesma rodada."
   },
   "stages": [
     {
@@ -77,10 +77,10 @@
       ],
       "task_path": "tasks/E003.md",
       "report_path": "reports/E003.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {"status": "aprovada pelo Astra", "reviewed_commit": "be3680d", "evidence": "reports/E003.md"},
+      "commit": "be3680d",
+      "evidence": ["INVENTORY.md", "reports/E003.md"]
     },
     {
       "id": "E004",
