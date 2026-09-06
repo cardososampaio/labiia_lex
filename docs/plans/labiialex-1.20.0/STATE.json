@@ -22,10 +22,10 @@
     "cadence": "uma etapa por rodada"
   },
   "current": {
-    "stage": "E006",
+    "stage": "E007",
     "status": "pendente",
-    "last_integrated": "E005",
-    "next_action": "Aguardar o corpus real indicado pelo usuário para concluir E006; manter os corpus auxiliares separados e não iniciar E007–E010 sem manifesto do corpus real."
+    "last_integrated": "E006",
+    "next_action": "Criar o medidor de tempo, memória e processos para a baseline, preservando a separação entre processo da UI, trabalhadores Python, R e Java."
   },
   "stages": [
     {
@@ -122,7 +122,10 @@
       ],
       "task_path": "tasks/E006.md",
       "report_path": "reports/E006.md",
-      "status": "bloqueada",
+      "status": "integrada",
+      "review": {"status": "aprovada pelo Astra; revisão Luna pendente por cota", "reviewed_commit": "a9496d2", "evidence": "reports/E006.md"},
+      "commit": "a9496d2",
+      "evidence": ["corpus-manifest-E006.json", "reports/E006.md"]
       "review": null,
       "commit": null,
       "evidence": null
