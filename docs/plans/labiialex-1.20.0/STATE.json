@@ -169,7 +169,7 @@
       "report_path": "reports/E009.md",
       "status": "integrada",
       "review": {"status": "aprovada pelo Astra; E008 permanece pendente de execução científica", "evidence": "reports/E009.md"},
-      "commit": "3dbaa1e8699f5e1cb5c9166a3f19421a27c5fa09",
+      "commit": "f3bd77d3ca71ab175c10679ba6a9a3affe4f2c7d",
       "evidence": ["reports/E009.md", "tests/test_execution_contracts.py"]
     },
     {
