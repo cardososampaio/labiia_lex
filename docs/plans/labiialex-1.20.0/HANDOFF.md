@@ -45,6 +45,8 @@ SHA-256 UTF-8 normalizado em LF: d863efd0d34d65e6015729ac8086a584d6b5f2f0746c1f0
 
 ## Próxima ação exata
 
+Checkpoint mais recente: E009 corrigida pelo Luna Max e integrada em main no commit de execução `c201121c95a26526337407542ac9a496e86d32bf`, com revisão independente e 72 testes focalizados passando. O worktree `labiialex-contracts-review` está integrado; não retomar código antigo do worktree `labiialex-1.20.0` sem sincronizar. E010 e E011 permanecem reabertas pelos achados abaixo. Próxima ação: corrigir E010, depois extrair de verdade o parser E011 e testar equivalência strict/legacy antes de E012. E008 permanece pendente; `last_integrated=E007` indica a última etapa contígua aceita, não ausência do código E009 em main.
+
 1. Ler STATE.json, este HANDOFF.md, DECISIONS.md, CONTRACTS.md, INVENTORY.md e tasks/E007.md; consultar PLAN.md nos pontos relevantes.
 2. Conferir a quota, a branch main, os commits e as alterações pessoais preservadas. O backup E001 está em C:\Users\cardo\.codex\recovery\labiialex-1.20.0\e001-20260905T181022Z. Não restaurar a exclusão pessoal de history/analysis_history.json nem incluir arquivos pessoais nos commits.
 3. E007 foi implementada e revisada no commit `b99fd6a235040c4ae74be4c3c04aef38d8ebd60d`; a suíte focalizada passou com 8 testes e a sonda Windows confirmou RSS/CPU.

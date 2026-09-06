@@ -22,10 +22,10 @@
     "cadence": "uma etapa por rodada"
   },
   "current": {
-    "stage": "E009",
+    "stage": "E010",
     "status": "em_revisao",
     "last_integrated": "E007",
-    "next_action": "Corrigir e revalidar E009-E011 antes da E012; E008 continua sem benchmark. Nunca consumir créditos de restauração."
+    "next_action": "E009 corrigida e revisada. Corrigir E010 (ambiente/serialização de erros) e E011 (extração real do parser e equivalência) antes da E012; E008 continua sem benchmark. Nunca consumir créditos de restauração."
   },
   "stages": [
     {
@@ -167,9 +167,9 @@
       ],
       "task_path": "tasks/E009.md",
       "report_path": "reports/E009.md",
-      "status": "em_revisao",
-      "review": {"status": "reaberta: validação estrita e desserialização incompletas", "evidence": "reports/E009.md"},
-      "commit": "f3bd77d3ca71ab175c10679ba6a9a3affe4f2c7d",
+      "status": "integrada",
+      "review": {"status": "correção aprovada: conformidade Luna Max e código/testes Astra", "evidence": "reports/E009.md"},
+      "commit": "c201121c95a26526337407542ac9a496e86d32bf",
       "evidence": ["reports/E009.md", "tests/test_execution_contracts.py"]
     },
     {

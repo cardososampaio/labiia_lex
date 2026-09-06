@@ -16,11 +16,15 @@ Este documento separa comportamentos aprovados de interfaces que ainda não fora
 - Contratos devem ser independentes da interface e deixar rastreabilidade para a preparação futura de IA.
 - Nesta versão não entram modelos, chamadas a APIs, embeddings, bancos vetoriais, agentes, cobrança ou telas de IA.
 
+## Interface implementada na E009
+
+`src/core/execution_contracts.py` define `AnalysisRequest`, `AnalysisEvent`, `AnalysisResult` e `ArtifactRef`, todos com conversão para dicionário; os três envelopes têm `to_json`, `from_dict` e `from_json`. Schema 1, IDs de correlação obrigatórios na leitura, timestamp com timezone, JSON determinístico e limite de 64 KiB UTF-8. Dados grandes devem ser referenciados por artefatos. Esses contratos ainda não estão conectados ao supervisor ou à UI. Ver `reports/E009.md` para correção e validação; categorias de erro e integração com estados continuam em revisão E010.
+
 ## Interfaces ainda não implementadas
 
 A existência destes contratos no plano não significa que a interface já exista no produto. Os detalhes devem ser definidos e revisados nas etapas correspondentes, depois de conferidos os consumidores reais.
 
-- Solicitações, eventos, resultados e categorias de erro versionados — previstos para E009–E010; campos e serialização ainda não definidos.
+- Categorias de erro e integração dos estados com os envelopes — E010 em revisão; os contratos E009 estão descritos acima.
 - Entrada do processo trabalhador e árvore de processos no Windows — previstas para E013 e E016; nenhum entrypoint novo é declarado nesta documentação.
 - Estados, cancelamento, orçamento de memória/disco e publicação atômica de artefatos — previstos para E010, E017–E019; sem API inventada nesta E002.
 - Esquema SQLite, acesso por partes, índices, revisões e cache persistente — previstos para E021–E030; tabelas e migrações ainda não foram desenhadas.
