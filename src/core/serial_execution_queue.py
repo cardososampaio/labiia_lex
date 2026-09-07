@@ -1,0 +1,677 @@
+"""FIFO supervisor for one-shot, headless analysis workers.
+
+The queue owns scheduling and lifecycle state.  It deliberately does not reuse
+the legacy :class:`AnalysisExecutor`: the latter executes in-process and owns a
+second queue.  Each accepted request is snapshotted as bounded JSON and runs in
+its own worker process, with protocol output and diagnostics written to files.
+
+Process-tree termination and cancellation are intentionally outside this
+module.  E016/E017 will add those controls without changing the FIFO contract.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+from queue import Empty, Queue
+import subprocess
+import sys
+import tempfile
+import threading
+from typing import Any, Callable, Mapping, Sequence
+
+from ..utils.subprocess_utils import no_console_kwargs
+from .execution_contracts import (
+    MAX_ENVELOPE_BYTES,
+    AnalysisRequest,
+    AnalysisResult,
+    ContractError,
+)
+from .execution_state import (
+    ErrorCategory,
+    ExecutionError,
+    ExecutionState,
+    classify_exception,
+    transition,
+)
+
+
+_TERMINAL_STATES = frozenset(
+    {
+        ExecutionState.SUCCEEDED,
+        ExecutionState.FAILED,
+        ExecutionState.CANCELLED,
+        ExecutionState.INTERRUPTED,
+    }
+)
+_MAX_PROTOCOL_FILE_BYTES = MAX_ENVELOPE_BYTES + 2
+_MAX_ERROR_TEXT = 512
+_MAX_ERROR_CODE = 128
+
+
+class SerialExecutionQueueError(RuntimeError):
+    """Base error for queue admission and lifecycle failures."""
+
+
+class QueueClosedError(SerialExecutionQueueError):
+    """Raised when a request is submitted after shutdown started."""
+
+
+class DuplicateRequestError(SerialExecutionQueueError):
+    """Raised when a request ID is already known by this queue."""
+
+
+@dataclass(frozen=True)
+class ExecutionSnapshot:
+    """Immutable public view of one queued request."""
+
+    request_id: str
+    operation: str
+    state: ExecutionState
+    submitted_at: str
+    started_at: str | None
+    finished_at: str | None
+    job_dir: Path
+    request_path: Path
+    stdout_path: Path
+    stderr_path: Path
+    events_path: Path
+    result_path: Path | None
+    error_category: ErrorCategory | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+
+
+@dataclass(frozen=True)
+class ShutdownReport:
+    """Outcome of a queue close request.
+
+    ``stopped=False`` with an active ``RUNNING`` task means the wait timeout
+    elapsed.  The worker process remains untouched and may finish naturally.
+    """
+
+    closed: bool
+    stopped: bool
+    interrupted_request_ids: tuple[str, ...]
+    active_request_id: str | None
+    active_state: ExecutionState | None
+
+
+@dataclass
+class _TaskRecord:
+    request_id: str
+    operation: str
+    request_wire: bytes
+    job_dir: Path
+    request_path: Path
+    stdout_path: Path
+    stderr_path: Path
+    events_path: Path
+    state: ExecutionState
+    submitted_at: str
+    started_at: str | None = None
+    finished_at: str | None = None
+    result_path: Path | None = None
+    error_category: ErrorCategory | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+
+
+def _timestamp() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace(
+        "+00:00", "Z"
+    )
+
+
+def _bounded_text(value: object, limit: int = _MAX_ERROR_TEXT) -> str:
+    text = str(value).replace("\x00", " ").strip()
+    return (text or "erro sem mensagem")[:limit]
+
+
+def _error_result(
+    request_id: str,
+    *,
+    category: ErrorCategory,
+    code: str,
+    message: str,
+    retryable: bool = False,
+    details: Mapping[str, object] | None = None,
+) -> AnalysisResult:
+    error = ExecutionError(
+        category=category,
+        code=_bounded_text(code, _MAX_ERROR_CODE),
+        message=_bounded_text(message),
+        retryable=retryable,
+        details=dict(details or {}),
+    )
+    return AnalysisResult(
+        request_id=request_id,
+        status="failed",
+        metrics={"error": error.to_dict()},
+    )
+
+
+def _read_protocol_file(path: Path) -> bytes:
+    """Read a worker result without loading arbitrary stdout into memory."""
+
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(_MAX_PROTOCOL_FILE_BYTES)
+            extra = stream.read(1)
+    except OSError as exc:
+        raise SerialExecutionQueueError("não foi possível ler stdout do trabalhador") from exc
+
+    if extra or len(data) > _MAX_PROTOCOL_FILE_BYTES:
+        raise SerialExecutionQueueError("stdout do trabalhador excede 64 KiB")
+
+    if data.endswith(b"\r\n"):
+        data = data[:-2]
+    elif data.endswith(b"\n"):
+        data = data[:-1]
+
+    if len(data) > MAX_ENVELOPE_BYTES:
+        raise SerialExecutionQueueError("resultado do trabalhador excede 64 KiB")
+    return data
+
+
+def _decode_result(path: Path) -> AnalysisResult:
+    raw = _read_protocol_file(path)
+    if not raw:
+        raise SerialExecutionQueueError("trabalhador não produziu resultado")
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise SerialExecutionQueueError("resultado do trabalhador não é UTF-8") from exc
+    try:
+        return AnalysisResult.from_json(text)
+    except ContractError as exc:
+        raise SerialExecutionQueueError("resultado do trabalhador não é um envelope válido") from exc
+
+
+class SerialExecutionQueue:
+    """Run one E013 worker process at a time in FIFO order.
+
+    ``queue_root``, ``python_executable`` and ``worker_cwd`` are deliberately
+    required.  This makes the process boundary explicit for the desktop app,
+    tests and packaged deployments.  ``worker_args`` defaults to the E013
+    module entry point and can be replaced by a controlled process in tests.
+    """
+
+    def __init__(
+        self,
+        queue_root: str | Path,
+        *,
+        python_executable: str | Path,
+        worker_cwd: str | Path,
+        worker_args: Sequence[str] = ("-m", "src.core.analysis_worker"),
+        popen_factory: Callable[..., subprocess.Popen] = subprocess.Popen,
+    ) -> None:
+        root = Path(queue_root)
+        root.mkdir(parents=True, exist_ok=True)
+        if not root.is_dir():
+            raise ValueError("queue_root deve ser um diretório")
+
+        executable = Path(python_executable)
+        if not executable.is_file():
+            raise ValueError("python_executable deve apontar para um arquivo")
+
+        cwd = Path(worker_cwd)
+        if not cwd.is_dir():
+            raise ValueError("worker_cwd deve ser um diretório existente")
+
+        args = tuple(worker_args)
+        if not args or any(not isinstance(item, str) or not item for item in args):
+            raise ValueError("worker_args deve conter argumentos não vazios")
+
+        self.queue_root = root.resolve()
+        self.python_executable = executable.resolve()
+        self.worker_cwd = cwd.resolve()
+        self.worker_args = args
+        self._popen = popen_factory
+
+        self._records: dict[str, _TaskRecord] = {}
+        self._pending: Queue[str | None] = Queue()
+        self._lock = threading.RLock()
+        self._thread: threading.Thread | None = None
+        self._closed = False
+        self._shutdown_signal_sent = False
+        self._active_request_id: str | None = None
+
+    def start(self) -> None:
+        """Start the single coordinator thread; repeated calls are harmless."""
+
+        with self._lock:
+            self._start_locked()
+
+    def _start_locked(self) -> None:
+        if self._closed:
+            raise QueueClosedError("fila já foi encerrada")
+        if self._thread is not None and self._thread.is_alive():
+            return
+        thread = threading.Thread(
+            target=self._worker_loop,
+            name="labiialex-serial-execution",
+            daemon=True,
+        )
+        self._thread = thread
+        thread.start()
+
+    def submit(self, request: AnalysisRequest) -> ExecutionSnapshot:
+        """Snapshot and enqueue one request, starting the coordinator lazily."""
+
+        if not isinstance(request, AnalysisRequest):
+            raise TypeError("request deve ser AnalysisRequest")
+
+        # The round-trip fixes both the bounded wire representation and an
+        # independent copy of nested parameter dictionaries before admission.
+        request_copy = AnalysisRequest.from_json(request.to_json())
+        request_wire = request_copy.to_json().encode("utf-8")
+
+        with self._lock:
+            if self._closed:
+                raise QueueClosedError("fila já foi encerrada")
+            if request_copy.request_id in self._records:
+                raise DuplicateRequestError(
+                    f"request_id já conhecido: {request_copy.request_id}"
+                )
+
+            # The contract permits slashes and ``..`` in IDs.  The directory is
+            # therefore generated independently and the ID is metadata only.
+            job_dir = Path(
+                tempfile.mkdtemp(prefix="task-", dir=str(self.queue_root))
+            ).resolve()
+            request_path = job_dir / "request.json"
+            request_path.write_bytes(request_wire)
+            record = _TaskRecord(
+                request_id=request_copy.request_id,
+                operation=request_copy.operation,
+                request_wire=request_wire,
+                job_dir=job_dir,
+                request_path=request_path,
+                stdout_path=job_dir / "stdout.raw",
+                stderr_path=job_dir / "stderr.log",
+                events_path=job_dir / "events.jsonl",
+                state=ExecutionState.QUEUED,
+                submitted_at=_timestamp(),
+            )
+            self._records[record.request_id] = record
+            self._pending.put(record.request_id)
+            self._start_locked()
+            return self._snapshot_locked(record)
+
+    def get(self, request_id: str) -> ExecutionSnapshot | None:
+        """Return a fresh immutable snapshot for one known request."""
+
+        with self._lock:
+            record = self._records.get(request_id)
+            return None if record is None else self._snapshot_locked(record)
+
+    snapshot = get
+
+    def snapshots(self) -> tuple[ExecutionSnapshot, ...]:
+        """Return fresh snapshots in submission order."""
+
+        with self._lock:
+            return tuple(self._snapshot_locked(record) for record in self._records.values())
+
+    def read_result(self, request_id: str) -> AnalysisResult | None:
+        """Read a completed result as a new bounded envelope instance."""
+
+        with self._lock:
+            record = self._records.get(request_id)
+            result_path = None if record is None else record.result_path
+        if result_path is None:
+            return None
+
+        result = _decode_result(result_path)
+        if result.request_id != request_id:
+            raise SerialExecutionQueueError("resultado não corresponde ao request")
+        return result
+
+    def shutdown(
+        self,
+        *,
+        wait: bool = True,
+        timeout: float | None = None,
+    ) -> ShutdownReport:
+        """Close admission and interrupt queued work without killing the active process."""
+
+        if timeout is not None and timeout < 0:
+            raise ValueError("timeout deve ser não negativo")
+
+        interrupted: list[str] = []
+        with self._lock:
+            if not self._closed:
+                self._closed = True
+                for record in self._records.values():
+                    if record.state is ExecutionState.QUEUED:
+                        self._transition_locked(record, ExecutionState.INTERRUPTED)
+                        record.error_category = ErrorCategory.INTERRUPTION
+                        record.error_code = "QUEUE_SHUTDOWN"
+                        record.error_message = "tarefa não iniciada porque a fila foi encerrada"
+                        record.finished_at = _timestamp()
+                        interrupted.append(record.request_id)
+
+                if self._thread is not None and not self._shutdown_signal_sent:
+                    self._shutdown_signal_sent = True
+                    self._pending.put(None)
+            else:
+                interrupted = [
+                    record.request_id
+                    for record in self._records.values()
+                    if record.state is ExecutionState.INTERRUPTED
+                    and record.error_code == "QUEUE_SHUTDOWN"
+                ]
+            thread = self._thread
+
+        if wait and thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=timeout)
+
+        with self._lock:
+            active_id = self._active_request_id
+            active_state = None
+            if active_id is not None:
+                active_record = self._records.get(active_id)
+                active_state = None if active_record is None else active_record.state
+            stopped = thread is None or not thread.is_alive()
+            return ShutdownReport(
+                closed=True,
+                stopped=stopped,
+                interrupted_request_ids=tuple(interrupted),
+                active_request_id=active_id,
+                active_state=active_state,
+            )
+
+    def _snapshot_locked(self, record: _TaskRecord) -> ExecutionSnapshot:
+        # Rebuild Path values so callers never receive an object stored in a
+        # mutable internal record.  Paths themselves are immutable values.
+        return ExecutionSnapshot(
+            request_id=str(record.request_id),
+            operation=str(record.operation),
+            state=ExecutionState(record.state),
+            submitted_at=str(record.submitted_at),
+            started_at=None if record.started_at is None else str(record.started_at),
+            finished_at=None if record.finished_at is None else str(record.finished_at),
+            job_dir=Path(record.job_dir),
+            request_path=Path(record.request_path),
+            stdout_path=Path(record.stdout_path),
+            stderr_path=Path(record.stderr_path),
+            events_path=Path(record.events_path),
+            result_path=None if record.result_path is None else Path(record.result_path),
+            error_category=record.error_category,
+            error_code=None if record.error_code is None else str(record.error_code),
+            error_message=None
+            if record.error_message is None
+            else str(record.error_message),
+        )
+
+    def _transition_locked(self, record: _TaskRecord, target: ExecutionState) -> None:
+        record.state = transition(record.state, target)
+
+    def _worker_loop(self) -> None:
+        while True:
+            try:
+                request_id = self._pending.get()
+            except BaseException:
+                # Queue.get itself should not fail, but never let the
+                # coordinator silently die while a task is pending.
+                continue
+
+            if request_id is None:
+                self._pending.task_done()
+                return
+
+            try:
+                self._run_one(request_id)
+            except BaseException as exc:  # noqa: BLE001
+                self._handle_unexpected(request_id, exc)
+            finally:
+                with self._lock:
+                    if self._active_request_id == request_id:
+                        self._active_request_id = None
+                self._pending.task_done()
+
+    def _run_one(self, request_id: str) -> None:
+        with self._lock:
+            record = self._records.get(request_id)
+            if record is None or record.state is not ExecutionState.QUEUED:
+                return
+            if self._closed:
+                self._transition_locked(record, ExecutionState.INTERRUPTED)
+                record.error_category = ErrorCategory.INTERRUPTION
+                record.error_code = "QUEUE_SHUTDOWN"
+                record.error_message = "tarefa não iniciada porque a fila foi encerrada"
+                record.finished_at = _timestamp()
+                return
+
+            # E010 has no QUEUED -> FAILED edge.  Mark the execution attempt as
+            # RUNNING before Popen so launch failures can use RUNNING -> FAILED.
+            self._transition_locked(record, ExecutionState.RUNNING)
+            record.started_at = _timestamp()
+            self._active_request_id = request_id
+
+        try:
+            command = [
+                str(self.python_executable),
+                *self.worker_args,
+                "--events-path",
+                str(record.events_path),
+            ]
+            with record.stdout_path.open("xb") as stdout, record.stderr_path.open("xb") as stderr:
+                process = self._popen(
+                    command,
+                    cwd=str(self.worker_cwd),
+                    stdin=subprocess.PIPE,
+                    stdout=stdout,
+                    stderr=stderr,
+                    shell=False,
+                    text=False,
+                    **no_console_kwargs(),
+                )
+                process.communicate(input=record.request_wire)
+                return_code = process.returncode
+        except BaseException as exc:  # noqa: BLE001
+            category = self._classify(exc)
+            self._finish_error(
+                record,
+                category=category,
+                code="WORKER_LAUNCH_FAILED" if isinstance(exc, OSError) else "WORKER_EXECUTION_FAILED",
+                message="não foi possível iniciar ou aguardar o trabalhador",
+                details={"exception_type": type(exc).__name__},
+            )
+            return
+
+        if return_code is None:
+            self._finish_error(
+                record,
+                category=ErrorCategory.INTERNAL,
+                code="WORKER_EXIT_UNKNOWN",
+                message="o trabalhador não informou código de saída",
+            )
+            return
+
+        try:
+            result = _decode_result(record.stdout_path)
+        except SerialExecutionQueueError as exc:
+            self._finish_error(
+                record,
+                category=ErrorCategory.INTERRUPTION if return_code < 0 else ErrorCategory.INTERNAL,
+                code="WORKER_NO_RESULT"
+                if "não produziu resultado" in str(exc)
+                else "WORKER_OUTPUT_TOO_LARGE"
+                if "excede 64 KiB" in str(exc)
+                else "WORKER_OUTPUT_INVALID",
+                message="resultado do trabalhador inválido ou ausente",
+                target_state=ExecutionState.INTERRUPTED if return_code < 0 else ExecutionState.FAILED,
+                details={"return_code": return_code},
+            )
+            return
+
+        if result.request_id != record.request_id:
+            self._finish_error(
+                record,
+                category=ErrorCategory.INTERNAL,
+                code="WORKER_REQUEST_ID_MISMATCH",
+                message="resultado não corresponde ao request submetido",
+                details={"return_code": return_code},
+            )
+            return
+
+        if return_code < 0:
+            self._finish_error(
+                record,
+                category=ErrorCategory.INTERRUPTION,
+                code="WORKER_INTERRUPTED",
+                message="o trabalhador foi interrompido antes de concluir",
+                target_state=ExecutionState.INTERRUPTED,
+                details={"return_code": return_code},
+            )
+            return
+
+        if result.status == "cancelled":
+            # E015 never requests cancellation; accepting this would bypass
+            # E010's explicit CANCELLING transition.  E017 owns this path.
+            self._finish_error(
+                record,
+                category=ErrorCategory.INTERNAL,
+                code="WORKER_CANCELLED_UNEXPECTEDLY",
+                message="resultado cancelado sem pedido de cancelamento",
+                details={"return_code": return_code},
+            )
+            return
+
+        expected_code = 0 if result.status == "succeeded" else 1
+        if return_code != expected_code:
+            self._finish_error(
+                record,
+                category=ErrorCategory.INTERNAL,
+                code="WORKER_EXIT_STATUS_MISMATCH",
+                message="código de saída não corresponde ao status do resultado",
+                details={"return_code": return_code, "result_status": result.status},
+            )
+            return
+
+        if result.status == "succeeded":
+            self._finish_result(record, result, ExecutionState.SUCCEEDED)
+        else:
+            category, code, message = self._result_error_metadata(result)
+            self._finish_result(
+                record,
+                result,
+                ExecutionState.FAILED,
+                category=category,
+                code=code,
+                message=message,
+            )
+
+    def _handle_unexpected(self, request_id: str, exc: BaseException) -> None:
+        with self._lock:
+            record = self._records.get(request_id)
+            if record is None or record.state in _TERMINAL_STATES:
+                return
+            if record.state is ExecutionState.QUEUED:
+                # An internal coordinator fault cannot legally become FAILED
+                # directly from QUEUED.  Keep the E010 matrix intact.
+                self._transition_locked(record, ExecutionState.INTERRUPTED)
+                target_state = ExecutionState.INTERRUPTED
+            else:
+                target_state = ExecutionState.FAILED
+        self._finish_error(
+            record,
+            category=self._classify(exc),
+            code="QUEUE_INTERNAL_FAILURE",
+            message="falha interna na coordenação da fila",
+            target_state=target_state,
+            details={"exception_type": type(exc).__name__},
+        )
+
+    @staticmethod
+    def _classify(exc: BaseException) -> ErrorCategory:
+        try:
+            return classify_exception(exc)
+        except BaseException:
+            return ErrorCategory.INTERNAL
+
+    @staticmethod
+    def _result_error_metadata(
+        result: AnalysisResult,
+    ) -> tuple[ErrorCategory, str, str]:
+        value = result.metrics.get("error")
+        if isinstance(value, Mapping):
+            try:
+                error = ExecutionError.from_dict(value)
+                return error.category, error.code, error.message
+            except (ContractError, ValueError, TypeError):
+                pass
+        return (
+            ErrorCategory.INTERNAL,
+            "WORKER_FAILED",
+            "o trabalhador retornou uma falha sem erro tipado",
+        )
+
+    def _finish_result(
+        self,
+        record: _TaskRecord,
+        result: AnalysisResult,
+        target_state: ExecutionState,
+        *,
+        category: ErrorCategory | None = None,
+        code: str | None = None,
+        message: str | None = None,
+    ) -> None:
+        result_path: Path | None = record.job_dir / "result.json"
+        try:
+            result_path.write_bytes(result.to_json().encode("utf-8"))
+        except BaseException as exc:  # noqa: BLE001
+            result_path = None
+            category = self._classify(exc)
+            code = "RESULT_PERSISTENCE_FAILED"
+            message = "não foi possível persistir o resultado do trabalhador"
+            target_state = ExecutionState.FAILED
+
+        with self._lock:
+            if record.state not in _TERMINAL_STATES:
+                self._transition_locked(record, target_state)
+            record.result_path = result_path
+            record.error_category = category
+            record.error_code = None if code is None else _bounded_text(code, _MAX_ERROR_CODE)
+            record.error_message = None if message is None else _bounded_text(message)
+            record.finished_at = _timestamp()
+
+    def _finish_error(
+        self,
+        record: _TaskRecord,
+        *,
+        category: ErrorCategory,
+        code: str,
+        message: str,
+        target_state: ExecutionState = ExecutionState.FAILED,
+        details: Mapping[str, object] | None = None,
+    ) -> None:
+        result = _error_result(
+            record.request_id,
+            category=category,
+            code=code,
+            message=message,
+            details=details,
+        )
+        self._finish_result(
+            record,
+            result,
+            target_state,
+            category=category,
+            code=code,
+            message=message,
+        )
+
+
+__all__ = [
+    "DuplicateRequestError",
+    "ExecutionSnapshot",
+    "QueueClosedError",
+    "SerialExecutionQueue",
+    "SerialExecutionQueueError",
+    "ShutdownReport",
+]
