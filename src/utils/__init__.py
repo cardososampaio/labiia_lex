@@ -1,9 +1,6 @@
-"""
-Widget de Tooltip para CustomTkinter.
-Mostra uma pequena janela flutuante com texto explicativo ao passar o mouse.
-"""
-import customtkinter as ctk
-import tkinter as tk
+"""Optional tooltip widget with lazy GUI imports."""
+from __future__ import annotations
+
 from typing import Optional
 
 class CTkTooltip:
@@ -33,7 +30,7 @@ class CTkTooltip:
         self.text_color = text_color or "#333333" # Texto cinza escuro
         self.border_color = "#CCCCCC" # Borda cinza suave
         
-        self.tooltip_window: Optional[tk.Toplevel] = None
+        self.tooltip_window: Optional[object] = None
         self.id_after: Optional[str] = None
         
         # Eventos
@@ -53,6 +50,9 @@ class CTkTooltip:
         self.hide()
 
     def show(self):
+        import customtkinter as ctk
+        import tkinter as tk
+
         if self.tooltip_window:
             return
             

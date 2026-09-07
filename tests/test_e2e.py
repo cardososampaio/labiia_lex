@@ -11,6 +11,7 @@ from __future__ import annotations
 import inspect
 from pathlib import Path
 import re
+from unittest.mock import patch
 
 import pytest
 
@@ -139,11 +140,31 @@ class TestE2ERuntimeFixes:
         assert "getucenb" in source
         assert "corpus.uces" not in source
 
-    def test_build_corpus_uses_segment_text(self):
+    def test_build_corpus_delegates_to_core_parser(self, tmp_path):
         from src.ui.main_window import MainWindow
 
-        source = inspect.getsource(MainWindow._build_corpus_from_text)
-        assert "segment_text" in source
+        corpus = Corpus(parametres={"ucemethod": 1, "ucesize": 20})
+        db_path = tmp_path / "delegated_corpus.db"
+        corpus.connect(db_path)
+        window = MainWindow.__new__(MainWindow)
+        window.corpus = corpus
+        window._loaded_lexicon = None
+        text = "**** *doc\nTexto de teste."
+        try:
+            with patch("src.ui.main_window.build_corpus_from_text") as parser:
+                MainWindow._build_corpus_from_text(
+                    window,
+                    text,
+                    remove_numbers=True,
+                )
+            parser.assert_called_once_with(
+                corpus,
+                text,
+                True,
+                remove_numbers=True,
+            )
+        finally:
+            corpus.close()
 
     def test_statistics_mapping_uses_total_fields(self):
         from src.ui.main_window import MainWindow
