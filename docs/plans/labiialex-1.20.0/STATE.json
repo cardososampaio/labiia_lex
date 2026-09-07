@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E014",
+    "stage": "E016",
     "status": "pendente",
-    "last_integrated": "E013",
-    "next_action": "Concretizar E014 eventos e logs separados quando houver cota disponivel. E012/E013 integradas e revisadas; executor Luna atingiu limite. E008 continua pendente. Nunca consumir restauracao."
+    "last_integrated": "E015",
+    "next_action": "Concretizar E016: controle da árvore de processos no Windows, após revisar os contratos E014/E015. E008 permanece pendente. Nunca consumir restauração."
   },
   "stages": [
     {
@@ -254,10 +254,14 @@
       ],
       "task_path": "tasks/E014.md",
       "report_path": "reports/E014.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "6c0e9cb",
+        "validation": "133 passed in 78.06s; worker and dispatcher regressions"
+      },
+      "commit": "6c0e9cb",
+      "evidence": ["reports/E014.md"]
     },
     {
       "id": "E015",
@@ -269,10 +273,14 @@
       ],
       "task_path": "tasks/E015.md",
       "report_path": "reports/E015.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "5802437",
+        "validation": "10 próprios e 143 testes focados passaram; nenhuma execução R real"
+      },
+      "commit": "5802437",
+      "evidence": ["reports/E015.md"]
     },
     {
       "id": "E016",

@@ -22,9 +22,13 @@ Este documento separa comportamentos aprovados de interfaces que ainda não fora
 
 ## Interfaces ainda não implementadas
 
-A existência destes contratos no plano não significa que a interface já exista no produto. Os detalhes devem ser definidos e revisados nas etapas correspondentes, depois de conferidos os consumidores reais.
+A existência destes contratos no plano não significa que toda a supervisão já exista no produto. Os detalhes devem ser definidos e revisados nas etapas correspondentes, depois de conferidos os consumidores reais.
 
 - E010 corrigida: `ExecutionError` valida e lê/escreve dicionários; transporte em `AnalysisEvent.payload.error` e `AnalysisResult.metrics.error` com limite E009. `transition` verifica as transições declaradas e impede sair dos estados terminais. Isso ainda não está conectado ao executor/supervisor da aplicação. Ver `reports/E010.md`.
+- E012 implementada: `src/core/analysis_dispatch.py` registra 16 operações de corpus e cinco semânticas, consumidas pela janela. O despacho permanece síncrono e sem carregador persistido no trabalhador.
+- E013 implementada: `python -m src.core.analysis_worker` recebe uma solicitação UTF-8 limitada a 64 KiB por stdin e escreve um resultado E009 por stdout; operações reais falham explicitamente até existir carregamento de corpus persistido.
+- E014 implementada: stderr fica separado do resultado e um arquivo JSONL opcional transporta eventos E009 pequenos, correlacionados e sequenciados. Resultado stdout e código de saída são a autoridade quando o arquivo de eventos falha.
+- E015 implementada: `src/core/serial_execution_queue.py` coordena requests FIFO com no máximo um trabalhador por instância, mantendo stdout/stderr/eventos/resultados por tarefa. Pendências são interrompidas no shutdown; árvore e cancelamento ficam para E016/E017.
 - E012 implementada: `analysis_dispatch.py` registra 16 operações de corpus e cinco semânticas, consumidas pela UI. Ainda síncrono; matriz/estatísticas/halos permanecem em seus fluxos para migração posterior.
 - E013 implementada: `python -m src.core.analysis_worker`, request UTF-8 limitado a 64 KiB por stdin e resultado E009 por stdout; diagnóstico em stderr. Probe privado sem UI. Operações reais ainda retornam CORPUS_INPUT_UNAVAILABLE até carregar corpus persistido.
 - E014 implementada no trabalhador: `--events-path CAMINHO` cria

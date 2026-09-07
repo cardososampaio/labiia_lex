@@ -1,4 +1,4 @@
-# Retomada — próxima etapa E014
+# Retomada — E014 em execução
 
 ## Regra permanente
 
@@ -36,3 +36,11 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 ## Plano
 
 PLAN.md permanece aprovado, SHA-256 UTF-8/LF d863efd0d34d65e6015729ac8086a584d6b5f2f0746c1f0a48ef4b518ef0374c. Snapshot C:\Users\cardo\.codex\recovery\labiialex-1.20.0\approved-plan.md. Python + R e métodos científicos preservados. Este handoff substitui checkpoints antigos.
+
+## Retomada atual
+
+E014 está integrada na `main` em 6c0e9cb. E015 está integrada em 5802437. A regressão focada E009/E010/E014/E015 passou com 143 testes em 66.80s, exit 0; E014 também teve 27 testes de worker e 9 de dispatcher antes da integração. Não houve R/CHD real nem benchmark de corpus grande.
+
+Próxima etapa: E016, controle da árvore de processos no Windows. Ela deve ser concretizada antes do despacho do Luna Max e não pode matar processos externos. E017 tratará cancelamento. E008 permanece pendente de benchmark científico e watchdog.
+
+O usuário autorizou continuar em lote com Luna Max executor e Astra revisor, sem parar a cada etapa. Usar apenas a cota disponível; nunca chamar reset, restauração ou equivalente. Não fazer push.
