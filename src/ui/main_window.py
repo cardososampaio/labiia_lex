@@ -41,7 +41,8 @@ from .widgets.analysis_ribbon import AnalysisRibbonView
 from .widgets.guided_tour import GuidedTour, TourStep
 from .widgets.tooltip import CTkTooltip
 
-from ..core.corpus import Corpus, decouperlist
+from ..core.corpus import Corpus, CorpusError
+from ..core.corpus_builder import build_corpus_from_text
 from ..core.config_manager import ConfigManager
 from ..core.history import AnalysisHistory, HistoryError
 from ..core.language_profile import get_corpus_language, normalize_language
@@ -4569,12 +4570,11 @@ Dúvidas? Consulte a documentação.
 
     def _build_corpus_from_text(self, text: str, remove_numbers: bool = False):
         """
-        Constroi corpus a partir do texto.
-        
-        Processa o texto identificando:
-        - Linhas de comando (****) como UCIs
-        - Paragrafos segmentados em UCEs via corpus.segment_text()
-        - Palavras individuais
+        Constroi corpus a partir do texto usando o parser compartilhado do core.
+
+        A janela resolve o modo ativo e o lexico; o parser recebe ambos de
+        forma explicita para que o mesmo comportamento possa ser executado sem
+        importar CustomTkinter.
         """
         if self.corpus is not None and self.corpus.lexicon is None:
             self.corpus.lexicon = self._loaded_lexicon
@@ -4588,181 +4588,11 @@ Dúvidas? Consulte a documentação.
             else:
                 strict_mode = bool(config_obj.get("strict_iramuteq_clone", True))
 
-        lines = text.split('\n')
-        current_uci = None
-        current_txt_lines: List[str] = []
-        para_counter = -1  # IRaMuTeQ para_id is global across corpus.
-        strict_keep_default = "^a-zA-Z0-9àÀâÂäÄáÁåÅãéÉèÈêÊëËìÌîÎïÏíÍóÓòÒôÔöÖõÕøØùÙûÛüÜúÚçÇßœŒ’ñÑ.:,;!?'_-"
-        strict_keep_caract = str(
-            self.corpus.parametres.get("keep_caract", strict_keep_default)
-        ).strip()
-        if strict_keep_caract and not strict_keep_caract.startswith("^"):
-            strict_keep_caract = f"^{strict_keep_caract}"
-        strict_charact_pattern: Optional[str] = None
-        if strict_keep_caract:
-            strict_charact_pattern = f"[{strict_keep_caract}]+"
-        strict_expression_pairs: List[Tuple[str, str]] = []
-        if strict_mode and bool(self.corpus.parametres.get("expressions", 1)):
-            lexicon = getattr(self.corpus, "lexicon", None)
-            if lexicon is not None:
-                language_key = str(getattr(lexicon, "_language_key", "") or "portuguese")
-                exp_path = resolve_expression_path(language_key)
-                expressions_map = lexicon.load_expressions(exp_path)
-                if expressions_map:
-                    strict_expression_pairs = sorted(
-                        expressions_map.items(),
-                        key=lambda item: len(item[0]),
-                        reverse=True,
-                    )
-
-        def _strict_clean_chunk(chunk_text: str) -> str:
-            txt = str(chunk_text or "")
-
-            # buildcleans/dolower
-            txt = txt.lower()
-
-            # buildcleans/firstclean
-            txt = txt.replace("’", "'").replace("œ", "oe")
-            txt = (
-                txt.replace("...", " £$£ ")
-                .replace("?", " ? ")
-                .replace(".", " . ")
-                .replace("!", " ! ")
-                .replace(",", " , ")
-                .replace(";", " ; ")
-                .replace(":", " : ")
-                .replace("…", " £$£ ")
-            )
-
-            # buildcleans/docharact using keep_caract semantics from IRaMuTeQ:
-            # list_keep = "[" + keep_caract + "]+" then re.sub(list_keep, " ", txt)
-            if strict_charact_pattern:
-                try:
-                    txt = re.sub(strict_charact_pattern, " ", txt)
-                except re.error:
-                    # fallback to known-safe default regex used in strict mode
-                    safe_keep = strict_keep_default
-                    txt = re.sub(f"[{safe_keep}]+", " ", txt)
-
-            # buildcleans/make_expression
-            for source, target in strict_expression_pairs:
-                if source and source in txt:
-                    txt = txt.replace(source, target)
-
-            # buildcleans/doapos + buildcleans/dotiret
-            txt = txt.replace("'", " ")
-            txt = txt.replace("-", " ")
-
-            txt = " ".join(txt.split())
-            return txt
-
-        def _strict_make_uces(chunk_text: str) -> List[str]:
-            cleaned = _strict_clean_chunk(chunk_text)
-            if not cleaned:
-                return []
-            prepared = cleaned.split() + ["$"]
-            ucesize = max(1, int(self.corpus.parametres.get("ucesize", 40)))
-            max_len = ucesize + 15
-            ponctuation_espace = (
-                [' ', '']
-                if bool(self.corpus.parametres.get('keep_ponct', False))
-                else [' ', '.', '£$£', ';', '?', '!', ',', ':', '']
-            )
-            out: List[str] = []
-            found, texte_uce, suite = decouperlist(prepared, max_len, ucesize)
-            while found:
-                uce = " ".join([val for val in texte_uce if val not in ponctuation_espace]).strip()
-                if uce:
-                    out.append(uce)
-                found, texte_uce, suite = decouperlist(suite, max_len, ucesize)
-            uce = " ".join([val for val in texte_uce if val not in ponctuation_espace]).strip()
-            if uce:
-                out.append(uce)
-            return out
-
-        def _is_numeric_noise_token(token: str) -> bool:
-            """Remove residual token noise from PDF/OCR when number cleanup is enabled."""
-            tok = str(token or "").strip().lower()
-            if not tok:
-                return True
-            if re.search(r"\d", tok):
-                return True
-            if re.fullmatch(r"[ivxlcdm]{1,6}", tok):
-                return True
-            if len(tok) <= 1:
-                return True
-            if len(tok) <= 2 and tok not in {"ia", "ai", "uf", "br", "pt"}:
-                return True
-            return False
-
-        def _flush_current_txt() -> None:
-            nonlocal para_counter, current_txt_lines, current_uci
-            if current_uci is None or not current_txt_lines:
-                current_txt_lines = []
-                return
-
-            para_text = " ".join(current_txt_lines).strip()
-            current_txt_lines = []
-            if not para_text:
-                return
-
-            if strict_mode:
-                if not current_uci.paras:
-                    para_counter += 1
-                para_id = para_counter
-                segments = _strict_make_uces(para_text)
-                for segment in segments:
-                    uce = self.corpus.add_uce(current_uci.ident, para_id, segment)
-                    for token in segment.split():
-                        if remove_numbers and _is_numeric_noise_token(token):
-                            continue
-                        self.corpus.add_word(token, uce_id=uce.ident)
-                return
-
-            # Legacy parser keeps historical behavior.
-            segments = self.corpus.segment_text(para_text)
-            if not segments:
-                segments = [para_text]
-            for segment in segments:
-                seg = segment.strip()
-                if not seg:
-                    continue
-                para_counter += 1
-                uce = self.corpus.add_uce(current_uci.ident, para_counter, seg)
-                for token in re.findall(r'\b[a-zA-ZÀ-ÿ]+(?:_[a-zA-ZÀ-ÿ]+)*\b', seg.lower()):
-                    if remove_numbers and _is_numeric_noise_token(token):
-                        continue
-                    if len(token) > 2:
-                        self.corpus.add_word(token, uce_id=uce.ident)
-
-        for raw_line in lines:
-            line = raw_line.strip()
-            if line.startswith('****'):
-                _flush_current_txt()
-                current_uci = self.corpus.add_uci(line)
-                log.debug("Nova UCI identificada: %s", line)
-                continue
-
-            if line.startswith("-*") and current_uci is not None:
-                _flush_current_txt()
-                para_counter += 1
-                current_uci.paras.append(line.split()[0])
-                continue
-
-            if line and current_uci is not None:
-                current_txt_lines.append(line)
-
-        _flush_current_txt()
-
-        if len(self.corpus.ucis) == 0:
-            current_uci = self.corpus.add_uci("**** *doc_1")
-            current_txt_lines = [line.strip() for line in lines if line.strip()]
-            _flush_current_txt()
-        log.info(
-            "Construcao do corpus concluida: %s UCIs, %s UCEs, %s formas",
-            self.corpus.getucinb(),
-            self.corpus.getucenb(),
-            self.corpus.getwordnb(),
+        build_corpus_from_text(
+            self.corpus,
+            text,
+            strict_mode,
+            remove_numbers=remove_numbers,
         )
 
     def _build_corpus_snapshot_text(self) -> str:
