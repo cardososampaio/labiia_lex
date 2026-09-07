@@ -22,10 +22,10 @@
     "cadence": "uma etapa por rodada"
   },
   "current": {
-    "stage": "E011",
-    "status": "em_revisao",
-    "last_integrated": "E007",
-    "next_action": "E009 e E010 corrigidas e revisadas. Corrigir E011: extrair parser da UI, respeitar strict/legacy e demonstrar equivalência. E008 continua sem benchmark. Luna revisor atingiu limite; preservar checkpoint sem resets."
+    "stage": "E012",
+    "status": "pendente",
+    "last_integrated": "E011",
+    "next_action": "Extrair o despacho de análises da interface na E012, mantendo E008 pendente de benchmark e sem consumir créditos de restauração."
   },
   "stages": [
     {
@@ -197,9 +197,9 @@
       ],
       "task_path": "tasks/E011.md",
       "report_path": "reports/E011.md",
-      "status": "em_revisao",
-      "review": {"status": "reaberta: dependência da UI e modo legacy ignorado", "evidence": "reports/E011.md"},
-      "commit": "0754c4a9e8ad7ebee5809ae6793e8077470ade7f",
+      "status": "integrada",
+      "review": {"status": "correção Luna Max revisada por Astra; comparação independente e 137 testes", "evidence": "reports/E011.md"},
+      "commit": "0930a40",
       "evidence": ["reports/E011.md", "tests/test_corpus_builder.py"]
     },
     {
