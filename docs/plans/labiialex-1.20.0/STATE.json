@@ -25,7 +25,7 @@
     "stage": "E016",
     "status": "pendente",
     "last_integrated": "E015",
-    "next_action": "Concretizar E016: controle da árvore de processos no Windows, após revisar os contratos E014/E015. E008 permanece pendente. Nunca consumir restauração."
+    "next_action": "Concretizar E016: controle da árvore de processos no Windows. O despacho do Luna Max atingiu o limite da sessão sem alterar E016; retomar daqui sem consumir restauração. E008 permanece pendente."
   },
   "stages": [
     {
