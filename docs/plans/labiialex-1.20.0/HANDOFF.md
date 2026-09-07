@@ -1,39 +1,38 @@
-# Retomada — E012 em execução
+# Retomada — próxima etapa E014
 
 ## Regra permanente
 
-NUNCA consumir créditos de restauração, por ferramenta, API, interface, script ou subagente. Reservas e resets são decisão exclusiva do usuário. Pedidos para continuar ou gastar a cota não autorizam restauração. Ao atingir limite real, preservar o estado e parar.
+NUNCA consumir créditos de restauração por ferramenta, API, interface, script ou subagente. Reservas e resets pertencem exclusivamente ao usuário. Pedido para continuar, gastar cota ou esgotar a sessão nunca autoriza restauração.
 
-## Estado confirmado
+## Estado integrado
 
-- Plano aprovado: 96 etapas para 1.20.0; VERSION permanece 1.10.1.
-- E001–E007 integradas. E008 pendente: pré-voo realizado, benchmark científico com watchdog ainda não executado. Não afirmar metas de memória/tempo atingidas.
-- E009 corrigida: contratos JSON validados. E010 corrigida: estados e categorias de erro. Ver relatórios respectivos.
-- E011 corrigida pelo Luna Max, integrada em main no commit 0930a40. Parser sem UI, strict/legacy preservados; comparação independente com original em quatro cenários. Suíte ampliada canônica: 137 passed in 8.23s. Revisão Astra; não há parecer secundário Luna da E011.
-- E012: Luna Max recebeu extração do despacho para registro único sem dependência gráfica. Revisar paridade de parâmetros e integração real com UI antes de aceitar.
-- Autorização atual: prosseguir sequencialmente com Luna Max executor e Astra revisor, sem parar após cada etapa, usando apenas cota disponível. Sem push.
+- Plano: 96 etapas principais para 1.20.0. Produto atual ainda 1.10.1.
+- E001–E007 integradas. E008 pendente de benchmark científico com watchdog; não afirmar ganho de desempenho medido.
+- E009, E010 e E011 corrigidas e integradas. Ver relatórios individuais.
+- E012: commit 322e213, registro de 16 análises de corpus e cinco semânticas extraído para core e consumido pela janela. Paridade de chamadas/contexto corrigida e verificada contra AST original. Estatísticas E064, matriz E081 e reexecução de halos até E063 permanecem como consumidores futuros.
+- E013: commit 2160283, entrada python -m src.core.analysis_worker, protocolo E009/E010 limitado e UTF-8, diagnóstico privado sem UI. Não executa análises reais ainda: elas retornam CORPUS_INPUT_UNAVAILABLE até carregamento persistido.
+- Integração canônica por fast-forward da branch codex/e012-dispatch. Código testado: 242 passed, 1 skipped in 79.92s, exit 0, suíte conjunta na worktree. py_compile e diff-check passaram. Não confundir com benchmark R/CHD.
+- Luna implementou; Astra revisou, encontrou/corrigiu via executor regressões de contexto e protocolo, executou testes independentes e finalizou documentação/commits. O executor E012 atingiu limite antes da devolutiva final; E013 entregou sua devolutiva. Nenhum reset.
 
-## Próxima ação
+## Próxima ação exata
 
-1. Conferir STATE.json, git status e worktrees; localizar trabalho parcial E012 antes de iniciar outro executor.
-2. E012 parte de main eeaff09; executor solicitado na branch codex/e012-dispatch em nova worktree. Não assumir commit pronto. Consultar agente implement_e012 ou arquivos/diff reais.
-3. Comparar despacho anterior em src/ui/main_window.py com novo núcleo: todos os tipos, parâmetros/defaults, executor R configurado, paths e metadados. UI conserva apresentação/histórico/agendamento.
-4. Executar testes focados e integrar somente arquivos revisados em main. Atualizar STATE/relatório/handoff.
-5. Concretizar E013 (entrada do trabalhador sem UI) a partir da API entregue pela E012; depois E014 eventos/logs, conforme PLAN. Fichas futuras são rascunhos.
+1. Retomar E014 quando houver cota disponível, usando Luna Max executor e Astra revisor. Autorização do usuário permite lote sequencial sem parada por etapa. Não fazer push.
+2. Concretizar tasks/E014.md com a API real E013: eventos estruturados separados de logs/saída de bibliotecas e R. Atualmente stdout carrega resultado final; stderr diagnóstico. Não anunciar eventos/progresso, fila, supervisor ou controle de árvore como implementados.
+3. E015 fila serial; E016 árvore de processos; E017 cancelamento, conforme PLAN. Fichas futuras são rascunhos e exigem escopo/testes concretos antes do despacho.
+4. E008 segue pendente; preservá-la explicitamente até baseline real e watchdog. As etapas posteriores não provam melhorias de tempo/memória.
 
-## Preservação e caminhos
+## Caminhos e preservação
 
-- Canônica: C:\Users\cardo\Desktop\labiia_lex. Terminar em main, HEAD == main, main.py visível e VERSION correta.
-- Alterações pessoais: config.json; exclusão de history/analysis_history.json; pastas Artigo metodológico, IAtexto e Corpus para testes. Não incluir em commits nem restaurar a exclusão.
-- config.json SHA-256 observado: 4ff5ca392bec859b0f0a3de20def1c2ad855c555c6d1433874d837a9d864575f.
-- Correção documental anterior não commitada: reports/E005.md (104 distribuições Python, 42 pacotes R). Preservar.
-- Backup: C:\Users\cardo\.codex\recovery\labiialex-1.20.0\e001-20260905T181022Z.
-- Worktrees antigas labiialex-1.20.0 e labiialex-contracts-review não são fontes atuais automaticamente; branches divergiram por cherry-picks.
+- Canônica: C:\Users\cardo\Desktop\labiia_lex, main, main.py visível. VERSION 1.10.1 até etapa de versão prevista.
+- Worktree recente: C:\Users\cardo\.codex\worktrees\labiialex-e012-dispatch, branch codex/e012-dispatch. Após integração, main pode estar adiante por checkpoint documental: conferir antes de continuar.
+- Worktrees antigas labiialex-1.20.0 e labiialex-contracts-review não são fontes atuais automaticamente.
+- Pessoais preservados: config.json, exclusão history/analysis_history.json, Artigo metodológico, IAtexto e Corpus para testes. Não restaurar a exclusão nem incluir conteúdo pessoal no Git.
+- config.json SHA-256: 4ff5ca392bec859b0f0a3de20def1c2ad855c555c6d1433874d837a9d864575f.
+- Alteração documental anterior não commitada: reports/E005.md (104 distribuições Python e 42 pacotes R). Preservar.
 - Python: C:\Users\cardo\Desktop\labiia_lex\venv\Scripts\python.exe; PYTEST_DISABLE_PLUGIN_AUTOLOAD=1.
-- Corpus para testes: 59 arquivos em quatro grupos. Não versionar conteúdo nem deduplicar silenciosamente.
+- Corpus para testes: 59 arquivos em quatro grupos. Não versionar textos nem deduplicar silenciosamente.
+- Backup inicial: C:\Users\cardo\.codex\recovery\labiialex-1.20.0\e001-20260905T181022Z.
 
-## Plano e evidências
+## Plano
 
-PLAN.md conserva o plano aprovado. SHA-256 UTF-8/LF: d863efd0d34d65e6015729ac8086a584d6b5f2f0746c1f0a48ef4b518ef0374c. Snapshot: C:\Users\cardo\.codex\recovery\labiialex-1.20.0\approved-plan.md.
-
-Consultar relatórios individuais para evidência histórica; este arquivo substitui instruções antigas de retomada. Python + R, métodos científicos e UI permanecem preservados; desempenho exige medição posterior.
+PLAN.md permanece aprovado, SHA-256 UTF-8/LF d863efd0d34d65e6015729ac8086a584d6b5f2f0746c1f0a48ef4b518ef0374c. Snapshot C:\Users\cardo\.codex\recovery\labiialex-1.20.0\approved-plan.md. Python + R e métodos científicos preservados. Este handoff substitui checkpoints antigos.

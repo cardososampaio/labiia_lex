@@ -4,9 +4,9 @@
   "current_product": "1.10.1",
   "paths": {
     "canonical": "C:\\Users\\cardo\\Desktop\\labiia_lex",
-    "worktree": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-1.20.0",
+    "worktree": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-e012-dispatch",
     "plan_source": "C:\\Users\\cardo\\.codex\\recovery\\labiialex-1.20.0\\approved-plan.md",
-    "documents": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-1.20.0\\docs\\plans\\labiialex-1.20.0"
+    "documents": "C:\\Users\\cardo\\Desktop\\labiia_lex\\docs\\plans\\labiialex-1.20.0"
   },
   "base_product_commit": "2cb6d9e03e6d296bcef59a341de4b288e4362a50",
   "plan": {
@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E012",
-    "status": "em execucao",
-    "last_integrated": "E011",
-    "next_action": "Luna Max implementa E012 em worktree isolada; Astra revisa antes de integrar e prosseguir E013. E008 permanece pendente. Nunca consumir restauracao."
+    "stage": "E014",
+    "status": "pendente",
+    "last_integrated": "E013",
+    "next_action": "Concretizar E014 eventos e logs separados quando houver cota disponivel. E012/E013 integradas e revisadas; executor Luna atingiu limite. E008 continua pendente. Nunca consumir restauracao."
   },
   "stages": [
     {
@@ -212,10 +212,16 @@
       ],
       "task_path": "tasks/E012.md",
       "report_path": "reports/E012.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "322e213",
+        "validation": "242 passed, 1 skipped; suite conjunta na worktree, exit 0"
+      },
+      "commit": "322e213",
+      "evidence": [
+        "reports/E012.md"
+      ]
     },
     {
       "id": "E013",
@@ -227,10 +233,16 @@
       ],
       "task_path": "tasks/E013.md",
       "report_path": "reports/E013.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "2160283",
+        "validation": "242 passed, 1 skipped; suite conjunta na worktree, exit 0"
+      },
+      "commit": "2160283",
+      "evidence": [
+        "reports/E013.md"
+      ]
     },
     {
       "id": "E014",

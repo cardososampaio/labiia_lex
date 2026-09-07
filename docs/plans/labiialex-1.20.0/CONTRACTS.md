@@ -18,14 +18,15 @@ Este documento separa comportamentos aprovados de interfaces que ainda não fora
 
 ## Interface implementada na E009
 
-`src/core/execution_contracts.py` define `AnalysisRequest`, `AnalysisEvent`, `AnalysisResult` e `ArtifactRef`, todos com conversão para dicionário; os três envelopes têm `to_json`, `from_dict` e `from_json`. Schema 1, IDs de correlação obrigatórios na leitura, timestamp com timezone, JSON determinístico e limite de 64 KiB UTF-8. Dados grandes devem ser referenciados por artefatos. Esses contratos ainda não estão conectados ao supervisor ou à UI. Ver `reports/E009.md` para correção e validação; categorias de erro e integração com estados continuam em revisão E010.
+`src/core/execution_contracts.py` define `AnalysisRequest`, `AnalysisEvent`, `AnalysisResult` e `ArtifactRef`, todos com conversão para dicionário; os três envelopes têm `to_json`, `from_dict` e `from_json`. Schema 1, IDs de correlação obrigatórios na leitura, timestamp com timezone, JSON determinístico e limite de 64 KiB UTF-8. Dados grandes devem ser referenciados por artefatos. Esses contratos ainda não estão conectados ao supervisor ou à UI. Ver `reports/E009.md` para correção e validação; categorias de erro foram corrigidas na E010; integração completa com o supervisor continua futura.
 
 ## Interfaces ainda não implementadas
 
 A existência destes contratos no plano não significa que a interface já exista no produto. Os detalhes devem ser definidos e revisados nas etapas correspondentes, depois de conferidos os consumidores reais.
 
 - E010 corrigida: `ExecutionError` valida e lê/escreve dicionários; transporte em `AnalysisEvent.payload.error` e `AnalysisResult.metrics.error` com limite E009. `transition` verifica as transições declaradas e impede sair dos estados terminais. Isso ainda não está conectado ao executor/supervisor da aplicação. Ver `reports/E010.md`.
-- Entrada do processo trabalhador e árvore de processos no Windows — previstas para E013 e E016; nenhum entrypoint novo é declarado nesta documentação.
+- E012 implementada: `analysis_dispatch.py` registra 16 operações de corpus e cinco semânticas, consumidas pela UI. Ainda síncrono; matriz/estatísticas/halos permanecem em seus fluxos para migração posterior.
+- E013 implementada: `python -m src.core.analysis_worker`, request UTF-8 limitado a 64 KiB por stdin e resultado E009 por stdout; diagnóstico em stderr. Probe privado sem UI. Operações reais ainda retornam CORPUS_INPUT_UNAVAILABLE até carregar corpus persistido. Eventos/logs e árvore Windows permanecem para E014/E016.
 - Estados, cancelamento, orçamento de memória/disco e publicação atômica de artefatos — previstos para E010, E017–E019; sem API inventada nesta E002.
 - Esquema SQLite, acesso por partes, índices, revisões e cache persistente — previstos para E021–E030; tabelas e migrações ainda não foram desenhadas.
 - Consumidores de importação e análise, despachos e caminhos exatos — dependem do inventário E003; esta documentação não classifica arquivos por nome.
