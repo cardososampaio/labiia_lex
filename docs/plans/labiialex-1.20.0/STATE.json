@@ -19,13 +19,13 @@
     "executor": "gpt-5.6-luna",
     "reasoning_effort": "max",
     "reviewer": "Astra",
-    "cadence": "uma etapa por rodada"
+    "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
     "stage": "E012",
-    "status": "pendente",
+    "status": "em execucao",
     "last_integrated": "E011",
-    "next_action": "Extrair o despacho de análises da interface na E012, mantendo E008 pendente de benchmark e sem consumir créditos de restauração."
+    "next_action": "Luna Max implementa E012 em worktree isolada; Astra revisa antes de integrar e prosseguir E013. E008 permanece pendente. Nunca consumir restauracao."
   },
   "stages": [
     {
