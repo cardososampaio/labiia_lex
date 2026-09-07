@@ -22,10 +22,10 @@
     "cadence": "uma etapa por rodada"
   },
   "current": {
-    "stage": "E010",
+    "stage": "E011",
     "status": "em_revisao",
     "last_integrated": "E007",
-    "next_action": "E009 corrigida e revisada. Corrigir E010 (ambiente/serialização de erros) e E011 (extração real do parser e equivalência) antes da E012; E008 continua sem benchmark. Nunca consumir créditos de restauração."
+    "next_action": "E009 e E010 corrigidas e revisadas. Corrigir E011: extrair parser da UI, respeitar strict/legacy e demonstrar equivalência. E008 continua sem benchmark. Luna revisor atingiu limite; preservar checkpoint sem resets."
   },
   "stages": [
     {
@@ -182,9 +182,9 @@
       ],
       "task_path": "tasks/E010.md",
       "report_path": "reports/E010.md",
-      "status": "em_revisao",
-      "review": {"status": "reaberta: RNotFoundError classificado incorretamente", "evidence": "reports/E010.md"},
-      "commit": "0754c4a9e8ad7ebee5809ae6793e8077470ade7f",
+      "status": "integrada",
+      "review": {"status": "correção Luna Max revisada por Astra; segundo Luna sem parecer por limite; 105 testes passando", "evidence": "reports/E010.md"},
+      "commit": "7ab085ac7567e9787107fd32bc1a7a90e280d713",
       "evidence": ["reports/E010.md", "tests/test_execution_state.py"]
     },
     {

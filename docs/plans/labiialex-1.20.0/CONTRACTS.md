@@ -24,7 +24,7 @@ Este documento separa comportamentos aprovados de interfaces que ainda não fora
 
 A existência destes contratos no plano não significa que a interface já exista no produto. Os detalhes devem ser definidos e revisados nas etapas correspondentes, depois de conferidos os consumidores reais.
 
-- Categorias de erro e integração dos estados com os envelopes — E010 em revisão; os contratos E009 estão descritos acima.
+- E010 corrigida: `ExecutionError` valida e lê/escreve dicionários; transporte em `AnalysisEvent.payload.error` e `AnalysisResult.metrics.error` com limite E009. `transition` verifica as transições declaradas e impede sair dos estados terminais. Isso ainda não está conectado ao executor/supervisor da aplicação. Ver `reports/E010.md`.
 - Entrada do processo trabalhador e árvore de processos no Windows — previstas para E013 e E016; nenhum entrypoint novo é declarado nesta documentação.
 - Estados, cancelamento, orçamento de memória/disco e publicação atômica de artefatos — previstos para E010, E017–E019; sem API inventada nesta E002.
 - Esquema SQLite, acesso por partes, índices, revisões e cache persistente — previstos para E021–E030; tabelas e migrações ainda não foram desenhadas.
