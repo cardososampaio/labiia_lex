@@ -26,7 +26,24 @@ A existência destes contratos no plano não significa que a interface já exist
 
 - E010 corrigida: `ExecutionError` valida e lê/escreve dicionários; transporte em `AnalysisEvent.payload.error` e `AnalysisResult.metrics.error` com limite E009. `transition` verifica as transições declaradas e impede sair dos estados terminais. Isso ainda não está conectado ao executor/supervisor da aplicação. Ver `reports/E010.md`.
 - E012 implementada: `analysis_dispatch.py` registra 16 operações de corpus e cinco semânticas, consumidas pela UI. Ainda síncrono; matriz/estatísticas/halos permanecem em seus fluxos para migração posterior.
-- E013 implementada: `python -m src.core.analysis_worker`, request UTF-8 limitado a 64 KiB por stdin e resultado E009 por stdout; diagnóstico em stderr. Probe privado sem UI. Operações reais ainda retornam CORPUS_INPUT_UNAVAILABLE até carregar corpus persistido. Eventos/logs e árvore Windows permanecem para E014/E016.
+- E013 implementada: `python -m src.core.analysis_worker`, request UTF-8 limitado a 64 KiB por stdin e resultado E009 por stdout; diagnóstico em stderr. Probe privado sem UI. Operações reais ainda retornam CORPUS_INPUT_UNAVAILABLE até carregar corpus persistido.
+- E014 implementada no trabalhador: `--events-path CAMINHO` cria
+  exclusivamente um arquivo JSONL de `AnalysisEvent`, sem sobrescrever um
+  caminho existente. Cada linha é um envelope E009 independente, correlacionado
+  pelo `request_id` e com `payload.sequence` monotônica dentro da execução;
+  início, progresso e evento terminal usam `event_type` `started`, `progress`,
+  `completed` ou `failed`. O callback `(int, str)` do dispatcher continua sendo
+  o adaptador de progresso e suas falhas são latched pelo trabalhador antes do
+  resultado final.
+- A fronteira de canais é deliberada: stdin carrega apenas o request; stdout
+  carrega exatamente um `AnalysisResult` (ou fica vazio em erro de protocolo);
+  stderr carrega diagnóstico, logging e ruído de Python/bibliotecas; o arquivo
+  JSONL opcional carrega somente `AnalysisEvent`. Durante a execução, stdout
+  também é isolado no nível de file descriptor para que `print` e writes
+  nativos não corrompam o resultado. Um erro de abrir, escrever ou fechar o
+  arquivo produz resultado `failed` e exit 1. O resultado stdout/exit é a
+  autoridade quando uma falha de I/O ocorre depois de um evento terminal já
+  escrito; E014 não implementa transação de eventos.
 - Estados, cancelamento, orçamento de memória/disco e publicação atômica de artefatos — previstos para E010, E017–E019; sem API inventada nesta E002.
 - Esquema SQLite, acesso por partes, índices, revisões e cache persistente — previstos para E021–E030; tabelas e migrações ainda não foram desenhadas.
 - Consumidores de importação e análise, despachos e caminhos exatos — dependem do inventário E003; esta documentação não classifica arquivos por nome.

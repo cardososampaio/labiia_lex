@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import io
+import errno
 import os
 from pathlib import Path
 import subprocess
@@ -13,6 +14,7 @@ import pytest
 
 from src.core.execution_contracts import (
     MAX_ENVELOPE_BYTES,
+    AnalysisEvent,
     AnalysisRequest,
     AnalysisResult,
     ArtifactRef,
@@ -21,6 +23,23 @@ from src.core import analysis_worker
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+NOISY_EXECUTION_SCRIPT = """
+import logging
+import os
+from src.core import analysis_worker as worker
+
+_original = worker.execute_request
+
+def _noisy(request, *, progress_callback=None):
+    print('{\"fake\":\"python stdout\"}')
+    logging.getLogger('e014-test').warning('{\"fake\":\"logging\"}')
+    os.write(1, b'{\"fake\":\"native stdout\"}\\n')
+    return _original(request, progress_callback=progress_callback)
+
+worker.execute_request = _noisy
+raise SystemExit(worker.main())
+"""
 
 
 def _guarded_pythonpath(tmp_path: Path) -> str:
@@ -52,6 +71,7 @@ def _run_worker(
     payload: bytes,
     *,
     pythonioencoding: str | None = None,
+    args: tuple[str, ...] = (),
 ) -> subprocess.CompletedProcess[bytes]:
     environment = os.environ.copy()
     environment["PYTHONPATH"] = _guarded_pythonpath(tmp_path)
@@ -59,7 +79,31 @@ def _run_worker(
     if pythonioencoding is not None:
         environment["PYTHONIOENCODING"] = pythonioencoding
     return subprocess.run(
-        [sys.executable, "-m", "src.core.analysis_worker"],
+        [sys.executable, "-m", "src.core.analysis_worker", *args],
+        cwd=REPO_ROOT,
+        env=environment,
+        input=payload,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=15,
+        check=False,
+    )
+
+
+def _run_worker_script(
+    tmp_path: Path,
+    payload: bytes,
+    script: str,
+    *,
+    args: tuple[str, ...] = (),
+) -> subprocess.CompletedProcess[bytes]:
+    """Run the real worker process with a narrow in-process noise shim."""
+
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = _guarded_pythonpath(tmp_path)
+    environment["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+    return subprocess.run(
+        [sys.executable, "-c", script, *args],
         cwd=REPO_ROOT,
         env=environment,
         input=payload,
@@ -129,6 +173,269 @@ def test_worker_result_is_utf8_even_when_console_encoding_is_legacy(
     assert process.returncode == 0, process.stderr.decode("utf-8", errors="replace")
     result = _result(process)
     assert result.request_id == request.request_id
+
+
+def test_worker_probe_events_are_bounded_correlated_and_separate_from_result(
+    tmp_path: Path,
+) -> None:
+    request = AnalysisRequest(
+        operation="__worker_probe__",
+        request_id="requisição-eventos-漢字",
+        created_at="2026-09-07T12:00:00Z",
+    )
+    events_path = tmp_path / "events.jsonl"
+
+    process = _run_worker(
+        tmp_path,
+        request.to_json().encode("utf-8"),
+        pythonioencoding="cp1252",
+        args=("--events-path", str(events_path)),
+    )
+
+    assert process.returncode == 0, process.stderr.decode("utf-8", errors="replace")
+    result = _result(process)
+    assert result.request_id == request.request_id
+    assert process.stderr == b""
+    lines = events_path.read_bytes().splitlines()
+    assert lines
+    events = [AnalysisEvent.from_json(line.decode("utf-8")) for line in lines]
+    assert [event.request_id for event in events] == [request.request_id] * len(events)
+    assert [event.payload["sequence"] for event in events] == list(range(1, len(events) + 1))
+    assert len({event.event_id for event in events}) == len(events)
+    assert events[0].event_type == "started"
+    assert any(event.event_type == "progress" for event in events)
+    assert events[-1].event_type == "completed"
+    assert events[-1].payload["result_id"] == result.result_id
+    assert all(len(line) <= MAX_ENVELOPE_BYTES for line in lines)
+    assert process.stdout.count(b"\n") == 1
+
+
+def test_worker_events_path_refuses_existing_file_without_overwriting(
+    tmp_path: Path,
+) -> None:
+    request = AnalysisRequest(
+        operation="__worker_probe__",
+        request_id="existing-events",
+        created_at="2026-09-07T12:00:00Z",
+    )
+    events_path = tmp_path / "events.jsonl"
+    original = b"existing bytes\n"
+    events_path.write_bytes(original)
+
+    process = _run_worker(
+        tmp_path,
+        request.to_json().encode("utf-8"),
+        args=("--events-path", str(events_path)),
+    )
+
+    assert process.returncode == 1
+    result = _result(process)
+    assert result.request_id == request.request_id
+    assert _error(result)["code"] == "EVENTS_PATH_EXISTS"
+    assert b"EVENTS_PATH_EXISTS" in process.stderr
+    assert events_path.read_bytes() == original
+
+
+def test_worker_invalid_events_parent_returns_bounded_result_failure(
+    tmp_path: Path,
+) -> None:
+    request = AnalysisRequest(
+        operation="__worker_probe__",
+        request_id="invalid-events-parent",
+        created_at="2026-09-07T12:00:00Z",
+    )
+    events_path = tmp_path / "missing" / "events.jsonl"
+
+    process = _run_worker(
+        tmp_path,
+        request.to_json().encode("utf-8"),
+        args=("--events-path", str(events_path)),
+    )
+
+    assert process.returncode == 1
+    result = _result(process)
+    assert _error(result)["code"] == "EVENTS_PATH_OPEN_FAILED"
+    assert b"EVENTS_PATH_OPEN_FAILED" in process.stderr
+    assert not events_path.exists()
+
+
+def test_worker_invalid_request_with_events_path_does_not_create_event_stream(
+    tmp_path: Path,
+) -> None:
+    events_path = tmp_path / "events.jsonl"
+
+    process = _run_worker(
+        tmp_path,
+        b"not-json",
+        args=("--events-path", str(events_path)),
+    )
+
+    assert process.returncode == 2
+    assert process.stdout == b""
+    assert b"INVALID_REQUEST" in process.stderr
+    assert not events_path.exists()
+
+
+def test_worker_redirects_python_and_native_stdout_noise_to_stderr(
+    tmp_path: Path,
+) -> None:
+    request = AnalysisRequest(
+        operation="__worker_probe__",
+        request_id="noise-request",
+        created_at="2026-09-07T12:00:00Z",
+    )
+    events_path = tmp_path / "noise-events.jsonl"
+
+    process = _run_worker_script(
+        tmp_path,
+        request.to_json().encode("utf-8"),
+        NOISY_EXECUTION_SCRIPT,
+        args=("--events-path", str(events_path)),
+    )
+
+    assert process.returncode == 0, process.stderr.decode("utf-8", errors="replace")
+    result = _result(process)
+    assert result.request_id == request.request_id
+    stderr = process.stderr.decode("utf-8")
+    assert "python stdout" in stderr
+    assert "native stdout" in stderr
+    assert "logging" in stderr
+    assert process.stdout.count(b"\n") == 1
+    events = [AnalysisEvent.from_json(line.decode("utf-8")) for line in events_path.read_bytes().splitlines()]
+    assert all("fake" not in event.to_json() for event in events)
+    assert events[-1].payload["result_id"] == result.result_id
+
+
+def test_worker_redirects_noise_to_stderr_without_events_path(tmp_path: Path) -> None:
+    request = AnalysisRequest(
+        operation="__worker_probe__",
+        request_id="noise-without-events",
+        created_at="2026-09-07T12:00:00Z",
+    )
+
+    process = _run_worker_script(
+        tmp_path,
+        request.to_json().encode("utf-8"),
+        NOISY_EXECUTION_SCRIPT,
+    )
+
+    assert process.returncode == 0, process.stderr.decode("utf-8", errors="replace")
+    result = _result(process)
+    assert result.request_id == request.request_id
+    assert b"python stdout" in process.stderr
+    assert b"native stdout" in process.stderr
+    assert b"logging" in process.stderr
+
+
+def _binary_stream(target: io.BytesIO):
+    class _BinaryStream:
+        def __init__(self, value: io.BytesIO) -> None:
+            self.buffer = value
+
+    return _BinaryStream(target)
+
+
+def test_main_event_write_failure_is_latched_as_failed_result(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = AnalysisRequest(
+        operation="__worker_probe__",
+        request_id="event-write-failure",
+        created_at="2026-09-07T12:00:00Z",
+    )
+    output = io.BytesIO()
+    diagnostics = io.BytesIO()
+    event_path = tmp_path / "events.jsonl"
+    original_emit = analysis_worker.EventStream.emit
+
+    def fail_progress(self, event_type, payload=None):
+        if event_type == analysis_worker.EVENT_PROGRESS:
+            raise analysis_worker.EventStreamError(
+                "EVENTS_PATH_WRITE_FAILED", "write", "falha simulada"
+            )
+        return original_emit(self, event_type, payload)
+
+    monkeypatch.setattr(analysis_worker, "read_request", lambda: request)
+    monkeypatch.setattr(analysis_worker.EventStream, "emit", fail_progress)
+    monkeypatch.setattr(analysis_worker.sys, "stdout", _binary_stream(output))
+    monkeypatch.setattr(analysis_worker.sys, "stderr", _binary_stream(diagnostics))
+
+    exit_code = analysis_worker.main(["--events-path", str(event_path)])
+
+    result = AnalysisResult.from_json(output.getvalue().decode("utf-8"))
+    assert exit_code == 1
+    assert result.status == "failed"
+    assert _error(result)["code"] == "EVENTS_PATH_WRITE_FAILED"
+    assert b"EVENTS_PATH_WRITE_FAILED" in diagnostics.getvalue()
+    events = [AnalysisEvent.from_json(line.decode("utf-8")) for line in event_path.read_bytes().splitlines()]
+    assert [event.event_type for event in events] == ["started"]
+
+
+def test_main_close_failure_cannot_leave_succeeded_result(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = AnalysisRequest(
+        operation="__worker_probe__",
+        request_id="event-close-failure",
+        created_at="2026-09-07T12:00:00Z",
+    )
+    output = io.BytesIO()
+    diagnostics = io.BytesIO()
+    event_path = tmp_path / "events.jsonl"
+    original_close = analysis_worker.EventStream.close
+    successful = AnalysisResult(
+        request_id=request.request_id,
+        status="succeeded",
+        metrics={"probe": "test"},
+    )
+
+    def close_then_fail(self):
+        original_close(self)
+        raise analysis_worker.EventStreamError(
+            "EVENTS_PATH_CLOSE_FAILED", "close", "falha simulada"
+        )
+
+    monkeypatch.setattr(analysis_worker, "read_request", lambda: request)
+    monkeypatch.setattr(
+        analysis_worker,
+        "execute_request",
+        lambda _request, *, progress_callback=None: successful,
+    )
+    monkeypatch.setattr(analysis_worker.EventStream, "close", close_then_fail)
+    monkeypatch.setattr(analysis_worker.sys, "stdout", _binary_stream(output))
+    monkeypatch.setattr(analysis_worker.sys, "stderr", _binary_stream(diagnostics))
+
+    exit_code = analysis_worker.main(["--events-path", str(event_path)])
+
+    result = AnalysisResult.from_json(output.getvalue().decode("utf-8"))
+    assert exit_code == 1
+    assert result.status == "failed"
+    assert _error(result)["code"] == "EVENTS_PATH_CLOSE_FAILED"
+    assert b"EVENTS_PATH_CLOSE_FAILED" in diagnostics.getvalue()
+    events = [AnalysisEvent.from_json(line.decode("utf-8")) for line in event_path.read_bytes().splitlines()]
+    assert events[-1].event_type == "completed"
+    assert events[-1].payload["result_id"] == successful.result_id
+
+
+def test_event_stream_resource_failure_keeps_e010_category() -> None:
+    request = AnalysisRequest(
+        operation="__worker_probe__",
+        request_id="event-resource-failure",
+        created_at="2026-09-07T12:00:00Z",
+    )
+    error = analysis_worker.EventStreamError(
+        "EVENTS_PATH_WRITE_FAILED",
+        "write",
+        "disco cheio",
+        cause=OSError(errno.ENOSPC, "disk full"),
+    )
+
+    result = analysis_worker._event_error_result(request, error)
+
+    assert result.status == "failed"
+    assert _error(result)["category"] == "resources"
 
 
 @pytest.mark.parametrize(

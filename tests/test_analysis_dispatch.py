@@ -164,6 +164,37 @@ def test_dispatch_runner_factory_does_not_construct_r_for_runner_without_paramet
     assert result.result_path == tmp_path / "network.png"
 
 
+def test_dispatch_progress_adapter_failure_does_not_change_callback_sequence(
+    tmp_path, monkeypatch
+):
+    module = importlib.import_module("src.core.analysis_dispatch")
+    progress = []
+
+    class DummyCHD:
+        def __init__(self, corpus, output_dir, r_executor=None):
+            del corpus, output_dir, r_executor
+
+        def run(self, params):
+            del params
+            return SimpleNamespace(dendrogram_path=tmp_path / "dendrogramme.png")
+
+    def failing_adapter(value, message):
+        progress.append((value, message))
+        raise RuntimeError("adaptador de eventos indisponivel")
+
+    monkeypatch.setattr(module, "_load_analysis_class", lambda _module, _name: DummyCHD)
+    result = module.dispatch_analysis(
+        "chd",
+        corpus=object(),
+        output_dir=tmp_path / "chd",
+        params={},
+        progress_callback=failing_adapter,
+    )
+
+    assert result.result_path == tmp_path / "dendrogramme.png"
+    assert [value for value, _message in progress] == [0, 25, 50, 100]
+
+
 def test_semantic_compatibility_runner_comes_from_core_registry(tmp_path, monkeypatch):
     module = importlib.import_module("src.core.analysis_dispatch")
     calls = {}
