@@ -1,4 +1,4 @@
-# Retomada — E026 integrada; preparar E027
+# Retomada — E027 integrada; preparar E028
 
 ## Regra permanente
 
@@ -18,8 +18,9 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 10. E024 foi integrada em `main` no commit `eaa2320`: `save_corpus` confirma pendências incrementais, reconstrói tabelas em `BEGIN IMMEDIATE` com `executemany` em lotes e faz rollback integral em erro. Focal: 46 testes; suíte: 970 passados, 3 ignorados e 1 aviso.
 11. E025 foi integrada em `main` no commit `830e8f8`: `PreparationRevision` separa fingerprints de fonte, extração, preparação e análise, valida `revision_id` e calcula derivados downstream a invalidar. Focal: 6 testes; suíte: 976 passados, 3 ignorados e 1 aviso.
 12. E026 foi integrada em `main` no commit `a4779a0`: `iter_uces` e `iter_occurrences` usam cursores paginados; `load_corpus(load_occurrence_index=False)` mantém ocorrências no SQLite e preserva v1. Focal: 46 testes; suíte: 982 passados, 3 ignorados e 1 aviso.
-13. Preparar e despachar E027 para reconstruir a DTM pelas ocorrências persistidas, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
-14. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+13. E027 foi integrada em `main` no commit `871e307`: `build_dtm` usa ocorrências persistidas e consulta texto apenas para UCEs sem cobertura; a regressão final passou com 983 testes, 3 ignorados e 1 aviso.
+14. Preparar e despachar E028 para separar presença, contagens e exportação esparsa ao R, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
+15. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 
 ## Estado integrado
 
@@ -46,6 +47,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E024: `save_corpus(batch_size=...)` confirma a transação incremental pendente, grava UCI/UCE/formas/ocorrências/metadados com `executemany` limitado e desfaz todos os deletes/inserts quando uma etapa falha. Relatório E024 registra 970 testes da suíte completa e 46 focados; a próxima etapa é E025.
 - E025: `PreparationRevision` fornece fingerprints estáveis e política de invalidação seletiva; mudanças apenas na preparação preservam extração, e a serialização recusa `revision_id` adulterado. Relatório E025 registra 976 testes da suíte completa e 6 focados; a próxima etapa é E026.
 - E026: `Corpus` expõe acesso paginado a textos e ocorrências e pode abrir um banco sem materializar `idformesuces`; consultas por UCE/forma continuam SQL e o filtro de bancos v1 foi preservado. Relatório E026 registra 982 testes da suíte completa e 46 focados; a próxima etapa é E027.
+- E027: `TextProcessor.build_dtm` constrói a matriz esparsa pelas linhas de `uce_formes`, preserva o fallback para cobertura parcial e não pede texto no banco lazy quando o índice é completo. Relatório E027 registra 983 testes da suíte completa; a próxima etapa é E028.
 
 ## Caminhos e preservação
 

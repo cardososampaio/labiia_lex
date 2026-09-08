@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E027",
+    "stage": "E028",
     "status": "em preparacao",
-    "last_integrated": "E026",
-    "next_action": "E026 integrada em a4779a0: iteradores paginados de UCE/ocorrências e abertura lazy sem idformesuces; 982 testes passaram. Concretizar despacho E027 para reconstruir a DTM pelas ocorrências persistidas. E008 pendente. Nunca restauracao."
+    "last_integrated": "E027",
+    "next_action": "E027 integrada em 871e307: build_dtm usa ocorrências persistidas e acessa texto apenas para UCEs faltantes; 983 testes passaram. Concretizar despacho E028 para separar presença, contagens e exportação esparsa ao R. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -543,10 +543,18 @@
       ],
       "task_path": "tasks/E027.md",
       "report_path": "reports/E027.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra após correção de compatibilidade",
+        "commit": "871e307",
+        "evidence": "reports/E027.md"
+      },
+      "commit": "871e307",
+      "evidence": [
+        "983 testes passaram, 3 ignorados; 62 testes dos grupos afetados passaram após correção",
+        "DTM lazy confirmou valores e IDs sem solicitar textos",
+        "fallback textual ficou restrito a UCEs sem ocorrência persistida"
+      ]
     },
     {
       "id": "E028",
