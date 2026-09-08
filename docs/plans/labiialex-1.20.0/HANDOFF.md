@@ -1,10 +1,18 @@
-# Retomada — corrigir E015 antes de E016
+# Retomada — E015 corrigida; preparar E016
 
-## Correção prioritária desta retomada
+## Checkpoint vigente
+
+E015 corrigida por Luna Max no commit b984128 e integrada em main como 8b9a88e. Astra revisou o diff e confirmou 13 testes em 17.58s. O executor registrou 137 testes focados em 74.86s. A fila fecha stdin e aguarda o processo após falha de comunicação; se o término não é confirmável, bloqueia explicitamente novas execuções. Shutdown(timeout) permanece responsivo. A aprovação anterior foi substituída por esta correção comprovada.
+
+Próxima etapa: E016. Agente prepare_e016 está apenas pesquisando o mecanismo Windows e a vinculação antes de executar o trabalhador; nenhuma implementação E016 foi aprovada. O trabalho continua em lote autorizado, sem qualquer restauração de créditos.
+
+## Histórico da correção nesta retomada
 
 A aprovação de E015 em 5802437 foi prematura. O código atual marca falha e retorna após exceção de communicate, mesmo quando o processo anterior pode permanecer vivo. Os 10 testes existentes não cobrem esse caso; testes verdes não demonstraram o critério completo de serialidade. E015 foi reaberta, E014 permanece aceita. Não transferir esta correção para E016.
 
-Luna Max repair_e015 foi despachado para corrigir a espera pelo processo e provar que a próxima tarefa só inicia após o término confirmado. Conferir worktree/estado do agente antes de retomar. Preservar todo trabalho parcial; nunca consumir restauração. As indicações antigas de E015 concluída abaixo são históricas e estão superadas por esta seção.
+Luna Max repair_e015 trabalha em C:\Users\cardo\.codex\worktrees\labiialex-e015-reaping, branch codex/fix-e015-reaping, para corrigir a espera pelo processo e provar que a próxima tarefa só inicia após o término confirmado. Conferir arquivos e estado do agente antes de retomar. Preservar todo trabalho parcial; nunca consumir restauração. As indicações antigas de E015 concluída abaixo são históricas e estão superadas por esta seção.
+
+Astra reproduziu o defeito com dois subprocessos Python reais: após falha controlada em communicate do primeiro, a segunda criação ocorreu com o primeiro ainda vivo (launches=2, second_started_while_first_alive=True). Ambos encerraram naturalmente. Os testes novos estão sendo construídos pelo executor e ainda não constituem aprovação. prepare_e016 apenas pesquisa o mecanismo Windows em paralelo, sem alteração de produto.
 
 ## Regra permanente
 

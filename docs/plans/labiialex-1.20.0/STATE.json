@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E015",
-    "status": "em correcao",
-    "last_integrated": "E014",
-    "next_action": "Corrigir E015: erro em communicate pode liberar fila com processo vivo. Aprovação anterior foi prematura; não avançar E016 sem teste e correção. Luna Max repair_e015 despachado nesta retomada. E008 pendente. Nunca restauração."
+    "stage": "E016",
+    "status": "em preparacao",
+    "last_integrated": "E015",
+    "next_action": "E015 corrigida em 8b9a88e: reap confirmado antes da proxima tarefa, bloqueio explicito se inconclusivo. Preparar E016 com mecanismo Windows verificado; agente prepare_e016 somente leitura. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -273,13 +273,13 @@
       ],
       "task_path": "tasks/E015.md",
       "report_path": "reports/E015.md",
-      "status": "reaberta",
+      "status": "integrada",
       "review": {
-        "status": "reaberta pelo Astra: falha de serialidade em erro de communicate",
-        "commit": "5802437",
-        "validation": "10 próprios e 143 testes focados passaram; nenhuma execução R real"
+        "status": "correcao revisada e aprovada pelo Astra",
+        "commit": "8b9a88e",
+        "validation": "13 testes proprios verificados pelo Astra em 17.58s; executor reportou 137 na regressao. Reproducao anterior de sobreposicao confirmada e corrigida."
       },
-      "commit": "5802437",
+      "commit": "8b9a88e",
       "evidence": ["reports/E015.md"]
     },
     {
