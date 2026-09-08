@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E019",
+    "stage": "E020",
     "status": "em preparacao",
-    "last_integrated": "E018",
-    "next_action": "E018 integrada: MeterLimits opt-in monitorado por trabalhador, performance.json atomico e estados resources para excedente/indisponibilidade. Concretizar despacho E019 para publicacao atomica de artefatos. E008 pendente. Nunca restauracao."
+    "last_integrated": "E019",
+    "next_action": "E019 integrada em 3f715f7: result.json publicado por temporario, fsync e os.replace; falha nao deixa resultado parcial. Concretizar despacho E020 para validar o supervisor ponta a ponta. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -359,10 +359,18 @@
       ],
       "task_path": "tasks/E019.md",
       "report_path": "reports/E019.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "3f715f7",
+        "evidence": "reports/E019.md"
+      },
+      "commit": "3f715f7",
+      "evidence": [
+        "952 testes passaram, 4 ignorados; 25 testes focados passaram",
+        "py_compile e git diff --check passaram",
+        "falha injetada em os.replace nao deixou result.json parcial"
+      ]
     },
     {
       "id": "E020",

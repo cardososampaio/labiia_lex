@@ -1,4 +1,4 @@
-# Retomada — E018 integrada; preparar E019
+# Retomada — E019 integrada; preparar E020
 
 ## Regra permanente
 
@@ -9,9 +9,10 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 1. E016 foi integrada em `main` no commit `c9bc244`. O launcher Windows cria trabalhador suspenso, associa ao Job privado antes de retomar, restringe handles herdados e aguarda a árvore completa. Não anexar supervisor ou processo externo.
 2. Reexecutar a suíte focalizada se o código E016 for alterado; a aceitação atual tem 34 testes em 19,78 s, py_compile e diff-check, mais gates reais de árvore, handles, Unicode, snapshot responsivo e exit code 259. Não confundir com benchmark R/CHD.
 3. E017 foi integrada em `main` no commit `0e70a21`: sinal cooperativo, escalada somente no Job próprio, corridas terminalizadas e identificação de arquivos incompletos.
-4. E018 foi integrada em `main` no commit `de15b3f`: monitor de `MeterLimits` na fila, relatório `performance.json`, parada por recurso e estado bounded para excedente/indisponibilidade. Não iniciar E019 antes da revisão deste checkpoint.
-5. Preparar e despachar E019 sobre publicação atômica de artefatos, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
-6. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+4. E018 foi integrada em `main` no commit `de15b3f`: monitor de `MeterLimits` na fila, relatório `performance.json`, parada por recurso e estado bounded para excedente/indisponibilidade.
+5. E019 foi integrada em `main` no commit `3f715f7`: `result.json` publicado por temporário, `fsync` e `os.replace`; falha não deixa resultado parcial. Não iniciar E020 antes da revisão deste checkpoint.
+6. Preparar e despachar E020 para validar sucesso, erro, cancelamento e morte real do trabalhador, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
+7. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 
 ## Estado integrado
 
@@ -20,7 +21,7 @@ Evidência E016 (2026-09-08): Astra executou novamente 34 testes focalizados em 
 Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou com 4 testes em 3,26 s; regressão combinada de contratos, trabalhador, fila, Job Object e cancelamento passou com 162 testes em 51,03 s. A escalada real preservou sentinel externo e a finalização terminal não foi sobrescrita por resultado tardio. Integração canônica: `0e70a21`.
 
 - Plano aprovado: 96 etapas para 1.20.0; produto atual ainda 1.10.1 até E096.
-- E001–E007 integradas; E008 pendente; E009–E018 integradas após correções. Não afirmar 18 etapas consecutivas concluídas porque E008 permanece pendente.
+- E001–E007 integradas; E008 pendente; E009–E019 integradas após correções. Não afirmar 19 etapas consecutivas concluídas porque E008 permanece pendente.
 - E011: construção de corpus separada da UI e paridade corrigida, commits 0930a40/eeaff09.
 - E012: 322e213, dispatcher com 16 análises de corpus + cinco semânticas. Estatísticas E064, matriz E081 e halos E063 permanecem em seus consumidores atuais.
 - E013: 2160283, trabalhador headless com protocolo pequeno UTF-8. Operações reais ainda retornam CORPUS_INPUT_UNAVAILABLE até existir carregador persistido.
@@ -30,6 +31,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E016: Luna materializou `src/core/windows_job_process.py`, integração da fábrica padrão da fila e testes unitários/integração. Commit do worktree `add43dd`, cherry-pick canônico `c9bc244`; aceitação Astra registrada no STATE e relatório E016. Cancelamento é deliberadamente reservado à E017.
 - E017: `SerialExecutionQueue.cancel`, marcador privado, consulta no trabalhador, escalada `TerminateJobObject` e proteção contra resultado tardio. Commit canônico `0e70a21`; relatório E017 registra 162 testes de regressão.
 - E018: `MeterLimits` opt-in integrado à fila, monitor por trabalhador, `performance.json` atômico, parada por limite e estado `resources` para excedente/indisponibilidade. Relatório E018 registra 950 testes da suíte completa e 33 focados. E019 é a próxima etapa.
+- E019: publicação atômica do `result.json` por temporário, `fsync` e `os.replace`, com limpeza de temporário e falha de persistência explícita. Relatório E019 registra 952 testes da suíte completa e 25 focados. E020 é a próxima etapa.
 
 ## Caminhos e preservação
 
