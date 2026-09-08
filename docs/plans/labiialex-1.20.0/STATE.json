@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E023",
+    "stage": "E024",
     "status": "em preparacao",
-    "last_integrated": "E022",
-    "next_action": "E022 integrada em 51bcc3d: schema v2 persiste ucis, metadata, segmentos, ordem, origem e IDs; round-trip e migracao v1 preservam dados. Concretizar despacho E023 para contagens e indices. E008 pendente. Nunca restauracao."
+    "last_integrated": "E023",
+    "next_action": "E023 integrada em d3bd427: consultas SQL exatas por UCE/forma e indices apropriados, com fallback legado. Concretizar despacho E024 para transacoes e escritas em lotes. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -451,10 +451,18 @@
       ],
       "task_path": "tasks/E023.md",
       "report_path": "reports/E023.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "d3bd427",
+        "evidence": "reports/E023.md"
+      },
+      "commit": "d3bd427",
+      "evidence": [
+        "964 testes passaram, 3 ignorados; 40 testes focados passaram",
+        "consultas por UCE e forma retornaram contagens exatas",
+        "indices SQL presentes; py_compile e git diff --check passaram"
+      ]
     },
     {
       "id": "E024",

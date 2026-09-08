@@ -1,4 +1,4 @@
-# Retomada — E022 integrada; preparar E023
+# Retomada — E023 integrada; preparar E024
 
 ## Regra permanente
 
@@ -13,9 +13,10 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 5. E019 foi integrada em `main` no commit `3f715f7`: `result.json` publicado por temporário, `fsync` e `os.replace`; falha não deixa resultado parcial.
 6. E020 foi integrada em `main` no commit `9de465a`: gates reais de sucesso, erro, cancelamento cooperativo e morte do trabalhador com reap confirmado.
 7. E021 foi integrada em `main` no commit `b31dcbf`: esquema SQLite versionado com migração não destrutiva e recusa de versões futuras.
-8. E022 foi integrada em `main` no commit `51bcc3d`: schema v2 persiste documentos, metadados, segmentos, ordem, origem e IDs com round-trip e migração v1. Não iniciar E023 antes da revisão deste checkpoint.
-9. Preparar e despachar E023 para persistir contagens e criar índices apropriados, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
-10. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+8. E022 foi integrada em `main` no commit `51bcc3d`: schema v2 persiste documentos, metadados, segmentos, ordem, origem e IDs com round-trip e migração v1.
+9. E023 foi integrada em `main` no commit `d3bd427`: consultas SQL exatas por UCE/forma e índices apropriados, com fallback legado. Não iniciar E024 antes da revisão deste checkpoint.
+10. Preparar e despachar E024 para transações e escritas em lotes, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
+11. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 
 ## Estado integrado
 
@@ -24,7 +25,7 @@ Evidência E016 (2026-09-08): Astra executou novamente 34 testes focalizados em 
 Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou com 4 testes em 3,26 s; regressão combinada de contratos, trabalhador, fila, Job Object e cancelamento passou com 162 testes em 51,03 s. A escalada real preservou sentinel externo e a finalização terminal não foi sobrescrita por resultado tardio. Integração canônica: `0e70a21`.
 
 - Plano aprovado: 96 etapas para 1.20.0; produto atual ainda 1.10.1 até E096.
-- E001–E007 integradas; E008 pendente; E009–E022 integradas após correções. Não afirmar 22 etapas consecutivas concluídas porque E008 permanece pendente.
+- E001–E007 integradas; E008 pendente; E009–E023 integradas após correções. Não afirmar 23 etapas consecutivas concluídas porque E008 permanece pendente.
 - E011: construção de corpus separada da UI e paridade corrigida, commits 0930a40/eeaff09.
 - E012: 322e213, dispatcher com 16 análises de corpus + cinco semânticas. Estatísticas E064, matriz E081 e halos E063 permanecem em seus consumidores atuais.
 - E013: 2160283, trabalhador headless com protocolo pequeno UTF-8. Operações reais ainda retornam CORPUS_INPUT_UNAVAILABLE até existir carregador persistido.
@@ -38,6 +39,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E020: gate headless real em `tests/test_supervisor_e2e.py` para sucesso, erro científico, cancelamento cooperativo e morte/reap com tarefa seguinte. Relatório E020 registra 955 testes da suíte completa e 24 focados. E021 é a próxima etapa.
 - E021: `sqlite_schema.py` registra `user_version`, `APPLICATION_ID` e `schema_meta`, migra bancos legados sem apagar linhas e rejeita versões futuras. Relatório E021 registra 959 testes da suíte completa e 48 focados. E022 é a próxima etapa.
 - E022: schema v2 adiciona `ucis` e colunas de relação/ordem em `uces`; `Corpus` reconstrói documentos, metadados, segmentos e IDs ao reabrir. Relatório E022 registra 961 testes da suíte completa e 50 focados. E023 é a próxima etapa.
+- E023: consultas `get_uce_form_counts`/`get_form_uce_counts` usam SQL indexado quando conectado e fallback legado em memória. Relatório E023 registra 964 testes da suíte completa e 40 focados. E024 é a próxima etapa.
 
 ## Caminhos e preservação
 
