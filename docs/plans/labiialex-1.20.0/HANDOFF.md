@@ -1,4 +1,4 @@
-# Retomada — E028 integrada; preparar E029
+# Retomada — E029 integrada; preparar E030
 
 ## Regra permanente
 
@@ -20,8 +20,9 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 12. E026 foi integrada em `main` no commit `a4779a0`: `iter_uces` e `iter_occurrences` usam cursores paginados; `load_corpus(load_occurrence_index=False)` mantém ocorrências no SQLite e preserva v1. Focal: 46 testes; suíte: 982 passados, 3 ignorados e 1 aviso.
 13. E027 foi integrada em `main` no commit `871e307`: `build_dtm` usa ocorrências persistidas e consulta texto apenas para UCEs sem cobertura; a regressão final passou com 983 testes, 3 ignorados e 1 aviso.
 14. E028 foi integrada em `main` no commit `d2d55cc`: contagens e presença têm MatrixMarket separado, mapas UCE/termo e manifesto; a suíte passou com 986 testes, 3 ignorados e 1 aviso.
-15. Preparar e despachar E029 para criar cache persistente de matrizes com invalidação por revisão, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
+15. E029 foi integrada em `main` no commit `fc78388`: `MatrixCache` grava CSR em `.npz` e manifesto JSON por chave determinística de revisão/etapa/parâmetros, valida a revisão completa na leitura e limpa publicação parcial. Focal: 13 testes; suíte completa: 989 passados, 4 ignorados e 1 aviso.
 16. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+17. Preparar e despachar E030 para fechamento e reabertura completos consumindo o SQLite e o cache persistente, concretizando a ficha antes do código.
 
 ## Estado integrado
 
@@ -50,6 +51,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E026: `Corpus` expõe acesso paginado a textos e ocorrências e pode abrir um banco sem materializar `idformesuces`; consultas por UCE/forma continuam SQL e o filtro de bancos v1 foi preservado. Relatório E026 registra 982 testes da suíte completa e 46 focados; a próxima etapa é E027.
 - E027: `TextProcessor.build_dtm` constrói a matriz esparsa pelas linhas de `uce_formes`, preserva o fallback para cobertura parcial e não pede texto no banco lazy quando o índice é completo. Relatório E027 registra 983 testes da suíte completa; a próxima etapa é E028.
 - E028: `TextProcessor` separa `presence_matrix` da DTM de contagens e exporta ambos sem densificar, com mapas 1-based e manifesto de dimensões/semântica. Relatório E028 registra 986 testes da suíte completa e 86 focados; a próxima etapa é E029.
+- E029: `MatrixCache` fornece cache regenerável CSR por chave de fonte/extração/preparação e parâmetros, com manifesto autocontido, validação de integridade, `fsync`/`os.replace`, invalidação e poda. Relatório E029 registra 989 testes da suíte completa, 4 ignorados e 13 focados; a próxima etapa é E030.
 
 ## Caminhos e preservação
 

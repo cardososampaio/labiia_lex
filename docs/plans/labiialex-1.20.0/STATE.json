@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E029",
+    "stage": "E030",
     "status": "em preparacao",
-    "next_action": "E028 integrada em d2d55cc: presença, contagens e exportação MatrixMarket esparsa ao R com mapas e manifesto; 986 testes passaram. Concretizar despacho E029 para criar cache persistente de matrizes com invalidação por revisão. E008 pendente. Nunca restauracao.",
-    "last_integrated": "E028"
+    "next_action": "E029 integrada em fc78388: cache CSR persistente com chave por revisão/etapa/parâmetros, manifesto validado e publicação atômica; 989 testes passaram, 4 ignorados e 1 aviso. Concretizar despacho E030 para fechar e reabrir projetos consumindo o armazenamento persistente. E008 pendente. Nunca restauracao.",
+    "last_integrated": "E029"
   },
   "stages": [
     {
@@ -589,10 +589,18 @@
       ],
       "task_path": "tasks/E029.md",
       "report_path": "reports/E029.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra após suíte completa verde",
+        "commit": "fc78388",
+        "evidence": "reports/E029.md"
+      },
+      "commit": "fc78388",
+      "evidence": [
+        "989 testes passaram, 4 ignorados e 1 aviso",
+        "cache esparso com manifesto e chave de revisão validada",
+        "publicação atômica e rollback de entrada parcial conferidos"
+      ]
     },
     {
       "id": "E030",
