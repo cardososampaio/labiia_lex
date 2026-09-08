@@ -1,4 +1,10 @@
-# Retomada — E014 em execução
+# Retomada — corrigir E015 antes de E016
+
+## Correção prioritária desta retomada
+
+A aprovação de E015 em 5802437 foi prematura. O código atual marca falha e retorna após exceção de communicate, mesmo quando o processo anterior pode permanecer vivo. Os 10 testes existentes não cobrem esse caso; testes verdes não demonstraram o critério completo de serialidade. E015 foi reaberta, E014 permanece aceita. Não transferir esta correção para E016.
+
+Luna Max repair_e015 foi despachado para corrigir a espera pelo processo e provar que a próxima tarefa só inicia após o término confirmado. Conferir worktree/estado do agente antes de retomar. Preservar todo trabalho parcial; nunca consumir restauração. As indicações antigas de E015 concluída abaixo são históricas e estão superadas por esta seção.
 
 ## Regra permanente
 

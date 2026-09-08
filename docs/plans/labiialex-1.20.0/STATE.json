@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E016",
-    "status": "pendente",
-    "last_integrated": "E015",
-    "next_action": "Concretizar E016: controle da árvore de processos no Windows. O despacho do Luna Max atingiu o limite da sessão sem alterar E016; retomar daqui sem consumir restauração. E008 permanece pendente."
+    "stage": "E015",
+    "status": "em correcao",
+    "last_integrated": "E014",
+    "next_action": "Corrigir E015: erro em communicate pode liberar fila com processo vivo. Aprovação anterior foi prematura; não avançar E016 sem teste e correção. Luna Max repair_e015 despachado nesta retomada. E008 pendente. Nunca restauração."
   },
   "stages": [
     {
@@ -273,9 +273,9 @@
       ],
       "task_path": "tasks/E015.md",
       "report_path": "reports/E015.md",
-      "status": "integrada",
+      "status": "reaberta",
       "review": {
-        "status": "aprovada pelo Astra",
+        "status": "reaberta pelo Astra: falha de serialidade em erro de communicate",
         "commit": "5802437",
         "validation": "10 próprios e 143 testes focados passaram; nenhuma execução R real"
       },
