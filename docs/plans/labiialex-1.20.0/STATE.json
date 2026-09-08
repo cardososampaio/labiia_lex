@@ -4,7 +4,7 @@
   "current_product": "1.10.1",
   "paths": {
     "canonical": "C:\\Users\\cardo\\Desktop\\labiia_lex",
-    "worktree": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-e012-dispatch",
+    "worktree": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-e016-jobs",
     "plan_source": "C:\\Users\\cardo\\.codex\\recovery\\labiialex-1.20.0\\approved-plan.md",
     "documents": "C:\\Users\\cardo\\Desktop\\labiia_lex\\docs\\plans\\labiialex-1.20.0"
   },
@@ -292,7 +292,7 @@
       ],
       "task_path": "tasks/E016.md",
       "report_path": "reports/E016.md",
-      "status": "pendente",
+      "status": "em implementacao",
       "review": null,
       "commit": null,
       "evidence": null
