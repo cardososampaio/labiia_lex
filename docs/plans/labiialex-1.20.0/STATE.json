@@ -23,9 +23,9 @@
   },
   "current": {
     "stage": "E016",
-    "status": "em preparacao",
+    "status": "em implementacao",
     "last_integrated": "E015",
-    "next_action": "E015 corrigida em 8b9a88e: reap confirmado antes da proxima tarefa, bloqueio explicito se inconclusivo. Preparar E016 com mecanismo Windows verificado; agente prepare_e016 somente leitura. E008 pendente. Nunca restauracao."
+    "next_action": "E016 despachada ao Luna Max implement_e016_jobs no worktree labiialex-e016-jobs, branch codex/e016-jobs, base 5ba2947. Revisar launcher Windows suspenso/Job/Resume, handles e serialidade da arvore inteira; executar testes independentes antes de integrar. E015 corrigida 8b9a88e. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {

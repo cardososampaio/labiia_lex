@@ -1,10 +1,10 @@
-# Retomada — E015 corrigida; preparar E016
+# Retomada — E015 corrigida; E016 em implementação
 
 ## Checkpoint vigente
 
 E015 corrigida por Luna Max no commit b984128 e integrada em main como 8b9a88e. Astra revisou o diff e confirmou 13 testes em 17.58s. O executor registrou 137 testes focados em 74.86s. A fila fecha stdin e aguarda o processo após falha de comunicação; se o término não é confirmável, bloqueia explicitamente novas execuções. Shutdown(timeout) permanece responsivo. A aprovação anterior foi substituída por esta correção comprovada.
 
-Próxima etapa: E016. Agente prepare_e016 está apenas pesquisando o mecanismo Windows e a vinculação antes de executar o trabalhador; nenhuma implementação E016 foi aprovada. O trabalho continua em lote autorizado, sem qualquer restauração de créditos.
+E016: pesquisa concluída; ficha concreta em tasks/E016.md, commit canônico e38ddc5. Executor Luna Max implement_e016_jobs trabalha em C:\Users\cardo\.codex\worktrees\labiialex-e016-jobs, branch codex/e016-jobs, base 5ba2947. Implementação ainda não aprovada. Revisar CreateProcessW suspenso, associação ao Job privado, ResumeThread, fechamento dos handles e espera pela árvore inteira antes de iniciar a próxima tarefa. Testes reais devem incluir filho sobrevivente ao trabalhador e processo externo preservado. O trabalho continua em lote autorizado, sem qualquer restauração de créditos.
 
 ## Histórico da correção nesta retomada
 
