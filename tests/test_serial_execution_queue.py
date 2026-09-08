@@ -22,6 +22,7 @@ from src.core.serial_execution_queue import (
     QueueClosedError,
     SerialExecutionQueue,
 )
+from src.core.windows_job_process import WindowsJobProcess, WindowsJobProcessError
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -108,6 +109,46 @@ LINE_CONTROLLED_WORKER = CONTROLLED_WORKER.replace(
 )
 
 
+TREE_CONTROLLED_WORKER = textwrap.dedent(
+    r'''
+    import json
+    import pathlib
+    import subprocess
+    import sys
+    import time
+
+    request = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    parameters = request.get("parameters") or {}
+    request_id = request["request_id"]
+    trace_path = pathlib.Path(parameters["trace_path"])
+
+    def trace(label):
+        with trace_path.open("a", encoding="utf-8") as stream:
+            stream.write(label + ":" + request_id + "\n")
+            stream.flush()
+
+    trace("start")
+    child_code = (
+        "import pathlib,sys,time; time.sleep(0.45); "
+        "pathlib.Path(sys.argv[1]).open('a', encoding='utf-8').write('child-end:' + sys.argv[2] + '\\n')"
+    )
+    subprocess.Popen([sys.executable, "-c", child_code, str(trace_path), request_id])
+    result = {
+        "schema_version": 1,
+        "result_id": "result-" + request_id,
+        "request_id": request_id,
+        "created_at": "2026-09-07T12:00:00Z",
+        "status": "succeeded",
+        "artifacts": [],
+        "metrics": {},
+    }
+    sys.stdout.write(json.dumps(result, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+    trace("root-end")
+    '''
+).strip()
+
+
 class _CommunicateRaisesProcess:
     """Real worker process whose first communicate call fails while alive."""
 
@@ -174,6 +215,23 @@ class _UnreapableProcess:
     def wait(self):
         self.wait_calls += 1
         raise OSError("injected wait failure")
+
+    def poll(self):
+        self.poll_calls += 1
+        return None
+
+
+class _UnconfirmedStartupProcess:
+    startup_cleanup_unconfirmed = True
+
+    def __init__(self) -> None:
+        self.stdin = None
+        self.wait_calls = 0
+        self.poll_calls = 0
+
+    def wait(self):
+        self.wait_calls += 1
+        raise AssertionError("startup cleanup must not enter an unbounded wait")
 
     def poll(self):
         self.poll_calls += 1
@@ -380,10 +438,20 @@ def test_shutdown_timeout_reports_running_while_reaping_communication_failure(
 
 
 def test_unconfirmed_reap_blocks_queue_and_preserves_running_state(tmp_path: Path) -> None:
-    queue = _queue(tmp_path, popen_factory=_UnreapableProcess)
+    factory_entered = threading.Event()
+    release_factory = threading.Event()
+
+    def popen_factory(*args, **kwargs):
+        factory_entered.set()
+        assert release_factory.wait(3)
+        return _UnreapableProcess(*args, **kwargs)
+
+    queue = _queue(tmp_path, popen_factory=popen_factory)
     try:
         active = queue.submit(_request("unreapable"))
+        assert factory_entered.wait(3)
         pending = queue.submit(_request("must-wait"))
+        release_factory.set()
 
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline and not queue.blocked:
@@ -404,6 +472,55 @@ def test_unconfirmed_reap_blocks_queue_and_preserves_running_state(tmp_path: Pat
         assert report.active_request_id == active.request_id
         assert report.active_state is ExecutionState.RUNNING
         assert queue.get(pending.request_id).state is ExecutionState.INTERRUPTED
+    finally:
+        queue.shutdown(wait=True, timeout=5)
+
+
+def test_unconfirmed_startup_error_blocks_without_unbounded_reap(tmp_path: Path) -> None:
+    retained = _UnconfirmedStartupProcess()
+    factory_entered = threading.Event()
+    release_factory = threading.Event()
+
+    def popen_factory(*args, **kwargs):
+        factory_entered.set()
+        assert release_factory.wait(3)
+        raise WindowsJobProcessError("startup cleanup inconclusive", process=retained)
+
+    queue = _queue(tmp_path, popen_factory=popen_factory)
+    try:
+        active = queue.submit(_request("startup-unconfirmed"))
+        assert factory_entered.wait(3)
+        pending = queue.submit(_request("must-remain-queued"))
+        release_factory.set()
+
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and not queue.blocked:
+            time.sleep(0.01)
+
+        assert queue.blocked is True
+        assert retained.wait_calls == 0
+        assert retained.poll_calls == 1
+        assert queue.get(active.request_id).state is ExecutionState.RUNNING
+        assert queue.get(active.request_id).error_code == "WORKER_REAP_FAILED"
+        assert queue.get(pending.request_id).state is ExecutionState.QUEUED
+    finally:
+        queue.shutdown(wait=True, timeout=5)
+
+
+def test_windows_launch_error_preserves_environment_category(tmp_path: Path) -> None:
+    def popen_factory(*args, **kwargs):
+        try:
+            raise OSError(2, "injected executable lookup failure")
+        except OSError as cause:
+            raise WindowsJobProcessError("CreateProcessW failed") from cause
+
+    queue = _queue(tmp_path, popen_factory=popen_factory)
+    try:
+        submitted = queue.submit(_request("launch-error"))
+        final = _wait_for_terminal(queue, submitted.request_id)
+        assert final.state is ExecutionState.FAILED
+        assert final.error_category is ErrorCategory.ENVIRONMENT
+        assert final.error_code == "WORKER_EXECUTION_FAILED"
     finally:
         queue.shutdown(wait=True, timeout=5)
 
@@ -542,5 +659,31 @@ def test_real_worker_probe_uses_events_file_and_stays_headless(tmp_path: Path) -
         assert any(event.event_type == "progress" for event in events)
         assert events[-1].event_type == "completed"
         assert events[-1].payload["result_id"] == result.result_id
+    finally:
+        queue.shutdown(wait=True, timeout=5)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a fábrica Windows requer Windows")
+def test_default_windows_factory_waits_for_complete_job_tree_before_next_task(
+    tmp_path: Path,
+) -> None:
+    trace_path = tmp_path / "tree-order.log"
+    queue = SerialExecutionQueue(
+        queue_root=tmp_path / "tree-queue-root",
+        python_executable=PYTHON,
+        worker_cwd=REPO_ROOT,
+        worker_args=("-c", TREE_CONTROLLED_WORKER),
+    )
+    try:
+        first = queue.submit(_request("tree-first", trace_path=str(trace_path)))
+        second = queue.submit(_request("tree-second", trace_path=str(trace_path)))
+        first_final = _wait_for_terminal(queue, first.request_id, timeout=15)
+        second_final = _wait_for_terminal(queue, second.request_id, timeout=15)
+
+        assert queue._popen is WindowsJobProcess
+        assert first_final.state is ExecutionState.SUCCEEDED
+        assert second_final.state is ExecutionState.SUCCEEDED
+        events = [tuple(line.split(":", 1)) for line in trace_path.read_text(encoding="utf-8").splitlines()]
+        assert events.index(("child-end", "tree-first")) < events.index(("start", "tree-second"))
     finally:
         queue.shutdown(wait=True, timeout=5)

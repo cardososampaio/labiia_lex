@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 from queue import Empty, Queue
 import subprocess
@@ -36,6 +37,7 @@ from .execution_state import (
     classify_exception,
     transition,
 )
+from .windows_job_process import WindowsJobProcess
 
 
 _TERMINAL_STATES = frozenset(
@@ -224,7 +226,7 @@ class SerialExecutionQueue:
         python_executable: str | Path,
         worker_cwd: str | Path,
         worker_args: Sequence[str] = ("-m", "src.core.analysis_worker"),
-        popen_factory: Callable[..., subprocess.Popen] = subprocess.Popen,
+        popen_factory: Callable[..., Any] | None = None,
     ) -> None:
         root = Path(queue_root)
         root.mkdir(parents=True, exist_ok=True)
@@ -247,7 +249,12 @@ class SerialExecutionQueue:
         self.python_executable = executable.resolve()
         self.worker_cwd = cwd.resolve()
         self.worker_args = args
-        self._popen = popen_factory
+        if popen_factory is not None:
+            self._popen = popen_factory
+        elif os.name == "nt":
+            self._popen = WindowsJobProcess
+        else:
+            self._popen = subprocess.Popen
 
         self._records: dict[str, _TaskRecord] = {}
         self._pending: Queue[str | None] = Queue()
@@ -554,6 +561,16 @@ class SerialExecutionQueue:
                         return
                     return_code = reap.return_code
         except BaseException as exc:  # noqa: BLE001
+            if process is None:
+                # A Job launcher may have created a suspended worker and then
+                # fail while assigning/resuming it.  Its exception retains the
+                # wrapper when cleanup was not confirmed; treating that
+                # object as the active process preserves E015's honest block.
+                candidate = getattr(exc, "process", None)
+                if candidate is not None:
+                    process = candidate
+                    with self._lock:
+                        record.process = process
             if process is not None:
                 reap = self._reap_process(process)
                 if not reap.confirmed:
@@ -678,6 +695,24 @@ class SerialExecutionQueue:
         """Close stdin and confirm a process has ended, without holding the queue lock."""
 
         close_error = cls._close_process_stdin(process)
+        if bool(getattr(process, "startup_cleanup_unconfirmed", False)):
+            # A Windows launcher that failed during suspended startup already
+            # attempted a bounded termination.  Calling wait() without a
+            # timeout here could strand the coordinator forever when that
+            # cleanup was inconclusive; one non-blocking poll is enough to
+            # confirm a completed wrapper, otherwise E015 must block.
+            poll_error: BaseException | None = None
+            return_code: object = None
+            try:
+                return_code = process.poll()
+            except BaseException as exc:  # noqa: BLE001
+                poll_error = exc
+            return _ReapOutcome(
+                confirmed=cls._valid_return_code(return_code),
+                return_code=return_code if cls._valid_return_code(return_code) else None,
+                close_error=close_error,
+                poll_error=poll_error,
+            )
         wait_error: BaseException | None = None
         return_code: object = None
         try:
@@ -774,10 +809,21 @@ class SerialExecutionQueue:
 
     @staticmethod
     def _classify(exc: BaseException) -> ErrorCategory:
-        try:
-            return classify_exception(exc)
-        except BaseException:
-            return ErrorCategory.INTERNAL
+        seen: set[int] = set()
+        current: BaseException | None = exc
+        while current is not None and id(current) not in seen:
+            seen.add(id(current))
+            try:
+                category = classify_exception(current)
+            except BaseException:
+                category = ErrorCategory.INTERNAL
+            if category is not ErrorCategory.INTERNAL:
+                return category
+            cause = current.__cause__
+            if cause is None and not current.__suppress_context__:
+                cause = current.__context__
+            current = cause
+        return ErrorCategory.INTERNAL
 
     @staticmethod
     def _result_error_metadata(
