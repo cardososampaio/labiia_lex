@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E022",
+    "stage": "E023",
     "status": "em preparacao",
-    "last_integrated": "E021",
-    "next_action": "E021 integrada em b31dcbf: esquema SQLite versionado com user_version, application_id, schema_meta, migracao nao destrutiva e recusa de versao futura. Concretizar despacho E022 para persistir documentos, metadados e segmentos. E008 pendente. Nunca restauracao."
+    "last_integrated": "E022",
+    "next_action": "E022 integrada em 51bcc3d: schema v2 persiste ucis, metadata, segmentos, ordem, origem e IDs; round-trip e migracao v1 preservam dados. Concretizar despacho E023 para contagens e indices. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -428,10 +428,18 @@
       ],
       "task_path": "tasks/E022.md",
       "report_path": "reports/E022.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "51bcc3d",
+        "evidence": "reports/E022.md"
+      },
+      "commit": "51bcc3d",
+      "evidence": [
+        "961 testes passaram, 3 ignorados; 50 testes de persistencia passaram",
+        "round-trip preservou ordem, origem, IDs e textos",
+        "migracao v1 preservou segmento legado; py_compile e diff-check passaram"
+      ]
     },
     {
       "id": "E023",
