@@ -84,6 +84,10 @@ from .preparation_revision import (
     REVISION_SCHEMA,
     fingerprint,
 )
+from .matrix_cache import (
+    MatrixCache,
+    MatrixCacheEntry,
+)
 
 __all__ = [
     # Corpus
@@ -141,4 +145,7 @@ __all__ = [
     'PreparationRevision',
     'REVISION_SCHEMA',
     'fingerprint',
+    # Matrix cache
+    'MatrixCache',
+    'MatrixCacheEntry',
 ]
