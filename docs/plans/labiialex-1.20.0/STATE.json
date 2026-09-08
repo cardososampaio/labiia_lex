@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E020",
+    "stage": "E021",
     "status": "em preparacao",
-    "last_integrated": "E019",
-    "next_action": "E019 integrada em 3f715f7: result.json publicado por temporario, fsync e os.replace; falha nao deixa resultado parcial. Concretizar despacho E020 para validar o supervisor ponta a ponta. E008 pendente. Nunca restauracao."
+    "last_integrated": "E020",
+    "next_action": "E020 validada em 9de465a: gates reais de sucesso, erro, cancelamento cooperativo e morte do trabalhador com reap confirmado. Concretizar despacho E021 para esquema SQLite versionado. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -382,10 +382,18 @@
       ],
       "task_path": "tasks/E020.md",
       "report_path": "reports/E020.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "9de465a",
+        "evidence": "reports/E020.md"
+      },
+      "commit": "9de465a",
+      "evidence": [
+        "955 testes passaram, 4 ignorados; 24 gates focalizados passaram",
+        "sucesso, erro, cancelamento e morte foram exercitados por subprocessos reais",
+        "py_compile e git diff --check passaram"
+      ]
     },
     {
       "id": "E021",
