@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E017",
+    "stage": "E018",
     "status": "em preparacao",
-    "last_integrated": "E016",
-    "next_action": "E016 integrada em c9bc244. Preparar despacho concreto da E017 sobre cancelamento cooperativo e encerramento exclusivo do Job privado, preservando corridas e artefatos incompletos. E008 pendente. Nunca restauracao."
+    "last_integrated": "E017",
+    "next_action": "E017 integrada em 0e70a21: cancelamento pendente/cooperativo/forcado pelo Job privado, resultados cancelados e corrida terminal protegida. Concretizar despacho E018 para orcamento de memoria e disco. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -314,10 +314,17 @@
       ],
       "task_path": "tasks/E017.md",
       "report_path": "reports/E017.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "0e70a21"
+      },
+      "commit": "0e70a21",
+      "evidence": [
+        "4 testes de cancelamento passaram em 3.26s",
+        "162 testes de regressao passaram em 51.03s",
+        "py_compile passou e escalada real preservou processo externo"
+      ]
     },
     {
       "id": "E018",
