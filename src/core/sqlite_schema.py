@@ -24,9 +24,6 @@ _REQUIRED_COLUMNS: Mapping[str, frozenset[str]] = {
     "ucis": frozenset({"id", "metadata_json", "paras_json", "ordinal"}),
 }
 
-_SEGMENT_COLUMNS = frozenset({"uci_id", "para_id", "ordinal"})
-
-
 def ensure_schema(connection: sqlite3.Connection) -> None:
     """Create or migrate the current corpus schema without deleting data."""
 
@@ -108,6 +105,7 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
 
         CREATE INDEX IF NOT EXISTS idx_formes_forme ON formes(forme);
         CREATE INDEX IF NOT EXISTS idx_formes_lem ON formes(lem);
+        CREATE INDEX IF NOT EXISTS idx_uce_formes_uce_id ON uce_formes(uce_id);
         CREATE INDEX IF NOT EXISTS idx_uce_formes_forme_id ON uce_formes(forme_id);
         """
     )

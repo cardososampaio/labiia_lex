@@ -732,6 +732,38 @@ class Corpus:
         )
         return list(cursor)
 
+    def get_uce_form_counts(self, uce_id: int) -> Dict[int, int]:
+        """Return exact ``forme_id -> count`` values for one UCE."""
+
+        normalized = int(uce_id)
+        if self._conn:
+            rows = self._conn.execute(
+                "SELECT forme_id, count FROM uce_formes WHERE uce_id = ? ORDER BY forme_id",
+                (normalized,),
+            )
+            return {int(forme_id): int(count) for forme_id, count in rows}
+        return {
+            int(forme_id): int(occurrences.get(normalized, 0))
+            for forme_id, occurrences in self.idformesuces.items()
+            if normalized in occurrences and int(occurrences[normalized]) > 0
+        }
+
+    def get_form_uce_counts(self, forme_id: int) -> Dict[int, int]:
+        """Return exact ``uce_id -> count`` values for one word form."""
+
+        normalized = int(forme_id)
+        if self._conn:
+            rows = self._conn.execute(
+                "SELECT uce_id, count FROM uce_formes WHERE forme_id = ? ORDER BY uce_id",
+                (normalized,),
+            )
+            return {int(uce_id): int(count) for uce_id, count in rows}
+        return {
+            int(uce_id): int(count)
+            for uce_id, count in self.idformesuces.get(normalized, {}).items()
+            if int(count) > 0
+        }
+
     def getlemuces(self, lem: str) -> List[int]:
         """Return sorted UCE ids where lemma appears."""
         lemma = self.lems.get(lem)
@@ -740,7 +772,8 @@ class Corpus:
 
         uce_ids = set()
         for forme_id in lemma.formes:
-            for uce_id in self.idformesuces.get(forme_id, {}):
+            occurrences = self.get_form_uce_counts(forme_id)
+            for uce_id in occurrences:
                 uce_ids.add(uce_id)
         return sorted(uce_ids)
 
@@ -752,7 +785,7 @@ class Corpus:
 
         frequencies: Dict[int, int] = {}
         for forme_id in lemma.formes:
-            for uce_id, count in self.idformesuces.get(forme_id, {}).items():
+            for uce_id, count in self.get_form_uce_counts(forme_id).items():
                 frequencies[uce_id] = frequencies.get(uce_id, 0) + count
         return frequencies
 

@@ -59,8 +59,9 @@ A existência destes contratos no plano não significa que toda a supervisão j�
   `PRAGMA user_version`, `APPLICATION_ID` e `schema_meta` identificam o banco;
   bancos legados são migrados sem apagar linhas e versões futuras são
   recusadas. E022 adicionou `ucis` e a relação ordenada UCI/UCE, preservando
-  textos e metadados ao reabrir. Contagens, acesso por partes, índices de
-  dados, revisões e cache continuam nas E023–E030.
+  textos e metadados ao reabrir. E023 adicionou consultas SQL exatas por UCE e
+  por forma e índices apropriados. Lotes, acesso por partes, revisões e cache
+  continuam nas E024–E030.
 - Consumidores de importação e análise, despachos e caminhos exatos — dependem do inventário E003; esta documentação não classifica arquivos por nome.
 - Rastreabilidade e contratos para IA futura — prevista para E086; não implementada nesta versão documental.
 
