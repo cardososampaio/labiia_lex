@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E028",
+    "stage": "E029",
     "status": "em preparacao",
-    "last_integrated": "E027",
-    "next_action": "E027 integrada em 871e307: build_dtm usa ocorrências persistidas e acessa texto apenas para UCEs faltantes; 983 testes passaram. Concretizar despacho E028 para separar presença, contagens e exportação esparsa ao R. E008 pendente. Nunca restauracao."
+    "next_action": "E028 integrada em d2d55cc: presença, contagens e exportação MatrixMarket esparsa ao R com mapas e manifesto; 986 testes passaram. Concretizar despacho E029 para criar cache persistente de matrizes com invalidação por revisão. E008 pendente. Nunca restauracao.",
+    "last_integrated": "E028"
   },
   "stages": [
     {
@@ -566,10 +566,18 @@
       ],
       "task_path": "tasks/E028.md",
       "report_path": "reports/E028.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "d2d55cc",
+        "evidence": "reports/E028.md"
+      },
+      "commit": "d2d55cc",
+      "evidence": [
+        "986 testes passaram, 3 ignorados; 86 testes focados passaram",
+        "contagens e presença têm artefatos MatrixMarket separados",
+        "mapas UCE/termo e manifesto conferidos sem densificação"
+      ]
     },
     {
       "id": "E029",
