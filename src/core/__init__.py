@@ -78,6 +78,12 @@ from .version import (
     APP_NAME,
     APP_VERSION,
 )
+from .preparation_revision import (
+    DERIVED_STAGES,
+    PreparationRevision,
+    REVISION_SCHEMA,
+    fingerprint,
+)
 
 __all__ = [
     # Corpus
@@ -130,4 +136,9 @@ __all__ = [
     # Version
     'APP_NAME',
     'APP_VERSION',
+    # Preparation revisions
+    'DERIVED_STAGES',
+    'PreparationRevision',
+    'REVISION_SCHEMA',
+    'fingerprint',
 ]
