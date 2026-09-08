@@ -28,7 +28,12 @@ from .execution_contracts import (
     AnalysisResult,
     ContractError,
 )
-from .execution_state import ErrorCategory, ExecutionError, classify_exception
+from .execution_state import (
+    CancellationRequested,
+    ErrorCategory,
+    ExecutionError,
+    classify_exception,
+)
 
 
 WORKER_PROBE_OPERATION = "__worker_probe__"
@@ -415,6 +420,21 @@ def _error_result_for_id(
     )
 
 
+def _cancelled_result(request: AnalysisRequest) -> AnalysisResult:
+    error = ExecutionError(
+        category=ErrorCategory.CANCELLATION,
+        code="CANCEL_REQUESTED",
+        message="cancelamento solicitado pelo supervisor",
+        retryable=False,
+        details={"incomplete_artifacts": True},
+    )
+    return AnalysisResult(
+        request_id=request.request_id,
+        status="cancelled",
+        metrics={"error": error.to_dict(), "incomplete_artifacts": True},
+    )
+
+
 def _registry() -> Mapping[str, object]:
     """Load E012's authoritative registry without loading any UI module."""
 
@@ -578,23 +598,37 @@ def _write_utf8(stream: object, text: str) -> None:
     stream.write(text + "\n")  # type: ignore[attr-defined]
 
 
-def _parse_arguments(arguments: Sequence[str]) -> str | None:
+def _parse_arguments(arguments: Sequence[str]) -> tuple[str | None, str | None]:
     """Parse the deliberately small worker CLI without an argparse side channel."""
 
-    if not arguments:
-        return None
-    if len(arguments) == 2 and arguments[0] == EVENTS_PATH_ARGUMENT:
-        candidate = arguments[1]
-        if isinstance(candidate, str) and candidate.strip():
-            return candidate
-    if len(arguments) == 1 and arguments[0].startswith(EVENTS_PATH_ARGUMENT + "="):
-        candidate = arguments[0][len(EVENTS_PATH_ARGUMENT) + 1 :]
-        if candidate.strip():
-            return candidate
-    raise WorkerProtocolError(
-        "unsupported worker arguments",
-        public_message="uso: --events-path CAMINHO (opcional)",
-    )
+    events_path: str | None = None
+    cancel_path: str | None = None
+    index = 0
+    while index < len(arguments):
+        argument = arguments[index]
+        if argument in {EVENTS_PATH_ARGUMENT, "--cancel-path"}:
+            if index + 1 >= len(arguments) or not arguments[index + 1].strip():
+                raise WorkerProtocolError("unsupported worker arguments", public_message="uso: --events-path CAMINHO e --cancel-path CAMINHO (opcionais)")
+            value = arguments[index + 1]
+            if argument == EVENTS_PATH_ARGUMENT:
+                events_path = value
+            else:
+                cancel_path = value
+            index += 2
+            continue
+        if argument.startswith(EVENTS_PATH_ARGUMENT + "="):
+            events_path = argument[len(EVENTS_PATH_ARGUMENT) + 1 :]
+        elif argument.startswith("--cancel-path="):
+            cancel_path = argument[len("--cancel-path=") :]
+        else:
+            raise WorkerProtocolError(
+                "unsupported worker arguments",
+                public_message="uso: --events-path CAMINHO e --cancel-path CAMINHO (opcionais)",
+            )
+        if not (events_path if argument.startswith(EVENTS_PATH_ARGUMENT) else cancel_path):
+            raise WorkerProtocolError("unsupported worker arguments", public_message="caminho de argumento vazio")
+        index += 1
+    return events_path, cancel_path
 
 
 def _event_stream_diagnostic(error: EventStreamError) -> str:
@@ -608,7 +642,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     arguments = tuple(sys.argv[1:] if argv is None else argv)
     try:
-        events_path = _parse_arguments(arguments)
+        events_path, cancel_path = _parse_arguments(arguments)
     except WorkerProtocolError as exc:
         _write_utf8(
             sys.stderr,
@@ -626,6 +660,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     reporter: _EventReporter | None = None
     result: AnalysisResult | None = None
 
+    def check_cancel() -> None:
+        if cancel_path is not None:
+            try:
+                if Path(cancel_path).is_file():
+                    raise CancellationRequested("cancelamento solicitado")
+            except OSError as exc:
+                raise CancellationRequested("não foi possível consultar o cancelamento") from exc
+
     if events_path is not None:
         try:
             event_stream = EventStream(events_path, request.request_id)
@@ -638,14 +680,23 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if result is None:
         try:
+            check_cancel()
+            progress_callback = None
+            if reporter is not None or cancel_path is not None:
+                def progress_callback(value: int, message: str) -> None:
+                    check_cancel()
+                    if reporter is not None:
+                        reporter.progress(value, message)
             with _capture_execution_output():
-                if reporter is None:
+                if progress_callback is None:
                     result = execute_request(request)
                 else:
                     result = execute_request(
                         request,
-                        progress_callback=reporter.progress,
+                        progress_callback=progress_callback,
                     )
+        except CancellationRequested:
+            result = _cancelled_result(request)
         except BaseException as exc:  # noqa: BLE001
             result = _error_result(
                 request,

@@ -321,6 +321,8 @@ class _WindowsApi:
         k.ResumeThread.restype = wintypes.DWORD
         k.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
         k.TerminateProcess.restype = wintypes.BOOL
+        k.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        k.TerminateJobObject.restype = wintypes.BOOL
         k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
         k.WaitForSingleObject.restype = wintypes.DWORD
         k.QueryInformationJobObject.argtypes = [wintypes.HANDLE, wintypes.INT, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
@@ -468,6 +470,9 @@ class _WindowsApi:
 
     def terminate_process(self, process: object, exit_code: int) -> bool:
         return bool(self.kernel32.TerminateProcess(self._handle(process), _as_int(exit_code, "exit_code")))
+
+    def terminate_job(self, job: object, exit_code: int) -> bool:
+        return bool(self.kernel32.TerminateJobObject(self._handle(job), _as_int(exit_code, "exit_code")))
 
     def wait_handle(self, handle: object, timeout_ms: int) -> int:
         return int(self.kernel32.WaitForSingleObject(self._handle(handle), _as_int(timeout_ms, "timeout_ms")))
@@ -1061,6 +1066,15 @@ class WindowsJobProcess:
                 pass
         self._close_stdin()
         return self.wait(timeout=timeout)
+
+    def terminate_tree(self, exit_code: int = 0xC000013A) -> None:
+        """Terminate only this process' private Job tree."""
+        with self._lock:
+            job = self._job_handle
+        if job is None:
+            raise WindowsJobProcessError("Job Object não está disponível", process=self)
+        if not bool(self._api.terminate_job(job, exit_code)):
+            raise WindowsJobProcessError("não foi possível encerrar o Job Object", process=self)
 
     def snapshot(self) -> ProcessTreeSnapshot:
         """Return a membership-aware snapshot without guessing on failures."""

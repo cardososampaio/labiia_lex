@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from typing import Any, Callable, Mapping, Sequence
 
 from ..utils.subprocess_utils import no_console_kwargs
@@ -119,6 +120,7 @@ class _TaskRecord:
     stdout_path: Path
     stderr_path: Path
     events_path: Path
+    cancel_path: Path
     state: ExecutionState
     submitted_at: str
     started_at: str | None = None
@@ -170,6 +172,21 @@ def _error_result(
         request_id=request_id,
         status="failed",
         metrics={"error": error.to_dict()},
+    )
+
+
+def _cancelled_result(request_id: str, *, forced: bool = False) -> AnalysisResult:
+    error = ExecutionError(
+        category=ErrorCategory.CANCELLATION,
+        code="CANCEL_FORCED" if forced else "CANCEL_REQUESTED",
+        message="a execução foi cancelada",
+        retryable=False,
+        details={"forced": forced},
+    )
+    return AnalysisResult(
+        request_id=request_id,
+        status="cancelled",
+        metrics={"error": error.to_dict(), "incomplete_artifacts": True},
     )
 
 
@@ -324,6 +341,7 @@ class SerialExecutionQueue:
                 stdout_path=job_dir / "stdout.raw",
                 stderr_path=job_dir / "stderr.log",
                 events_path=job_dir / "events.jsonl",
+                cancel_path=job_dir / "cancel.flag",
                 state=ExecutionState.QUEUED,
                 submitted_at=_timestamp(),
             )
@@ -374,6 +392,92 @@ class SerialExecutionQueue:
         if result.request_id != request_id:
             raise SerialExecutionQueueError("resultado não corresponde ao request")
         return result
+
+    def cancel(self, request_id: str, *, grace_seconds: float = 0.25) -> ExecutionSnapshot:
+        """Request cooperative cancellation of one queued or active task.
+
+        The marker is private to the task directory.  A later escalation can
+        only use the task process' own ``terminate_tree`` operation.
+        """
+        if not isinstance(request_id, str) or not request_id:
+            raise ValueError("request_id inválido")
+        if grace_seconds < 0:
+            raise ValueError("grace_seconds deve ser não negativo")
+        with self._lock:
+            record = self._records.get(request_id)
+            if record is None:
+                raise KeyError(request_id)
+            if record.state in _TERMINAL_STATES:
+                return self._snapshot_locked(record)
+            if record.state is ExecutionState.QUEUED:
+                self._transition_locked(record, ExecutionState.CANCELLING)
+                queued = True
+            elif record.state is ExecutionState.RUNNING:
+                self._transition_locked(record, ExecutionState.CANCELLING)
+                queued = False
+            else:
+                return self._snapshot_locked(record)
+
+        if queued:
+            self._finish_result(record, _cancelled_result(record.request_id), ExecutionState.CANCELLED,
+                                category=ErrorCategory.CANCELLATION,
+                                code="CANCEL_REQUESTED", message="a tarefa foi cancelada antes do início")
+            return self.get(request_id)  # type: ignore[return-value]
+
+        try:
+            with record.cancel_path.open("xb") as marker:
+                marker.write(b"cancel\n")
+        except FileExistsError:
+            pass
+        except OSError as exc:
+            with self._lock:
+                if record.state is ExecutionState.CANCELLING:
+                    record.error_category = ErrorCategory.CANCELLATION
+                    record.error_code = "CANCEL_SIGNAL_FAILED"
+                    record.error_message = _bounded_text(exc)
+            raise SerialExecutionQueueError("não foi possível sinalizar cancelamento") from exc
+        threading.Thread(
+            target=self._cancel_watch,
+            args=(request_id, float(grace_seconds)),
+            name="labiialex-cancel-watch",
+            daemon=True,
+        ).start()
+        return self.get(request_id)  # type: ignore[return-value]
+
+    def _cancel_watch(self, request_id: str, grace_seconds: float) -> None:
+        time.sleep(grace_seconds)
+        with self._lock:
+            record = self._records.get(request_id)
+            if record is None or record.state is not ExecutionState.CANCELLING:
+                return
+            process = record.process
+        if process is None:
+            return
+        terminate_tree = getattr(process, "terminate_tree", None)
+        if not callable(terminate_tree):
+            return
+        try:
+            terminate_tree()
+            process.wait(timeout=5.0)
+        except BaseException as exc:  # noqa: BLE001
+            with self._lock:
+                if record.state is ExecutionState.CANCELLING:
+                    self._blocked = True
+                    self._block_reason = _bounded_text(
+                        f"cancelamento não confirmou término da árvore: {exc}"
+                    )
+            return
+        with self._lock:
+            still_cancelling = record.state is ExecutionState.CANCELLING
+        if still_cancelling:
+            self._finish_result(
+                record,
+                _cancelled_result(request_id, forced=True),
+                ExecutionState.CANCELLED,
+                category=ErrorCategory.CANCELLATION,
+                code="CANCEL_FORCED",
+                message="a árvore da tarefa foi encerrada após o grace period",
+            )
 
     def shutdown(
         self,
@@ -514,6 +618,8 @@ class SerialExecutionQueue:
                 *self.worker_args,
                 "--events-path",
                 str(record.events_path),
+                "--cancel-path",
+                str(record.cancel_path),
             ]
             with record.stdout_path.open("xb") as stdout, record.stderr_path.open("xb") as stderr:
                 process = self._popen(
@@ -541,8 +647,10 @@ class SerialExecutionQueue:
                         return
                     self._finish_error(
                         record,
-                        category=self._classify(communicate_exc),
-                        code="WORKER_EXECUTION_FAILED",
+                        category=(ErrorCategory.CANCELLATION
+                                  if record.state is ExecutionState.CANCELLING
+                                  else self._classify(communicate_exc)),
+                        code="CANCEL_FORCED" if record.state is ExecutionState.CANCELLING else "WORKER_EXECUTION_FAILED",
                         message="não foi possível iniciar ou aguardar o trabalhador",
                         details=self._process_error_details(communicate_exc, reap),
                     )
@@ -601,16 +709,30 @@ class SerialExecutionQueue:
         try:
             result = _decode_result(record.stdout_path)
         except SerialExecutionQueueError as exc:
+            if record.state is ExecutionState.CANCELLING:
+                self._finish_result(
+                    record,
+                    _cancelled_result(record.request_id, forced=True),
+                    ExecutionState.CANCELLED,
+                    category=ErrorCategory.CANCELLATION,
+                    code="CANCEL_FORCED",
+                    message="a árvore foi encerrada antes de produzir resultado",
+                )
+                return
             self._finish_error(
                 record,
-                category=ErrorCategory.INTERRUPTION if return_code < 0 else ErrorCategory.INTERNAL,
+                category=(ErrorCategory.CANCELLATION
+                          if record.state is ExecutionState.CANCELLING
+                          else ErrorCategory.INTERRUPTION if return_code < 0 else ErrorCategory.INTERNAL),
                 code="WORKER_NO_RESULT"
                 if "não produziu resultado" in str(exc)
                 else "WORKER_OUTPUT_TOO_LARGE"
                 if "excede 64 KiB" in str(exc)
                 else "WORKER_OUTPUT_INVALID",
                 message="resultado do trabalhador inválido ou ausente",
-                target_state=ExecutionState.INTERRUPTED if return_code < 0 else ExecutionState.FAILED,
+                target_state=(ExecutionState.CANCELLED
+                              if record.state is ExecutionState.CANCELLING
+                              else ExecutionState.INTERRUPTED if return_code < 0 else ExecutionState.FAILED),
                 details={"return_code": return_code},
             )
             return
@@ -637,15 +759,21 @@ class SerialExecutionQueue:
             return
 
         if result.status == "cancelled":
-            # E015 never requests cancellation; accepting this would bypass
-            # E010's explicit CANCELLING transition.  E017 owns this path.
-            self._finish_error(
-                record,
-                category=ErrorCategory.INTERNAL,
-                code="WORKER_CANCELLED_UNEXPECTEDLY",
-                message="resultado cancelado sem pedido de cancelamento",
-                details={"return_code": return_code},
-            )
+            if record.state is ExecutionState.CANCELLING:
+                self._finish_result(
+                    record, result, ExecutionState.CANCELLED,
+                    category=ErrorCategory.CANCELLATION,
+                    code="CANCEL_REQUESTED",
+                    message="o trabalhador reconheceu o cancelamento",
+                )
+            else:
+                self._finish_error(
+                    record,
+                    category=ErrorCategory.INTERNAL,
+                    code="WORKER_CANCELLED_UNEXPECTEDLY",
+                    message="resultado cancelado sem pedido de cancelamento",
+                    details={"return_code": return_code},
+                )
             return
 
         expected_code = 0 if result.status == "succeeded" else 1
@@ -852,19 +980,22 @@ class SerialExecutionQueue:
         code: str | None = None,
         message: str | None = None,
     ) -> None:
-        result_path: Path | None = record.job_dir / "result.json"
-        try:
-            result_path.write_bytes(result.to_json().encode("utf-8"))
-        except BaseException as exc:  # noqa: BLE001
-            result_path = None
-            category = self._classify(exc)
-            code = "RESULT_PERSISTENCE_FAILED"
-            message = "não foi possível persistir o resultado do trabalhador"
-            target_state = ExecutionState.FAILED
-
         with self._lock:
-            if record.state not in _TERMINAL_STATES:
-                self._transition_locked(record, target_state)
+            # Cancellation and worker completion may race.  The first terminal
+            # finalizer owns both the result file and lifecycle state; a late
+            # worker result must never overwrite a cancelled decision.
+            if record.state in _TERMINAL_STATES:
+                return
+            result_path: Path | None = record.job_dir / "result.json"
+            try:
+                result_path.write_bytes(result.to_json().encode("utf-8"))
+            except BaseException as exc:  # noqa: BLE001
+                result_path = None
+                category = self._classify(exc)
+                code = "RESULT_PERSISTENCE_FAILED"
+                message = "não foi possível persistir o resultado do trabalhador"
+                target_state = ExecutionState.FAILED
+            self._transition_locked(record, target_state)
             record.result_path = result_path
             record.error_category = category
             record.error_code = None if code is None else _bounded_text(code, _MAX_ERROR_CODE)
