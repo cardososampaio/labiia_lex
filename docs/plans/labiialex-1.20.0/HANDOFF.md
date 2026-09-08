@@ -9,7 +9,7 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 1. E016 foi integrada em `main` no commit `c9bc244`. O launcher Windows cria trabalhador suspenso, associa ao Job privado antes de retomar, restringe handles herdados e aguarda a árvore completa. Não anexar supervisor ou processo externo.
 2. Reexecutar a suíte focalizada se o código E016 for alterado; a aceitação atual tem 34 testes em 19,78 s, py_compile e diff-check, mais gates reais de árvore, handles, Unicode, snapshot responsivo e exit code 259. Não confundir com benchmark R/CHD.
 3. E017 foi integrada em `main` no commit `0e70a21`: sinal cooperativo, escalada somente no Job próprio, corridas terminalizadas e identificação de arquivos incompletos.
-4. E018 foi integrada em `main` neste checkpoint: monitor de `MeterLimits` na fila, relatório `performance.json`, parada por recurso e estado bounded para excedente/indisponibilidade. Não iniciar E019 antes da revisão deste checkpoint.
+4. E018 foi integrada em `main` no commit `de15b3f`: monitor de `MeterLimits` na fila, relatório `performance.json`, parada por recurso e estado bounded para excedente/indisponibilidade. Não iniciar E019 antes da revisão deste checkpoint.
 5. Preparar e despachar E019 sobre publicação atômica de artefatos, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
 6. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 

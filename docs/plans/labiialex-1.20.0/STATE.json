@@ -339,10 +339,10 @@
       "status": "integrada",
       "review": {
         "status": "aprovada pelo Astra",
-        "commit": "PENDING_COMMIT",
+        "commit": "de15b3f",
         "evidence": "reports/E018.md"
       },
-      "commit": "PENDING_COMMIT",
+      "commit": "de15b3f",
       "evidence": [
         "950 testes passaram, 3 ignorados; 33 testes focados passaram",
         "py_compile e git diff --check passaram",
