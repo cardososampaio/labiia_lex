@@ -1,4 +1,4 @@
-# Retomada — E024 integrada; preparar E025
+# Retomada — E025 integrada; preparar E026
 
 ## Regra permanente
 
@@ -16,8 +16,9 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 8. E022 foi integrada em `main` no commit `51bcc3d`: schema v2 persiste documentos, metadados, segmentos, ordem, origem e IDs com round-trip e migração v1.
 9. E023 foi integrada em `main` no commit `d3bd427`: consultas SQL exatas por UCE/forma e índices apropriados, com fallback legado.
 10. E024 foi integrada em `main` no commit `eaa2320`: `save_corpus` confirma pendências incrementais, reconstrói tabelas em `BEGIN IMMEDIATE` com `executemany` em lotes e faz rollback integral em erro. Focal: 46 testes; suíte: 970 passados, 3 ignorados e 1 aviso.
-11. Preparar e despachar E025 para revisões de preparação e invalidação seletiva de derivados, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
-12. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+11. E025 foi integrada em `main` no commit `830e8f8`: `PreparationRevision` separa fingerprints de fonte, extração, preparação e análise, valida `revision_id` e calcula derivados downstream a invalidar. Focal: 6 testes; suíte: 976 passados, 3 ignorados e 1 aviso.
+12. Preparar e despachar E026 para adaptar a interface de acesso ao corpus sem carregar todas as ocorrências, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
+13. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 
 ## Estado integrado
 
@@ -42,6 +43,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E022: schema v2 adiciona `ucis` e colunas de relação/ordem em `uces`; `Corpus` reconstrói documentos, metadados, segmentos e IDs ao reabrir. Relatório E022 registra 961 testes da suíte completa e 50 focados. E023 é a próxima etapa.
 - E023: consultas `get_uce_form_counts`/`get_form_uce_counts` usam SQL indexado quando conectado e fallback legado em memória. Relatório E023 registra 964 testes da suíte completa e 40 focados. E024 é a próxima etapa.
 - E024: `save_corpus(batch_size=...)` confirma a transação incremental pendente, grava UCI/UCE/formas/ocorrências/metadados com `executemany` limitado e desfaz todos os deletes/inserts quando uma etapa falha. Relatório E024 registra 970 testes da suíte completa e 46 focados; a próxima etapa é E025.
+- E025: `PreparationRevision` fornece fingerprints estáveis e política de invalidação seletiva; mudanças apenas na preparação preservam extração, e a serialização recusa `revision_id` adulterado. Relatório E025 registra 976 testes da suíte completa e 6 focados; a próxima etapa é E026.
 
 ## Caminhos e preservação
 

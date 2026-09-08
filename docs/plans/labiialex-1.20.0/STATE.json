@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E025",
+    "stage": "E026",
     "status": "em preparacao",
-    "last_integrated": "E024",
-    "next_action": "E024 integrada em eaa2320: save_corpus usa transacao explicita, rollback e executemany em lotes; 970 testes passaram. Concretizar despacho E025 para revisoes de preparacao e invalidacao seletiva. E008 pendente. Nunca restauracao."
+    "last_integrated": "E025",
+    "next_action": "E025 integrada em 830e8f8: PreparationRevision cria fingerprints determinísticos e invalidação seletiva; 976 testes passaram. Concretizar despacho E026 para adaptar o acesso ao corpus sem carregar todas as ocorrências. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -497,10 +497,18 @@
       ],
       "task_path": "tasks/E025.md",
       "report_path": "reports/E025.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "830e8f8",
+        "evidence": "reports/E025.md"
+      },
+      "commit": "830e8f8",
+      "evidence": [
+        "976 testes passaram, 3 ignorados; 6 testes focados passaram",
+        "fingerprints estáveis e round-trip com revision_id verificável",
+        "invalidação seletiva preserva extração quando só a preparação muda"
+      ]
     },
     {
       "id": "E026",
