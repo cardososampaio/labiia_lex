@@ -7,7 +7,7 @@ import sqlite3
 from typing import Mapping
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 APPLICATION_ID = 0x4C414249  # ASCII ``LABI``
 
 
@@ -20,7 +20,11 @@ _REQUIRED_COLUMNS: Mapping[str, frozenset[str]] = {
     "formes": frozenset({"id", "forme", "lem", "gram", "freq", "act"}),
     "corpus_meta": frozenset({"key", "value"}),
     "uce_formes": frozenset({"uce_id", "forme_id", "count"}),
+    "schema_meta": frozenset({"key", "value"}),
+    "ucis": frozenset({"id", "metadata_json", "paras_json", "ordinal"}),
 }
+
+_SEGMENT_COLUMNS = frozenset({"uci_id", "para_id", "ordinal"})
 
 
 def ensure_schema(connection: sqlite3.Connection) -> None:
@@ -63,7 +67,17 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
         """
         CREATE TABLE IF NOT EXISTS uces (
             id INTEGER PRIMARY KEY,
-            content TEXT NOT NULL
+            content TEXT NOT NULL,
+            uci_id INTEGER,
+            para_id INTEGER,
+            ordinal INTEGER
+        );
+
+        CREATE TABLE IF NOT EXISTS ucis (
+            id INTEGER PRIMARY KEY,
+            metadata_json TEXT NOT NULL,
+            paras_json TEXT NOT NULL,
+            ordinal INTEGER NOT NULL
         );
 
         CREATE TABLE IF NOT EXISTS formes (
@@ -96,6 +110,18 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_formes_lem ON formes(lem);
         CREATE INDEX IF NOT EXISTS idx_uce_formes_forme_id ON uce_formes(forme_id);
         """
+    )
+    # ALTER TABLE is additive and therefore preserves every legacy segment.
+    existing_uce_columns = _table_columns(connection, "uces")
+    for column, declaration in (
+        ("uci_id", "INTEGER"),
+        ("para_id", "INTEGER"),
+        ("ordinal", "INTEGER"),
+    ):
+        if column not in existing_uce_columns:
+            connection.execute(f"ALTER TABLE uces ADD COLUMN {column} {declaration}")
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_uces_uci_ordinal ON uces(uci_id, ordinal, id)"
     )
     if application_id == 0:
         connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")

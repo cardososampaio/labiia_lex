@@ -10,6 +10,7 @@ Based on: iramuteq-master/corpus.py
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import logging
 from dataclasses import dataclass, field
@@ -600,6 +601,19 @@ class Corpus:
         """
         uci = Uci.from_line(self._next_uci_id, line, paraset)
         self.ucis.append(uci)
+        if self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO ucis (id, metadata_json, paras_json, ordinal)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    uci.ident,
+                    json.dumps(uci.etoiles, ensure_ascii=False, separators=(",", ":")),
+                    json.dumps(uci.paras, ensure_ascii=False, separators=(",", ":")),
+                    uci.ident,
+                ),
+            )
         self._next_uci_id += 1
         return uci
     
@@ -615,16 +629,20 @@ class Corpus:
         Returns:
             The created UCE object
         """
+        ordinal = len(self.ucis[uci_id].uces) if 0 <= uci_id < len(self.ucis) else 0
         uce = Uce(ident=self._next_uce_id, para=para_id, uci=uci_id)
-        
+
         if uci_id < len(self.ucis):
             self.ucis[uci_id].uces.append(uce)
         
         # Store text in database if connected
         if self._conn:
             self._conn.execute(
-                'INSERT INTO uces (id, content) VALUES (?, ?)',
-                (uce.ident, text)
+                """
+                INSERT INTO uces (id, content, uci_id, para_id, ordinal)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (uce.ident, text, uci_id, para_id, ordinal),
             )
         else:
             self._uce_texts[uce.ident] = text
@@ -644,6 +662,9 @@ class Corpus:
     
     def get_uci(self, uci_id: int) -> Optional[Uci]:
         """Get UCI by identifier."""
+        for uci in self.ucis:
+            if uci.ident == uci_id:
+                return uci
         if 0 <= uci_id < len(self.ucis):
             return self.ucis[uci_id]
         return None
@@ -674,9 +695,13 @@ class Corpus:
         else:
             uce_ids = []
             self.make_iduces()
+            by_ident = {uci.ident: uci for uci in self.ucis}
             for uci_id in uci_ids:
-                if uci_id < len(self.ucis):
-                    uce_ids.extend(u.ident for u in self.ucis[uci_id].uces)
+                uci = by_ident.get(int(uci_id))
+                if uci is None and 0 <= int(uci_id) < len(self.ucis):
+                    uci = self.ucis[int(uci_id)]
+                if uci is not None:
+                    uce_ids.extend(u.ident for u in uci.uces)
             if not uce_ids:
                 return
             placeholders = ','.join('?' * len(uce_ids))
@@ -1296,6 +1321,39 @@ class Corpus:
                 how="Chame connect(path) antes de salvar."
             )
         
+        # Preserve text already written incrementally before rebuilding the
+        # ordered document/segment tables from the in-memory representation.
+        stored_texts = {
+            int(ident): str(content)
+            for ident, content in self._conn.execute("SELECT id, content FROM uces")
+        }
+
+        # Save documents and segments in stable identifier/order sequence.
+        self._conn.execute("DELETE FROM ucis")
+        self._conn.execute("DELETE FROM uces")
+        for ordinal, uci in enumerate(self.ucis):
+            self._conn.execute(
+                """
+                INSERT INTO ucis (id, metadata_json, paras_json, ordinal)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    uci.ident,
+                    json.dumps(uci.etoiles, ensure_ascii=False, separators=(",", ":")),
+                    json.dumps(uci.paras, ensure_ascii=False, separators=(",", ":")),
+                    ordinal,
+                ),
+            )
+            for segment_ordinal, uce in enumerate(uci.uces):
+                text = self._uce_texts.get(uce.ident, stored_texts.get(uce.ident, ""))
+                self._conn.execute(
+                    """
+                    INSERT INTO uces (id, content, uci_id, para_id, ordinal)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (uce.ident, text, uci.ident, uce.para, segment_ordinal),
+                )
+
         # Save word forms
         self._conn.execute('DELETE FROM formes')
         for word in self.formes.values():
@@ -1339,7 +1397,58 @@ class Corpus:
         """
         self.connect(path)
         self._uce_texts = {}
-        
+
+        # Rebuild document and segment identity/order before loading derived
+        # vocabulary tables.  Version 1 databases have no document table and
+        # nullable segment ownership; those rows remain readable as one
+        # explicit legacy document.
+        self.ucis.clear()
+        self._iduces = None
+        uci_rows = list(
+            self._conn.execute(
+                "SELECT id, metadata_json, paras_json, ordinal FROM ucis ORDER BY ordinal, id"
+            )
+        )
+        for ident, metadata_json, paras_json, _ordinal in uci_rows:
+            try:
+                etoiles = list(json.loads(metadata_json))
+                paras = list(json.loads(paras_json))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                etoiles, paras = ["****", "*legacy_metadata"], []
+            self.ucis.append(
+                Uci(
+                    ident=int(ident),
+                    etoiles=[str(item) for item in etoiles],
+                    paras=[str(item) for item in paras],
+                )
+            )
+
+        segment_rows = list(
+            self._conn.execute(
+                "SELECT id, content, uci_id, para_id, ordinal "
+                "FROM uces ORDER BY id"
+            )
+        )
+        if segment_rows and not self.ucis:
+            self.ucis.append(Uci(ident=0, etoiles=["****", "*legacy"], paras=[]))
+        uci_by_id = {uci.ident: uci for uci in self.ucis}
+        for ident, content, uci_id, para_id, _ordinal in segment_rows:
+            target = uci_by_id.get(int(uci_id)) if uci_id is not None else None
+            if target is None:
+                target = self.ucis[0] if self.ucis else None
+            if target is None:
+                continue
+            target.uces.append(
+                Uce(
+                    ident=int(ident),
+                    para=int(para_id) if para_id is not None else 0,
+                    uci=target.ident,
+                )
+            )
+            self._uce_texts[int(ident)] = str(content)
+        self._next_uci_id = max((uci.ident for uci in self.ucis), default=-1) + 1
+        self._next_uce_id = max((int(row[0]) for row in segment_rows), default=-1) + 1
+
         # Load word forms
         cursor = self._conn.execute(
             'SELECT id, forme, lem, gram, freq, act FROM formes'
