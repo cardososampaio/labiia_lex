@@ -7,7 +7,9 @@ import json
 import os
 from pathlib import Path
 import sys
+import subprocess
 import textwrap
+import threading
 import time
 
 import pytest
@@ -16,6 +18,7 @@ from src.core.execution_contracts import AnalysisEvent, AnalysisRequest, Analysi
 from src.core.execution_state import ErrorCategory, ExecutionState
 from src.core.serial_execution_queue import (
     DuplicateRequestError,
+    QueueBlockedError,
     QueueClosedError,
     SerialExecutionQueue,
 )
@@ -99,6 +102,83 @@ CONTROLLED_WORKER = textwrap.dedent(
     '''
 ).strip()
 
+LINE_CONTROLLED_WORKER = CONTROLLED_WORKER.replace(
+    'sys.stdin.buffer.read().decode("utf-8")',
+    'sys.stdin.buffer.readline().decode("utf-8")',
+)
+
+
+class _CommunicateRaisesProcess:
+    """Real worker process whose first communicate call fails while alive."""
+
+    def __init__(self, started: threading.Event, *args, raised: threading.Event | None = None, **kwargs):
+        self._process = subprocess.Popen(*args, **kwargs)
+        self.stdin = self._process.stdin
+        self._started = started
+        self._raised = raised
+
+    @property
+    def returncode(self):
+        return self._process.returncode
+
+    def communicate(self, input=None):
+        self._started.set()
+        if input is not None and self.stdin is not None:
+            self.stdin.write(input + b"\n")
+            self.stdin.flush()
+
+            request = json.loads(input.decode("utf-8"))
+            trace_path = Path(request["parameters"]["trace_path"])
+            expected = f"start:{request['request_id']}"
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                if trace_path.exists() and expected in trace_path.read_text(encoding="utf-8"):
+                    break
+                time.sleep(0.005)
+
+            # Keep the RED test leak-free against the buggy implementation.  A
+            # correct queue closes stdin before waiting; the delayed close is
+            # only a fallback so the child eventually receives EOF otherwise.
+            def delayed_close():
+                time.sleep(1.0)
+                try:
+                    self.stdin.close()
+                except (OSError, ValueError):
+                    pass
+
+            threading.Thread(target=delayed_close, daemon=True).start()
+        if self._raised is not None:
+            self._raised.set()
+        raise RuntimeError("injected communicate failure")
+
+    def wait(self):
+        return self._process.wait()
+
+    def poll(self):
+        return self._process.poll()
+
+
+class _UnreapableProcess:
+    """Process double that cannot confirm termination after communication fails."""
+
+    returncode = None
+
+    def __init__(self, *args, **kwargs):
+        self.stdin = None
+        self.wait_calls = 0
+        self.poll_calls = 0
+
+    def communicate(self, input=None):
+        raise RuntimeError("injected communicate failure")
+
+    def wait(self):
+        self.wait_calls += 1
+        raise OSError("injected wait failure")
+
+    def poll(self):
+        self.poll_calls += 1
+        return None
+
 
 def _request(request_id: str, **parameters: object) -> AnalysisRequest:
     return AnalysisRequest(
@@ -109,12 +189,18 @@ def _request(request_id: str, **parameters: object) -> AnalysisRequest:
     )
 
 
-def _queue(tmp_path: Path, *, worker_args: tuple[str, ...] | None = None) -> SerialExecutionQueue:
+def _queue(
+    tmp_path: Path,
+    *,
+    worker_args: tuple[str, ...] | None = None,
+    popen_factory=None,
+) -> SerialExecutionQueue:
     return SerialExecutionQueue(
         queue_root=tmp_path / "queue-root",
         python_executable=PYTHON,
         worker_cwd=REPO_ROOT,
         worker_args=worker_args or ("-c", CONTROLLED_WORKER),
+        popen_factory=popen_factory or subprocess.Popen,
     )
 
 
@@ -193,6 +279,131 @@ def test_process_crash_isolated_and_next_task_still_runs(tmp_path: Path) -> None
         assert crashed_final.state is ExecutionState.FAILED
         assert following_final.state is ExecutionState.SUCCEEDED
         assert queue.read_result("crashed").metrics["error"]["code"] == "WORKER_NO_RESULT"
+    finally:
+        queue.shutdown(wait=True, timeout=5)
+
+
+def test_communicate_failure_reaps_worker_before_starting_next_task(tmp_path: Path) -> None:
+    trace_path = tmp_path / "communicate-order.log"
+    communicate_started = threading.Event()
+    raise_once = True
+
+    def popen_factory(*args, **kwargs):
+        nonlocal raise_once
+        if raise_once:
+            raise_once = False
+            return _CommunicateRaisesProcess(communicate_started, *args, **kwargs)
+        return subprocess.Popen(*args, **kwargs)
+
+    queue = _queue(
+        tmp_path,
+        worker_args=("-c", LINE_CONTROLLED_WORKER),
+        popen_factory=popen_factory,
+    )
+    try:
+        first = queue.submit(
+            _request("communication-failure", delay=0.35, trace_path=str(trace_path))
+        )
+        second = queue.submit(_request("following", trace_path=str(trace_path)))
+
+        assert communicate_started.wait(3)
+        first_final = _wait_for_terminal(queue, first.request_id)
+        second_final = _wait_for_terminal(queue, second.request_id)
+
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if trace_path.exists() and f"end:{first.request_id}" in trace_path.read_text(
+                encoding="utf-8"
+            ):
+                break
+            time.sleep(0.01)
+        events = [tuple(line.split(":", 1)) for line in trace_path.read_text(encoding="utf-8").splitlines()]
+
+        assert first_final.state is ExecutionState.FAILED
+        assert first_final.error_code == "WORKER_EXECUTION_FAILED"
+        assert second_final.state is ExecutionState.SUCCEEDED
+        assert events == [
+            ("start", "communication-failure"),
+            ("end", "communication-failure"),
+            ("start", "following"),
+            ("end", "following"),
+        ]
+    finally:
+        queue.shutdown(wait=True, timeout=5)
+
+
+def test_shutdown_timeout_reports_running_while_reaping_communication_failure(
+    tmp_path: Path,
+) -> None:
+    trace_path = tmp_path / "communicate-shutdown.log"
+    communicate_started = threading.Event()
+    communicate_raised = threading.Event()
+
+    def popen_factory(*args, **kwargs):
+        return _CommunicateRaisesProcess(
+            communicate_started,
+            *args,
+            raised=communicate_raised,
+            **kwargs,
+        )
+
+    queue = _queue(
+        tmp_path,
+        worker_args=("-c", LINE_CONTROLLED_WORKER),
+        popen_factory=popen_factory,
+    )
+    try:
+        active = queue.submit(
+            _request("communication-active", delay=0.65, trace_path=str(trace_path))
+        )
+        pending = queue.submit(_request("communication-pending", trace_path=str(trace_path)))
+        assert communicate_started.wait(3)
+        assert communicate_raised.wait(3)
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline:
+            if queue.get(active.request_id).state is not ExecutionState.QUEUED:
+                break
+            time.sleep(0.005)
+
+        report = queue.shutdown(wait=True, timeout=0.03)
+        assert report.closed is True
+        assert report.stopped is False
+        assert report.active_request_id == active.request_id
+        assert report.active_state is ExecutionState.RUNNING
+        assert queue.get(pending.request_id).state is ExecutionState.INTERRUPTED
+
+        assert _wait_for_terminal(queue, active.request_id, timeout=5).state is ExecutionState.FAILED
+        final_report = queue.shutdown(wait=True, timeout=5)
+        assert final_report.stopped is True
+    finally:
+        queue.shutdown(wait=True, timeout=5)
+
+
+def test_unconfirmed_reap_blocks_queue_and_preserves_running_state(tmp_path: Path) -> None:
+    queue = _queue(tmp_path, popen_factory=_UnreapableProcess)
+    try:
+        active = queue.submit(_request("unreapable"))
+        pending = queue.submit(_request("must-wait"))
+
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and not queue.blocked:
+            time.sleep(0.01)
+
+        assert queue.blocked is True
+        assert queue.block_reason is not None
+        active_snapshot = queue.get(active.request_id)
+        pending_snapshot = queue.get(pending.request_id)
+        assert active_snapshot.state is ExecutionState.RUNNING
+        assert active_snapshot.error_code == "WORKER_REAP_FAILED"
+        assert pending_snapshot.state is ExecutionState.QUEUED
+        with pytest.raises(QueueBlockedError):
+            queue.submit(_request("rejected"))
+        report = queue.shutdown(wait=True, timeout=0.03)
+        assert report.stopped is False
+        assert report.blocked is True
+        assert report.active_request_id == active.request_id
+        assert report.active_state is ExecutionState.RUNNING
+        assert queue.get(pending.request_id).state is ExecutionState.INTERRUPTED
     finally:
         queue.shutdown(wait=True, timeout=5)
 

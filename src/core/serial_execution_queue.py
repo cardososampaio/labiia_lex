@@ -59,6 +59,10 @@ class QueueClosedError(SerialExecutionQueueError):
     """Raised when a request is submitted after shutdown started."""
 
 
+class QueueBlockedError(SerialExecutionQueueError):
+    """Raised when a worker lifetime can no longer be confirmed safely."""
+
+
 class DuplicateRequestError(SerialExecutionQueueError):
     """Raised when a request ID is already known by this queue."""
 
@@ -90,6 +94,8 @@ class ShutdownReport:
 
     ``stopped=False`` with an active ``RUNNING`` task means the wait timeout
     elapsed.  The worker process remains untouched and may finish naturally.
+    ``blocked=True`` means the process lifetime could not be confirmed; the
+    active task remains ``RUNNING`` and no later task may start.
     """
 
     closed: bool
@@ -97,6 +103,8 @@ class ShutdownReport:
     interrupted_request_ids: tuple[str, ...]
     active_request_id: str | None
     active_state: ExecutionState | None
+    blocked: bool = False
+    block_reason: str | None = None
 
 
 @dataclass
@@ -117,6 +125,16 @@ class _TaskRecord:
     error_category: ErrorCategory | None = None
     error_code: str | None = None
     error_message: str | None = None
+    process: Any | None = None
+
+
+@dataclass(frozen=True)
+class _ReapOutcome:
+    confirmed: bool
+    return_code: int | None
+    close_error: BaseException | None = None
+    wait_error: BaseException | None = None
+    poll_error: BaseException | None = None
 
 
 def _timestamp() -> str:
@@ -238,6 +256,8 @@ class SerialExecutionQueue:
         self._closed = False
         self._shutdown_signal_sent = False
         self._active_request_id: str | None = None
+        self._blocked = False
+        self._block_reason: str | None = None
 
     def start(self) -> None:
         """Start the single coordinator thread; repeated calls are harmless."""
@@ -248,6 +268,8 @@ class SerialExecutionQueue:
     def _start_locked(self) -> None:
         if self._closed:
             raise QueueClosedError("fila já foi encerrada")
+        if self._blocked:
+            raise QueueBlockedError(self._block_reason or "fila impedida")
         if self._thread is not None and self._thread.is_alive():
             return
         thread = threading.Thread(
@@ -272,6 +294,8 @@ class SerialExecutionQueue:
         with self._lock:
             if self._closed:
                 raise QueueClosedError("fila já foi encerrada")
+            if self._blocked:
+                raise QueueBlockedError(self._block_reason or "fila impedida")
             if request_copy.request_id in self._records:
                 raise DuplicateRequestError(
                     f"request_id já conhecido: {request_copy.request_id}"
@@ -316,6 +340,20 @@ class SerialExecutionQueue:
         with self._lock:
             return tuple(self._snapshot_locked(record) for record in self._records.values())
 
+    @property
+    def blocked(self) -> bool:
+        """Whether an unconfirmed worker lifetime has stopped scheduling."""
+
+        with self._lock:
+            return self._blocked
+
+    @property
+    def block_reason(self) -> str | None:
+        """Return the bounded diagnostic for a blocked queue, if any."""
+
+        with self._lock:
+            return self._block_reason
+
     def read_result(self, request_id: str) -> AnalysisResult | None:
         """Read a completed result as a new bounded envelope instance."""
 
@@ -354,7 +392,11 @@ class SerialExecutionQueue:
                         record.finished_at = _timestamp()
                         interrupted.append(record.request_id)
 
-                if self._thread is not None and not self._shutdown_signal_sent:
+                if (
+                    self._thread is not None
+                    and not self._shutdown_signal_sent
+                    and not self._blocked
+                ):
                     self._shutdown_signal_sent = True
                     self._pending.put(None)
             else:
@@ -375,13 +417,16 @@ class SerialExecutionQueue:
             if active_id is not None:
                 active_record = self._records.get(active_id)
                 active_state = None if active_record is None else active_record.state
-            stopped = thread is None or not thread.is_alive()
+            blocked = self._blocked
+            stopped = not blocked and (thread is None or not thread.is_alive())
             return ShutdownReport(
                 closed=True,
                 stopped=stopped,
                 interrupted_request_ids=tuple(interrupted),
                 active_request_id=active_id,
                 active_state=active_state,
+                blocked=blocked,
+                block_reason=self._block_reason,
             )
 
     def _snapshot_locked(self, record: _TaskRecord) -> ExecutionSnapshot:
@@ -412,6 +457,9 @@ class SerialExecutionQueue:
 
     def _worker_loop(self) -> None:
         while True:
+            with self._lock:
+                if self._blocked:
+                    return
             try:
                 request_id = self._pending.get()
             except BaseException:
@@ -429,7 +477,7 @@ class SerialExecutionQueue:
                 self._handle_unexpected(request_id, exc)
             finally:
                 with self._lock:
-                    if self._active_request_id == request_id:
+                    if self._active_request_id == request_id and not self._blocked:
                         self._active_request_id = None
                 self._pending.task_done()
 
@@ -452,6 +500,7 @@ class SerialExecutionQueue:
             record.started_at = _timestamp()
             self._active_request_id = request_id
 
+        process: Any | None = None
         try:
             command = [
                 str(self.python_executable),
@@ -470,16 +519,56 @@ class SerialExecutionQueue:
                     text=False,
                     **no_console_kwargs(),
                 )
-                process.communicate(input=record.request_wire)
+                with self._lock:
+                    record.process = process
+                try:
+                    process.communicate(input=record.request_wire)
+                except BaseException as communicate_exc:  # noqa: BLE001
+                    reap = self._reap_process(process)
+                    if not reap.confirmed:
+                        self._block_after_unconfirmed_reap(
+                            record,
+                            communicate_exc,
+                            reap,
+                        )
+                        return
+                    self._finish_error(
+                        record,
+                        category=self._classify(communicate_exc),
+                        code="WORKER_EXECUTION_FAILED",
+                        message="não foi possível iniciar ou aguardar o trabalhador",
+                        details=self._process_error_details(communicate_exc, reap),
+                    )
+                    return
                 return_code = process.returncode
+                if not self._valid_return_code(return_code):
+                    reap = self._reap_process(process)
+                    if not reap.confirmed:
+                        self._block_after_unconfirmed_reap(
+                            record,
+                            SerialExecutionQueueError(
+                                "o trabalhador não informou código de saída"
+                            ),
+                            reap,
+                        )
+                        return
+                    return_code = reap.return_code
         except BaseException as exc:  # noqa: BLE001
+            if process is not None:
+                reap = self._reap_process(process)
+                if not reap.confirmed:
+                    self._block_after_unconfirmed_reap(record, exc, reap)
+                    return
+                details = self._process_error_details(exc, reap)
+            else:
+                details = {"exception_type": type(exc).__name__}
             category = self._classify(exc)
             self._finish_error(
                 record,
                 category=category,
                 code="WORKER_LAUNCH_FAILED" if isinstance(exc, OSError) else "WORKER_EXECUTION_FAILED",
                 message="não foi possível iniciar ou aguardar o trabalhador",
-                details={"exception_type": type(exc).__name__},
+                details=details,
             )
             return
 
@@ -565,6 +654,102 @@ class SerialExecutionQueue:
                 code=code,
                 message=message,
             )
+
+    @staticmethod
+    def _valid_return_code(value: object) -> bool:
+        return isinstance(value, int) and not isinstance(value, bool)
+
+    @classmethod
+    def _close_process_stdin(cls, process: Any) -> BaseException | None:
+        try:
+            stream = getattr(process, "stdin", None)
+        except BaseException as exc:  # noqa: BLE001
+            return exc
+        if stream is None:
+            return None
+        try:
+            stream.close()
+        except BaseException as exc:  # noqa: BLE001
+            return exc
+        return None
+
+    @classmethod
+    def _reap_process(cls, process: Any) -> _ReapOutcome:
+        """Close stdin and confirm a process has ended, without holding the queue lock."""
+
+        close_error = cls._close_process_stdin(process)
+        wait_error: BaseException | None = None
+        return_code: object = None
+        try:
+            return_code = process.wait()
+        except BaseException as exc:  # noqa: BLE001
+            wait_error = exc
+
+        if cls._valid_return_code(return_code):
+            return _ReapOutcome(
+                confirmed=True,
+                return_code=return_code,
+                close_error=close_error,
+                wait_error=wait_error,
+            )
+
+        poll_error: BaseException | None = None
+        polled_code: object = None
+        try:
+            polled_code = process.poll()
+        except BaseException as exc:  # noqa: BLE001
+            poll_error = exc
+
+        return _ReapOutcome(
+            confirmed=cls._valid_return_code(polled_code),
+            return_code=polled_code if cls._valid_return_code(polled_code) else None,
+            close_error=close_error,
+            wait_error=wait_error,
+            poll_error=poll_error,
+        )
+
+    @classmethod
+    def _process_error_details(
+        cls,
+        exception: BaseException,
+        reap: _ReapOutcome,
+    ) -> dict[str, object]:
+        details: dict[str, object] = {"exception_type": type(exception).__name__}
+        if reap.return_code is not None:
+            details["return_code"] = reap.return_code
+        if reap.close_error is not None:
+            details["stdin_close_exception"] = type(reap.close_error).__name__
+        if reap.wait_error is not None:
+            details["wait_exception"] = type(reap.wait_error).__name__
+        if reap.poll_error is not None:
+            details["poll_exception"] = type(reap.poll_error).__name__
+        return details
+
+    def _block_after_unconfirmed_reap(
+        self,
+        record: _TaskRecord,
+        exception: BaseException,
+        reap: _ReapOutcome,
+    ) -> None:
+        details = self._process_error_details(exception, reap)
+        reason = "não foi possível confirmar o término do trabalhador"
+        diagnostic = "; ".join(
+            f"{key}={value}" for key, value in details.items()
+        )
+        with self._lock:
+            self._blocked = True
+            self._block_reason = _bounded_text(
+                f"{reason}: {diagnostic}" if diagnostic else reason
+            )
+            if record.state not in _TERMINAL_STATES:
+                record.error_category = self._classify(
+                    reap.wait_error
+                    or reap.poll_error
+                    or reap.close_error
+                    or exception
+                )
+                record.error_code = "WORKER_REAP_FAILED"
+                record.error_message = self._block_reason
 
     def _handle_unexpected(self, request_id: str, exc: BaseException) -> None:
         with self._lock:
@@ -670,6 +855,7 @@ class SerialExecutionQueue:
 __all__ = [
     "DuplicateRequestError",
     "ExecutionSnapshot",
+    "QueueBlockedError",
     "QueueClosedError",
     "SerialExecutionQueue",
     "SerialExecutionQueueError",
