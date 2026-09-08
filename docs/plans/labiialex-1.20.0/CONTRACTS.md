@@ -55,7 +55,11 @@ A existência destes contratos no plano não significa que toda a supervisão j�
   artefatos de controle também é atômica na E019: `result.json` só aparece
   depois de temporário, `fsync` e `os.replace`; falha de publicação não deixa
   resultado parcial. A transação de conjuntos científicos continua futura.
-- Esquema SQLite, acesso por partes, índices, revisões e cache persistente — previstos para E021–E030; tabelas e migrações ainda não foram desenhadas.
+- E021 implementou o esquema SQLite versionado em `src/core/sqlite_schema.py`:
+  `PRAGMA user_version`, `APPLICATION_ID` e `schema_meta` identificam o banco;
+  bancos legados são migrados sem apagar linhas e versões futuras são
+  recusadas. Persistência de documentos, acesso por partes, índices de dados,
+  revisões e cache continuam nas E022–E030.
 - Consumidores de importação e análise, despachos e caminhos exatos — dependem do inventário E003; esta documentação não classifica arquivos por nome.
 - Rastreabilidade e contratos para IA futura — prevista para E086; não implementada nesta versão documental.
 

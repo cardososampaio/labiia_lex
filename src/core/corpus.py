@@ -18,6 +18,7 @@ from typing import Optional, Dict, List, Tuple, Any, Iterator
 from collections import defaultdict
 
 from .lexicon import Lexicon, resolve_lexicon_path
+from .sqlite_schema import SchemaCompatibilityError, ensure_schema
 
 log = logging.getLogger(__name__)
 
@@ -1264,46 +1265,23 @@ class Corpus:
             str(self._db_path),
             check_same_thread=False,
         )
-        self._create_tables()
+        try:
+            self._create_tables()
+        except SchemaCompatibilityError as exc:
+            self._conn.close()
+            self._conn = None
+            raise CorpusError(
+                what="Não foi possível abrir o banco do corpus.",
+                why=str(exc),
+                how="Use uma versão compatível do LabiiaLex ou faça uma cópia antes de migrar o projeto.",
+            ) from exc
         log.info(f"Connected to corpus database: {path}")
     
     def _create_tables(self) -> None:
         """Create database tables if they don't exist."""
         if not self._conn:
             return
-        
-        self._conn.executescript('''
-            CREATE TABLE IF NOT EXISTS uces (
-                id INTEGER PRIMARY KEY,
-                content TEXT NOT NULL
-            );
-            
-            CREATE TABLE IF NOT EXISTS formes (
-                id INTEGER PRIMARY KEY,
-                forme TEXT NOT NULL,
-                lem TEXT,
-                gram TEXT,
-                freq INTEGER DEFAULT 1,
-                act INTEGER DEFAULT 1
-            );
-            
-            CREATE TABLE IF NOT EXISTS corpus_meta (
-                key TEXT PRIMARY KEY,
-                value TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS uce_formes (
-                uce_id INTEGER NOT NULL,
-                forme_id INTEGER NOT NULL,
-                count INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (uce_id, forme_id)
-            );
-            
-            CREATE INDEX IF NOT EXISTS idx_formes_forme ON formes(forme);
-            CREATE INDEX IF NOT EXISTS idx_formes_lem ON formes(lem);
-            CREATE INDEX IF NOT EXISTS idx_uce_formes_forme_id ON uce_formes(forme_id);
-        ''')
-        self._conn.commit()
+        ensure_schema(self._conn)
     
     def save_corpus(self) -> None:
         """
