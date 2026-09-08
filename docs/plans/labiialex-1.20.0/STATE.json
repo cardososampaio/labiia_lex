@@ -25,7 +25,7 @@
     "stage": "E016",
     "status": "em implementacao",
     "last_integrated": "E015",
-    "next_action": "E016 despachada ao Luna Max implement_e016_jobs no worktree labiialex-e016-jobs, branch codex/e016-jobs, base 5ba2947. Revisar launcher Windows suspenso/Job/Resume, handles e serialidade da arvore inteira; executar testes independentes antes de integrar. E015 corrigida 8b9a88e. E008 pendente. Nunca restauracao."
+    "next_action": "E016 retomada por Luna Max resume_e016 no worktree labiialex-e016-jobs, branch codex/e016-jobs, base 5ba2947. e017_contract escreve somente teste integrado Windows. Modulo materializado e gates interinos passaram; falta estabilizar cleanup/falhas, regressao final, revisao e integracao. Ver HANDOFF. E015 corrigida 8b9a88e. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {

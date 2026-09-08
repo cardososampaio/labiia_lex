@@ -6,13 +6,15 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 
 ## Próxima ação exata
 
-1. Conferir agente Luna Max implement_e016_jobs e arquivos em C:\Users\cardo\.codex\worktrees\labiialex-e016-jobs, branch codex/e016-jobs, base 5ba2947. Ficha concreta tasks/E016.md, commit canônico e38ddc5. E016 ainda não aprovada.
+1. Conferir agentes Luna Max resume_e016 (módulo, fila, testes unitários e relatório) e e017_contract (novo tests/test_windows_job_process_integration.py) em C:\Users\cardo\.codex\worktrees\labiialex-e016-jobs, branch codex/e016-jobs, base 5ba2947. A sessão anterior deixou apenas testes parciais; nesta retomada o módulo foi materializado. Ficha concreta tasks/E016.md, commit canônico e38ddc5. E016 ainda não aprovada.
 2. Revisar criação Windows suspensa, associação ao Job privado antes de ResumeThread, handles de stdio explícitos, cleanup em todos os caminhos e confirmação da árvore inteira. Nunca anexar supervisor ou processo externo. Um erro do construtor após criar processo precisa resolver ou preservar controle desse processo; não permitir próxima tarefa com processo desconhecido ainda vivo.
-3. Executar testes independentes: worker + filho real, filho sobrevive ao worker, sentinel externo preservado, falhas simuladas de criação/associação/retomada e regressão E015. Integração local somente depois da revisão. O agente prepare_e016 pesquisa E017 somente leitura, sem API E016 presumida.
+3. Executar testes independentes: worker + filho real, filho sobrevive ao worker, sentinel externo preservado, falhas simuladas de criação/associação/retomada e regressão E015. Integração local somente depois da revisão. Preparação da E017 registrada em tasks/E017.md, ainda não despachável até API E016 aceita.
 4. Continuar E017 (cancelamento), E018 (orçamentos), E019 (publicação atômica), E020 (supervisor ponta a ponta) conforme PLAN, concretizando cada ficha antes do despacho. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
 5. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 
 ## Estado integrado
+
+Evidência interina E016 (2026-09-08, não aceitação): Astra executou 23 testes de fila/launcher em 19.14s; QA independente confirmou child-end antes de second-start com fábrica padrão; 8 ciclos medidos sem aumento de handles (230 -> 230), stdin e argv Unicode corretos e evento externo herdável excluído. Consulta snapshot durante wait real retornou em 29.7ms com trabalhador ativo. Executável inválido foi classificado environment. Scripts independentes em %TEMP%/labiialex_e016_tree_gate.py e labiialex_e016_handles_gate.py. Ainda estabilizar cleanup, falhas e testes; reexecutar sobre commit final. Não reaproveitar aprovação de snapshot anterior após novas alterações.
 
 - Plano aprovado: 96 etapas para 1.20.0; produto atual ainda 1.10.1 até E096.
 - E001–E007 integradas; E008 pendente; E009–E015 integradas após correções. Não afirmar 15 etapas consecutivas concluídas.
