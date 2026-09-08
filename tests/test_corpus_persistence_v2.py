@@ -78,6 +78,7 @@ def test_version_one_segments_are_kept_and_loaded_as_legacy_document(tmp_path) -
     corpus.load_corpus(path)
     try:
         assert list(corpus.get_uces()) == [(9, "segmento antigo")]
+        assert list(corpus.get_uces([0])) == [(9, "segmento antigo")]
         assert len(corpus.ucis) == 1
         assert corpus.ucis[0].uces[0].ident == 9
         assert corpus.ucis[0].uces[0].uci == 0

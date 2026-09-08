@@ -336,6 +336,7 @@ class Corpus:
         self._idformes: Optional[Dict[int, Word]] = None
         self._iduces: Optional[Dict[int, Uce]] = None
         self._uce_texts: Dict[int, str] = {}
+        self._occurrence_index_loaded = True
         self.lexicon = lexicon
         
         # Counters for generating IDs
@@ -669,16 +670,16 @@ class Corpus:
             return self.ucis[uci_id]
         return None
     
-    def get_uces(self, uci_ids: Optional[List[int]] = None) -> Iterator[Tuple[int, str]]:
-        """
-        Get UCE texts for specified UCIs.
-        
-        Args:
-            uci_ids: List of UCI IDs to retrieve (None for all)
-            
-        Yields:
-            Tuples of (uce_id, text_content)
-        """
+    def iter_uces(
+        self,
+        uci_ids: Optional[List[int]] = None,
+        *,
+        page_size: int = 1000,
+    ) -> Iterator[Tuple[int, str]]:
+        """Stream UCE texts without retaining a page after it is yielded."""
+        if isinstance(page_size, bool) or not isinstance(page_size, int) or page_size <= 0:
+            raise ValueError("page_size deve ser um inteiro positivo")
+
         if not self._conn:
             selected_ids = None
             if uci_ids is not None:
@@ -689,29 +690,74 @@ class Corpus:
                 for uce in uci.uces:
                     yield uce.ident, self._uce_texts.get(uce.ident, "")
             return
-        
-        if uci_ids is None:
-            cursor = self._conn.execute('SELECT id, content FROM uces ORDER BY id')
-        else:
-            uce_ids = []
-            self.make_iduces()
-            by_ident = {uci.ident: uci for uci in self.ucis}
-            for uci_id in uci_ids:
-                uci = by_ident.get(int(uci_id))
-                if uci is None and 0 <= int(uci_id) < len(self.ucis):
-                    uci = self.ucis[int(uci_id)]
-                if uci is not None:
-                    uce_ids.extend(u.ident for u in uci.uces)
-            if not uce_ids:
+
+        selected = None if uci_ids is None else sorted({int(uci_id) for uci_id in uci_ids})
+        if selected == []:
+            return
+        if selected is not None:
+            # Version 1 databases have nullable ``uci_id`` values. Preserve
+            # the old filtered behavior for those files without putting every
+            # occurrence into a new in-memory map.
+            has_linked_rows = self._conn.execute(
+                "SELECT 1 FROM uces WHERE uci_id IS NOT NULL LIMIT 1"
+            ).fetchone()
+            if has_linked_rows is None:
+                selected_ids = {
+                    int(uce.ident)
+                    for index, uci in enumerate(self.ucis)
+                    if index in selected or int(uci.ident) in selected
+                    for uce in uci.uces
+                }
+                ordered_ids = sorted(selected_ids)
+                for start in range(0, len(ordered_ids), page_size):
+                    page_ids = ordered_ids[start:start + page_size]
+                    if not page_ids:
+                        continue
+                    placeholders = ",".join("?" for _ in page_ids)
+                    rows = self._conn.execute(
+                        f"SELECT id, content FROM uces WHERE id IN ({placeholders}) ORDER BY id",
+                        page_ids,
+                    )
+                    for row in rows:
+                        yield int(row[0]), str(row[1])
                 return
-            placeholders = ','.join('?' * len(uce_ids))
-            cursor = self._conn.execute(
-                f'SELECT id, content FROM uces WHERE id IN ({placeholders}) ORDER BY id',
-                uce_ids
-            )
+        last_id = -1
+        while True:
+            if selected is None:
+                rows = list(
+                    self._conn.execute(
+                        "SELECT id, content FROM uces "
+                        "WHERE id > ? ORDER BY id LIMIT ?",
+                        (last_id, page_size),
+                    )
+                )
+            else:
+                placeholders = ",".join("?" for _ in selected)
+                rows = list(
+                    self._conn.execute(
+                        f"SELECT id, content FROM uces "
+                        f"WHERE uci_id IN ({placeholders}) AND id > ? "
+                        "ORDER BY id LIMIT ?",
+                        (*selected, last_id, page_size),
+                    )
+                )
+            if not rows:
+                return
+            for row in rows:
+                yield int(row[0]), str(row[1])
+            last_id = int(rows[-1][0])
+
+    def get_uces(self, uci_ids: Optional[List[int]] = None) -> Iterator[Tuple[int, str]]:
+        """
+        Get UCE texts for specified UCIs.
         
-        for row in cursor:
-            yield row[0], row[1]
+        Args:
+            uci_ids: List of UCI IDs to retrieve (None for all)
+
+        Yields:
+            Tuples of (uce_id, text_content)
+        """
+        yield from self.iter_uces(uci_ids)
     
     def getalluces(self) -> List[Tuple[int, str]]:
         """Get all UCE texts as list of (id, content) tuples."""
@@ -763,6 +809,74 @@ class Corpus:
             for uce_id, count in self.idformesuces.get(normalized, {}).items()
             if int(count) > 0
         }
+
+    @property
+    def occurrence_index_loaded(self) -> bool:
+        """Whether the complete word-to-UCE map was loaded into memory."""
+        return bool(self._occurrence_index_loaded)
+
+    def iter_occurrences(
+        self,
+        *,
+        uce_id: Optional[int] = None,
+        forme_id: Optional[int] = None,
+        page_size: int = 1000,
+    ) -> Iterator[Tuple[int, int, int]]:
+        """Stream ``(uce_id, forme_id, count)`` rows in bounded pages."""
+        if isinstance(page_size, bool) or not isinstance(page_size, int) or page_size <= 0:
+            raise ValueError("page_size deve ser um inteiro positivo")
+        normalized_uce = None if uce_id is None else int(uce_id)
+        normalized_forme = None if forme_id is None else int(forme_id)
+
+        if not self._conn:
+            rows = [
+                (int(current_uce), int(current_forme), int(count))
+                for current_forme, occurrences in self.idformesuces.items()
+                for current_uce, count in occurrences.items()
+                if int(count) > 0
+                and (normalized_uce is None or int(current_uce) == normalized_uce)
+                and (normalized_forme is None or int(current_forme) == normalized_forme)
+            ]
+            for row in sorted(rows, key=lambda item: (item[0], item[1])):
+                yield row
+            return
+
+        last_uce, last_forme = -1, -1
+        while True:
+            clauses = []
+            params: List[Any] = []
+            if normalized_uce is not None:
+                clauses.append("uce_id = ?")
+                params.append(normalized_uce)
+            if normalized_forme is not None:
+                clauses.append("forme_id = ?")
+                params.append(normalized_forme)
+            if normalized_uce is None and normalized_forme is None:
+                clauses.append("(uce_id > ? OR (uce_id = ? AND forme_id > ?))")
+                params.extend([last_uce, last_uce, last_forme])
+            elif normalized_uce is None:
+                clauses.append("(uce_id > ?)")
+                params.append(last_uce)
+            elif normalized_forme is None:
+                clauses.append("(forme_id > ?)")
+                params.append(last_forme)
+            rows = list(
+                self._conn.execute(
+                    "SELECT uce_id, forme_id, count FROM uce_formes "
+                    f"WHERE {' AND '.join(clauses)} "
+                    "ORDER BY uce_id, forme_id LIMIT ?",
+                    (*params, page_size),
+                )
+            )
+            if not rows:
+                return
+            if normalized_uce is not None and normalized_forme is not None:
+                for row in rows:
+                    yield int(row[0]), int(row[1]), int(row[2])
+                return
+            for row in rows:
+                yield int(row[0]), int(row[1]), int(row[2])
+            last_uce, last_forme = int(rows[-1][0]), int(rows[-1][1])
 
     def getlemuces(self, lem: str) -> List[int]:
         """Return sorted UCE ids where lemma appears."""
@@ -1496,12 +1610,20 @@ class Corpus:
             batch_size,
         )
     
-    def load_corpus(self, path: Path) -> None:
+    def load_corpus(
+        self,
+        path: Path,
+        *,
+        load_occurrence_index: bool = True,
+    ) -> None:
         """
         Load corpus from SQLite database.
         
         Args:
             path: Path to SQLite database file
+            load_occurrence_index: Load the complete word-to-UCE map for
+                legacy consumers. Set to ``False`` to keep occurrences on
+                disk and use ``iter_occurrences``/SQL count queries instead.
         """
         self.connect(path)
         self._uce_texts = {}
@@ -1591,17 +1713,19 @@ class Corpus:
         
         self._next_word_id = max_id + 1
         self.idformesuces = {}
-        try:
-            cursor = self._conn.execute(
-                'SELECT uce_id, forme_id, count FROM uce_formes'
-            )
-            for uce_id, forme_id, count in cursor:
-                if forme_id not in self.idformesuces:
-                    self.idformesuces[forme_id] = {}
-                self.idformesuces[forme_id][uce_id] = int(count or 0)
-        except sqlite3.OperationalError:
-            # Backward compatibility for corpora created before uce_formes table
-            self.idformesuces = {}
+        self._occurrence_index_loaded = bool(load_occurrence_index)
+        if self._occurrence_index_loaded:
+            try:
+                cursor = self._conn.execute(
+                    'SELECT uce_id, forme_id, count FROM uce_formes'
+                )
+                for uce_id, forme_id, count in cursor:
+                    if forme_id not in self.idformesuces:
+                        self.idformesuces[forme_id] = {}
+                    self.idformesuces[forme_id][uce_id] = int(count or 0)
+            except sqlite3.OperationalError:
+                # Backward compatibility for corpora created before uce_formes table
+                self.idformesuces = {}
         self._idformes = None
         log.info(f"Corpus loaded: {len(self.formes)} word forms")
     
