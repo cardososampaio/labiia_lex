@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E024",
+    "stage": "E025",
     "status": "em preparacao",
-    "last_integrated": "E023",
-    "next_action": "E023 integrada em d3bd427: consultas SQL exatas por UCE/forma e indices apropriados, com fallback legado. Concretizar despacho E024 para transacoes e escritas em lotes. E008 pendente. Nunca restauracao."
+    "last_integrated": "E024",
+    "next_action": "E024 integrada em eaa2320: save_corpus usa transacao explicita, rollback e executemany em lotes; 970 testes passaram. Concretizar despacho E025 para revisoes de preparacao e invalidacao seletiva. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -474,10 +474,18 @@
       ],
       "task_path": "tasks/E024.md",
       "report_path": "reports/E024.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "eaa2320",
+        "evidence": "reports/E024.md"
+      },
+      "commit": "eaa2320",
+      "evidence": [
+        "970 testes passaram, 3 ignorados; 46 testes focados passaram",
+        "rollback preservou UCI, UCE, formas, contagens e metadados após trigger",
+        "escrita em executemany por lotes; py_compile e git diff --check passaram"
+      ]
     },
     {
       "id": "E025",

@@ -1,4 +1,4 @@
-# Retomada — E023 integrada; preparar E024
+# Retomada — E024 integrada; preparar E025
 
 ## Regra permanente
 
@@ -14,9 +14,10 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 6. E020 foi integrada em `main` no commit `9de465a`: gates reais de sucesso, erro, cancelamento cooperativo e morte do trabalhador com reap confirmado.
 7. E021 foi integrada em `main` no commit `b31dcbf`: esquema SQLite versionado com migração não destrutiva e recusa de versões futuras.
 8. E022 foi integrada em `main` no commit `51bcc3d`: schema v2 persiste documentos, metadados, segmentos, ordem, origem e IDs com round-trip e migração v1.
-9. E023 foi integrada em `main` no commit `d3bd427`: consultas SQL exatas por UCE/forma e índices apropriados, com fallback legado. Não iniciar E024 antes da revisão deste checkpoint.
-10. Preparar e despachar E024 para transações e escritas em lotes, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
-11. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+9. E023 foi integrada em `main` no commit `d3bd427`: consultas SQL exatas por UCE/forma e índices apropriados, com fallback legado.
+10. E024 foi integrada em `main` no commit `eaa2320`: `save_corpus` confirma pendências incrementais, reconstrói tabelas em `BEGIN IMMEDIATE` com `executemany` em lotes e faz rollback integral em erro. Focal: 46 testes; suíte: 970 passados, 3 ignorados e 1 aviso.
+11. Preparar e despachar E025 para revisões de preparação e invalidação seletiva de derivados, concretizando a ficha antes do código. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
+12. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 
 ## Estado integrado
 
@@ -40,6 +41,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E021: `sqlite_schema.py` registra `user_version`, `APPLICATION_ID` e `schema_meta`, migra bancos legados sem apagar linhas e rejeita versões futuras. Relatório E021 registra 959 testes da suíte completa e 48 focados. E022 é a próxima etapa.
 - E022: schema v2 adiciona `ucis` e colunas de relação/ordem em `uces`; `Corpus` reconstrói documentos, metadados, segmentos e IDs ao reabrir. Relatório E022 registra 961 testes da suíte completa e 50 focados. E023 é a próxima etapa.
 - E023: consultas `get_uce_form_counts`/`get_form_uce_counts` usam SQL indexado quando conectado e fallback legado em memória. Relatório E023 registra 964 testes da suíte completa e 40 focados. E024 é a próxima etapa.
+- E024: `save_corpus(batch_size=...)` confirma a transação incremental pendente, grava UCI/UCE/formas/ocorrências/metadados com `executemany` limitado e desfaz todos os deletes/inserts quando uma etapa falha. Relatório E024 registra 970 testes da suíte completa e 46 focados; a próxima etapa é E025.
 
 ## Caminhos e preservação
 
