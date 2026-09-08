@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E021",
+    "stage": "E022",
     "status": "em preparacao",
-    "last_integrated": "E020",
-    "next_action": "E020 validada em 9de465a: gates reais de sucesso, erro, cancelamento cooperativo e morte do trabalhador com reap confirmado. Concretizar despacho E021 para esquema SQLite versionado. E008 pendente. Nunca restauracao."
+    "last_integrated": "E021",
+    "next_action": "E021 integrada em b31dcbf: esquema SQLite versionado com user_version, application_id, schema_meta, migracao nao destrutiva e recusa de versao futura. Concretizar despacho E022 para persistir documentos, metadados e segmentos. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -405,10 +405,18 @@
       ],
       "task_path": "tasks/E021.md",
       "report_path": "reports/E021.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "b31dcbf",
+        "evidence": "reports/E021.md"
+      },
+      "commit": "b31dcbf",
+      "evidence": [
+        "959 testes passaram, 3 ignorados; 48 testes de esquema/corpus passaram",
+        "banco legado migrou preservando linha e banco futuro foi recusado sem alteracao",
+        "py_compile e git diff --check passaram"
+      ]
     },
     {
       "id": "E022",
