@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E026",
+    "stage": "E027",
     "status": "em preparacao",
-    "last_integrated": "E025",
-    "next_action": "E025 integrada em 830e8f8: PreparationRevision cria fingerprints determinísticos e invalidação seletiva; 976 testes passaram. Concretizar despacho E026 para adaptar o acesso ao corpus sem carregar todas as ocorrências. E008 pendente. Nunca restauracao."
+    "last_integrated": "E026",
+    "next_action": "E026 integrada em a4779a0: iteradores paginados de UCE/ocorrências e abertura lazy sem idformesuces; 982 testes passaram. Concretizar despacho E027 para reconstruir a DTM pelas ocorrências persistidas. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -520,10 +520,18 @@
       ],
       "task_path": "tasks/E026.md",
       "report_path": "reports/E026.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "a4779a0",
+        "evidence": "reports/E026.md"
+      },
+      "commit": "a4779a0",
+      "evidence": [
+        "982 testes passaram, 3 ignorados; 46 testes focados passaram",
+        "load_occurrence_index=False deixa ocorrências no SQLite",
+        "iteradores paginados preservam ordem, filtros e compatibilidade v1"
+      ]
     },
     {
       "id": "E027",
