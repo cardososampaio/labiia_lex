@@ -247,6 +247,50 @@ def _decode_result(path: Path) -> AnalysisResult:
         raise SerialExecutionQueueError("resultado do trabalhador não é um envelope válido") from exc
 
 
+def _fsync_directory(path: Path) -> None:
+    """Best-effort directory durability after an atomic replace."""
+
+    if os.name == "nt":
+        return
+    try:
+        descriptor = os.open(str(path), os.O_RDONLY)
+    except (OSError, ValueError):
+        return
+    try:
+        os.fsync(descriptor)
+    except OSError:
+        pass
+    finally:
+        os.close(descriptor)
+
+
+def _atomic_publish_bytes(path: Path, data: bytes) -> None:
+    """Publish one bounded file without exposing a partially written target."""
+
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            dir=path.parent,
+            delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        temporary = None
+        _fsync_directory(path.parent)
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+
+
 class SerialExecutionQueue:
     """Run one E013 worker process at a time in FIFO order.
 
@@ -1214,7 +1258,7 @@ class SerialExecutionQueue:
                 message = "o trabalhador concluiu depois de o cancelamento ser solicitado"
             result_path: Path | None = record.job_dir / "result.json"
             try:
-                result_path.write_bytes(result.to_json().encode("utf-8"))
+                _atomic_publish_bytes(result_path, result.to_json().encode("utf-8"))
             except BaseException as exc:  # noqa: BLE001
                 result_path = None
                 category = self._classify(exc)

@@ -14,6 +14,7 @@ import time
 
 import pytest
 
+from src.core import serial_execution_queue as queue_module
 from src.core.execution_contracts import AnalysisEvent, AnalysisRequest, AnalysisResult
 from src.core.execution_state import ErrorCategory, ExecutionState
 from src.core.serial_execution_queue import (
@@ -578,6 +579,31 @@ def test_worker_output_is_strict_and_result_read_is_bounded(
         assert result.status == "failed"
         assert result.metrics["error"]["code"] == error_code
         assert final.stdout_path.stat().st_size >= 70000 if mode == "oversized" else final.stdout_path.stat().st_size > 0
+    finally:
+        queue.shutdown(wait=True, timeout=5)
+
+
+def test_result_publication_failure_never_exposes_partial_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue = _queue(tmp_path)
+    real_replace = queue_module.os.replace
+
+    def fail_result_replace(source, destination):
+        if Path(destination).name == "result.json":
+            raise OSError("injected result publication failure")
+        real_replace(source, destination)
+
+    monkeypatch.setattr(queue_module.os, "replace", fail_result_replace)
+    try:
+        submitted = queue.submit(_request("atomic-failure", mode="success"))
+        final = _wait_for_terminal(queue, submitted.request_id)
+        assert final.state is ExecutionState.FAILED
+        assert final.error_code == "RESULT_PERSISTENCE_FAILED"
+        assert final.result_path is None
+        assert queue.read_result(submitted.request_id) is None
+        assert not (final.job_dir / "result.json").exists()
+        assert list(final.job_dir.glob(".result.json.*.tmp")) == []
     finally:
         queue.shutdown(wait=True, timeout=5)
 

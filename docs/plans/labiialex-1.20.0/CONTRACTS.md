@@ -52,7 +52,9 @@ A existência destes contratos no plano não significa que toda a supervisão j�
   `MeterLimits` à `SerialExecutionQueue`: limites opt-in são amostrados por
   trabalhador, `performance.json` é publicado atomicamente e excedentes ou
   medição indisponível produzem erro `resources` bounded. Publicação geral de
-  artefatos continua na E019.
+  artefatos de controle também é atômica na E019: `result.json` só aparece
+  depois de temporário, `fsync` e `os.replace`; falha de publicação não deixa
+  resultado parcial. A transação de conjuntos científicos continua futura.
 - Esquema SQLite, acesso por partes, índices, revisões e cache persistente — previstos para E021–E030; tabelas e migrações ainda não foram desenhadas.
 - Consumidores de importação e análise, despachos e caminhos exatos — dependem do inventário E003; esta documentação não classifica arquivos por nome.
 - Rastreabilidade e contratos para IA futura — prevista para E086; não implementada nesta versão documental.
