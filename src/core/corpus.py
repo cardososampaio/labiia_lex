@@ -758,6 +758,30 @@ class Corpus:
             Tuples of (uce_id, text_content)
         """
         yield from self.iter_uces(uci_ids)
+
+    def iter_uce_ids(self, *, page_size: int = 1000) -> Iterator[int]:
+        """Stream UCE identifiers without reading their text contents."""
+        if isinstance(page_size, bool) or not isinstance(page_size, int) or page_size <= 0:
+            raise ValueError("page_size deve ser um inteiro positivo")
+        if not self._conn:
+            for uci in self.ucis:
+                for uce in uci.uces:
+                    yield int(uce.ident)
+            return
+
+        last_id = -1
+        while True:
+            rows = list(
+                self._conn.execute(
+                    "SELECT id FROM uces WHERE id > ? ORDER BY id LIMIT ?",
+                    (last_id, page_size),
+                )
+            )
+            if not rows:
+                return
+            for row in rows:
+                yield int(row[0])
+            last_id = int(rows[-1][0])
     
     def getalluces(self) -> List[Tuple[int, str]]:
         """Get all UCE texts as list of (id, content) tuples."""

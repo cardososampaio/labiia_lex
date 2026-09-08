@@ -134,17 +134,22 @@ class TextProcessor:
                 how="Reduza o valor de min_freq ou adicione mais texto ao corpus."
             )
         
-        # Get all UCE texts
-        uce_texts = list(self.corpus.get_uces())
-        if not uce_texts:
-            raise TextProcessorError(
-                what="Não foi possível construir a matriz documento-termo.",
-                why="O corpus não contém segmentos de texto (UCEs).",
-                how="Adicione UCEs ao corpus antes de construir a matriz."
-            )
-        
-        # Build document index
-        self.doc_ids = [uce_id for uce_id, _ in uce_texts]
+        # Keep only identifiers in memory.  When persisted occurrences are
+        # authoritative, the DTM can be built without reading every UCE text.
+        # The text fallback below also keeps compatibility with lightweight
+        # Corpus test doubles that expose only the historical get_uces API.
+        text_fallback_rows = None
+        self.doc_ids = list(self.corpus.iter_uce_ids())
+        if not self.doc_ids:
+            text_fallback_rows = list(self.corpus.get_uces())
+            self.doc_ids = [int(uce_id) for uce_id, _text in text_fallback_rows]
+            if not self.doc_ids:
+                raise TextProcessorError(
+                    what="Não foi possível construir a matriz documento-termo.",
+                    why="O corpus não contém segmentos de texto (UCEs).",
+                    how="Adicione UCEs ao corpus antes de construir a matriz."
+                )
+
         self._doc_to_idx = {doc_id: idx for idx, doc_id in enumerate(self.doc_ids)}
         use_index_counts = self._has_reliable_uce_index(self.doc_ids)
         
@@ -153,18 +158,56 @@ class TextProcessor:
         cols = []
         data = []
         
-        for doc_idx, (uce_id, text) in enumerate(uce_texts):
-            word_counts = self._count_words_for_uce(
-                uce_id,
-                text,
-                use_lemmas,
-                prefer_index=use_index_counts,
-            )
-            for word, count in word_counts.items():
-                if word in self._word_to_idx:
-                    rows.append(doc_idx)
-                    cols.append(self._word_to_idx[word])
-                    data.append(count)
+        if use_index_counts:
+            idformes = self.corpus.make_idformes()
+            indexed_uce_ids: set[int] = set()
+            for uce_id, forme_id, count in self.corpus.iter_occurrences(page_size=2000):
+                normalized_uce_id = int(uce_id)
+                if int(count) <= 0 or normalized_uce_id not in self._doc_to_idx:
+                    continue
+                indexed_uce_ids.add(normalized_uce_id)
+                word = idformes.get(int(forme_id))
+                if word is None:
+                    continue
+                token = getattr(word, "lem", None) if use_lemmas else getattr(word, "forme", None)
+                token = str(token or "").strip().lower()
+                if token in self._word_to_idx:
+                    rows.append(self._doc_to_idx[normalized_uce_id])
+                    cols.append(self._word_to_idx[token])
+                    data.append(int(count))
+            # Preserve the old per-UCE fallback for partially indexed legacy
+            # corpora, while fetching only missing texts instead of scanning
+            # the entire corpus.
+            missing_uce_ids = [
+                uce_id for uce_id in self.doc_ids if uce_id not in indexed_uce_ids
+            ]
+            if missing_uce_ids:
+                for uce_id, text in self.corpus.getconcorde(missing_uce_ids):
+                    word_counts = self._count_words_for_uce(
+                        uce_id,
+                        text,
+                        use_lemmas,
+                        prefer_index=False,
+                    )
+                    for word, count in word_counts.items():
+                        if word in self._word_to_idx:
+                            rows.append(self._doc_to_idx[uce_id])
+                            cols.append(self._word_to_idx[word])
+                            data.append(count)
+        else:
+            text_rows = text_fallback_rows if text_fallback_rows is not None else self.corpus.iter_uces()
+            for uce_id, text in text_rows:
+                word_counts = self._count_words_for_uce(
+                    uce_id,
+                    text,
+                    use_lemmas,
+                    prefer_index=False,
+                )
+                for word, count in word_counts.items():
+                    if word in self._word_to_idx:
+                        rows.append(self._doc_to_idx[uce_id])
+                        cols.append(self._word_to_idx[word])
+                        data.append(count)
         
         n_docs = len(self.doc_ids)
         n_words = len(self.vocabulary)
@@ -387,22 +430,35 @@ class TextProcessor:
     
     def _has_reliable_uce_index(self, doc_ids: List[int]) -> bool:
         """Return True when corpus word->UCE indexes cover the current DTM rows."""
-        index = getattr(self.corpus, "idformesuces", None) or {}
-        if not index or not doc_ids:
+        if not doc_ids:
             return False
         expected = {int(doc_id) for doc_id in doc_ids}
-        indexed: set[int] = set()
-        for uce_counts in index.values():
-            for raw_uce_id, count in (uce_counts or {}).items():
-                try:
-                    if int(count or 0) > 0:
-                        indexed.add(int(raw_uce_id))
-                except Exception:
-                    continue
+        indexed = self._indexed_uce_ids()
         covered = len(expected.intersection(indexed))
         if len(expected) <= 2:
             return covered == len(expected)
         return covered / max(1, len(expected)) >= 0.8
+
+    def _indexed_uce_ids(self) -> set[int]:
+        """Return UCE IDs with positive persisted/in-memory occurrence rows."""
+        index = getattr(self.corpus, "idformesuces", None) or {}
+        indexed: set[int] = set()
+        if index:
+            for uce_counts in index.values():
+                for raw_uce_id, count in (uce_counts or {}).items():
+                    try:
+                        if int(count or 0) > 0:
+                            indexed.add(int(raw_uce_id))
+                    except Exception:
+                        continue
+        else:
+            iter_occurrences = getattr(self.corpus, "iter_occurrences", None)
+            if iter_occurrences is None:
+                return set()
+            for raw_uce_id, _forme_id, count in iter_occurrences(page_size=2000):
+                if int(count or 0) > 0:
+                    indexed.add(int(raw_uce_id))
+        return indexed
 
     def _count_words_for_uce(
         self,
