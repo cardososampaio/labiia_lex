@@ -1341,11 +1341,34 @@ class Corpus:
             return
         ensure_schema(self._conn)
     
-    def save_corpus(self) -> None:
+    @staticmethod
+    def _write_batches(
+        connection: sqlite3.Connection,
+        statement: str,
+        rows: List[Tuple[Any, ...]],
+        batch_size: int,
+    ) -> None:
+        """Write rows with bounded ``executemany`` batches.
+
+        Building the rows is already required by the in-memory corpus model,
+        but sending them in bounded batches avoids one enormous SQLite
+        parameter set and gives the transaction predictable checkpoints for
+        large corpora.
+        """
+        for start in range(0, len(rows), batch_size):
+            connection.executemany(statement, rows[start:start + batch_size])
+
+    def save_corpus(self, *, batch_size: int = 1000) -> None:
         """
         Save corpus to SQLite database.
         
         Saves word forms, metadata, and ensures all UCE texts are persisted.
+        The complete rebuild is protected by a SQLite transaction: a failure
+        after any delete or batch insert restores the last consistent state.
+
+        Args:
+            batch_size: Maximum number of rows sent in each ``executemany``
+                call. It must be a positive integer.
         """
         if not self._conn:
             raise CorpusError(
@@ -1353,73 +1376,125 @@ class Corpus:
                 why="Nenhuma conexão com banco de dados estabelecida.",
                 how="Chame connect(path) antes de salvar."
             )
+
+        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size <= 0:
+            raise ValueError("batch_size deve ser um inteiro positivo")
+
+        connection = self._conn
+        # Incremental add_* methods intentionally write immediately but leave
+        # their transaction open.  Commit that already-consistent prefix
+        # before starting the atomic rebuild; otherwise closing the database
+        # after a savepoint-only release would discard all rows.
+        connection.commit()
+        connection.execute("BEGIN IMMEDIATE")
+
+        try:
+            self._save_corpus_rows(connection, batch_size)
+            connection.commit()
+        except BaseException:
+            # Keep the original exception (for example a trigger or disk
+            # error) while making a best effort to remove every partial write.
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                log.exception("Could not roll back corpus transaction")
+            raise
+
+        log.info(f"Corpus saved: {len(self.ucis)} UCIs, {len(self.formes)} forms")
+
+    def _save_corpus_rows(
+        self,
+        connection: sqlite3.Connection,
+        batch_size: int,
+    ) -> None:
+        """Rebuild persisted corpus tables inside the caller's transaction."""
         
         # Preserve text already written incrementally before rebuilding the
         # ordered document/segment tables from the in-memory representation.
         stored_texts = {
             int(ident): str(content)
-            for ident, content in self._conn.execute("SELECT id, content FROM uces")
+            for ident, content in connection.execute("SELECT id, content FROM uces")
         }
 
         # Save documents and segments in stable identifier/order sequence.
-        self._conn.execute("DELETE FROM ucis")
-        self._conn.execute("DELETE FROM uces")
+        connection.execute("DELETE FROM ucis")
+        connection.execute("DELETE FROM uces")
+        uci_rows: List[Tuple[Any, ...]] = []
+        uce_rows: List[Tuple[Any, ...]] = []
         for ordinal, uci in enumerate(self.ucis):
-            self._conn.execute(
-                """
-                INSERT INTO ucis (id, metadata_json, paras_json, ordinal)
-                VALUES (?, ?, ?, ?)
-                """,
+            uci_rows.append(
                 (
                     uci.ident,
                     json.dumps(uci.etoiles, ensure_ascii=False, separators=(",", ":")),
                     json.dumps(uci.paras, ensure_ascii=False, separators=(",", ":")),
                     ordinal,
-                ),
+                )
             )
             for segment_ordinal, uce in enumerate(uci.uces):
                 text = self._uce_texts.get(uce.ident, stored_texts.get(uce.ident, ""))
-                self._conn.execute(
-                    """
-                    INSERT INTO uces (id, content, uci_id, para_id, ordinal)
-                    VALUES (?, ?, ?, ?, ?)
-                    """,
-                    (uce.ident, text, uci.ident, uce.para, segment_ordinal),
+                uce_rows.append(
+                    (uce.ident, text, uci.ident, uce.para, segment_ordinal)
                 )
+        self._write_batches(
+            connection,
+            """
+            INSERT INTO ucis (id, metadata_json, paras_json, ordinal)
+            VALUES (?, ?, ?, ?)
+            """,
+            uci_rows,
+            batch_size,
+        )
+        self._write_batches(
+            connection,
+            """
+            INSERT INTO uces (id, content, uci_id, para_id, ordinal)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            uce_rows,
+            batch_size,
+        )
 
         # Save word forms
-        self._conn.execute('DELETE FROM formes')
-        for word in self.formes.values():
-            self._conn.execute(
-                'INSERT INTO formes (id, forme, lem, gram, freq, act) VALUES (?, ?, ?, ?, ?, ?)',
-                (word.ident, word.forme, word.lem, word.gram, word.freq, word.act)
-            )
+        connection.execute('DELETE FROM formes')
+        form_rows = [
+            (word.ident, word.forme, word.lem, word.gram, word.freq, word.act)
+            for word in self.formes.values()
+        ]
+        self._write_batches(
+            connection,
+            'INSERT INTO formes (id, forme, lem, gram, freq, act) VALUES (?, ?, ?, ?, ?, ?)',
+            form_rows,
+            batch_size,
+        )
 
         # Save UCE<->form frequencies
-        self._conn.execute('DELETE FROM uce_formes')
-        for forme_id, occurrences in self.idformesuces.items():
-            for uce_id, count in occurrences.items():
-                self._conn.execute(
-                    'INSERT INTO uce_formes (uce_id, forme_id, count) VALUES (?, ?, ?)',
-                    (uce_id, forme_id, count),
-                )
+        connection.execute('DELETE FROM uce_formes')
+        occurrence_rows = [
+            (uce_id, forme_id, count)
+            for forme_id in sorted(self.idformesuces)
+            for uce_id, count in sorted(self.idformesuces[forme_id].items())
+        ]
+        self._write_batches(
+            connection,
+            'INSERT INTO uce_formes (uce_id, forme_id, count) VALUES (?, ?, ?)',
+            occurrence_rows,
+            batch_size,
+        )
         
         # Save metadata
-        self._conn.execute('DELETE FROM corpus_meta')
+        connection.execute('DELETE FROM corpus_meta')
         meta = {
             'uci_count': str(len(self.ucis)),
             'uce_count': str(self.getucenb()),
             'word_count': str(len(self.formes)),
             'token_count': str(self.gettokennb()),
         }
-        for key, value in meta.items():
-            self._conn.execute(
-                'INSERT INTO corpus_meta (key, value) VALUES (?, ?)',
-                (key, value)
-            )
-        
-        self._conn.commit()
-        log.info(f"Corpus saved: {len(self.ucis)} UCIs, {len(self.formes)} forms")
+        self._write_batches(
+            connection,
+            'INSERT INTO corpus_meta (key, value) VALUES (?, ?)',
+            list(meta.items()),
+            batch_size,
+        )
     
     def load_corpus(self, path: Path) -> None:
         """
