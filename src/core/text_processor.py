@@ -11,6 +11,7 @@ Based on: iramuteq-master/corpus.py matrix building functions
 from __future__ import annotations
 
 import csv
+import json
 import logging
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
@@ -833,6 +834,77 @@ class TextProcessor:
         log.info(f"Exported CHD data to {path}")
         return files
 
+    def presence_matrix(self) -> sparse.csr_matrix:
+        """Return a binary presence/absence view of the count DTM."""
+        if self.dtm is None:
+            self.build_dtm()
+        presence = self.dtm.copy().tocsr()
+        if presence.nnz:
+            presence.data = np.ones(presence.nnz, dtype=np.int32)
+        return presence
+
+    def export_sparse_for_r(self, path: Path) -> Dict[str, Path]:
+        """Export count and presence DTMs without densifying them.
+
+        MatrixMarket stores the sparse values; companion maps preserve the
+        scientific UCE IDs and vocabulary labels that R must use to interpret
+        row and column indices.  Counts and binary presence are intentionally
+        separate artifacts so downstream scripts cannot confuse their roles.
+        """
+        path = Path(path)
+        path.mkdir(parents=True, exist_ok=True)
+        if self.dtm is None:
+            self.build_dtm()
+
+        counts_path = path / "dtm_counts.mtx"
+        presence_path = path / "dtm_presence.mtx"
+        rows_path = path / "dtm_rows.csv"
+        cols_path = path / "dtm_cols.csv"
+        manifest_path = path / "dtm_sparse_manifest.json"
+
+        self._export_matrix_market(self.dtm, counts_path, binary=False)
+        presence = self.presence_matrix()
+        self._export_matrix_market(presence, presence_path, binary=True)
+
+        with rows_path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file, delimiter=";")
+            writer.writerow(["row", "uce_id"])
+            for row_index, uce_id in enumerate(self.doc_ids, start=1):
+                writer.writerow([row_index, int(uce_id)])
+        with cols_path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file, delimiter=";")
+            writer.writerow(["col", "term"])
+            for col_index, term in enumerate(self.vocabulary, start=1):
+                writer.writerow([col_index, term])
+
+        manifest = {
+            "schema": 1,
+            "shape": [int(self.dtm.shape[0]), int(self.dtm.shape[1])],
+            "counts": {
+                "path": counts_path.name,
+                "nnz": int(self.dtm.nnz),
+                "value_semantics": "integer token counts",
+            },
+            "presence": {
+                "path": presence_path.name,
+                "nnz": int(presence.nnz),
+                "value_semantics": "binary presence",
+            },
+            "row_map": rows_path.name,
+            "column_map": cols_path.name,
+        }
+        manifest_path.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+        return {
+            "counts": counts_path,
+            "presence": presence_path,
+            "rows": rows_path,
+            "columns": cols_path,
+            "manifest": manifest_path,
+        }
+
     def export_for_chd_native(
         self,
         path: Path,
@@ -1023,6 +1095,27 @@ class TextProcessor:
             for i, j, v in zip(coo.row, coo.col, coo.data):
                 if v != 0:
                     writer.writerow([i + 1, j + 1, v])  # 1-indexed for R
+
+    @staticmethod
+    def _export_matrix_market(
+        matrix: sparse.csr_matrix,
+        filepath: Path,
+        *,
+        binary: bool,
+    ) -> None:
+        """Write a CSR matrix as integer MatrixMarket coordinates."""
+        compact = matrix.tocsr(copy=True)
+        compact.eliminate_zeros()
+        coo = compact.tocoo()
+        order = np.lexsort((coo.col, coo.row))
+        with Path(filepath).open("w", encoding="utf-8", newline="") as file:
+            file.write("%%MatrixMarket matrix coordinate integer general\n")
+            file.write(f"{compact.shape[0]} {compact.shape[1]} {coo.nnz}\n")
+            for index in order:
+                value = 1 if binary else int(round(float(coo.data[index])))
+                if value == 0:
+                    continue
+                file.write(f"{int(coo.row[index]) + 1} {int(coo.col[index]) + 1} {value}\n")
 
     def _build_uc_groups(self, limit_uc1: int, limit_uc2: int) -> Tuple[List[List[int]], List[List[int]]]:
         """
