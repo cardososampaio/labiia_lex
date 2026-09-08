@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E018",
+    "stage": "E019",
     "status": "em preparacao",
-    "last_integrated": "E017",
-    "next_action": "E017 integrada em 0e70a21: cancelamento pendente/cooperativo/forcado pelo Job privado, resultados cancelados e corrida terminal protegida. Concretizar despacho E018 para orcamento de memoria e disco. E008 pendente. Nunca restauracao."
+    "last_integrated": "E018",
+    "next_action": "E018 integrada: MeterLimits opt-in monitorado por trabalhador, performance.json atomico e estados resources para excedente/indisponibilidade. Concretizar despacho E019 para publicacao atomica de artefatos. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -336,10 +336,18 @@
       ],
       "task_path": "tasks/E018.md",
       "report_path": "reports/E018.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "PENDING_COMMIT",
+        "evidence": "reports/E018.md"
+      },
+      "commit": "PENDING_COMMIT",
+      "evidence": [
+        "950 testes passaram, 3 ignorados; 33 testes focados passaram",
+        "py_compile e git diff --check passaram",
+        "testes reais confirmaram limites de memoria/disco, indisponibilidade e retomada da fila"
+      ]
     },
     {
       "id": "E019",

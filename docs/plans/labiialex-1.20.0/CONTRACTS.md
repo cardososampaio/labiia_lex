@@ -48,7 +48,11 @@ A existência destes contratos no plano não significa que toda a supervisão j�
   arquivo produz resultado `failed` e exit 1. O resultado stdout/exit é a
   autoridade quando uma falha de I/O ocorre depois de um evento terminal já
   escrito; E014 não implementa transação de eventos.
-- Estados, cancelamento, orçamento de memória/disco e publicação atômica de artefatos — previstos para E010, E017–E019; sem API inventada nesta E002.
+- Estados e cancelamento foram implementados nas E010/E017. A E018 conecta
+  `MeterLimits` à `SerialExecutionQueue`: limites opt-in são amostrados por
+  trabalhador, `performance.json` é publicado atomicamente e excedentes ou
+  medição indisponível produzem erro `resources` bounded. Publicação geral de
+  artefatos continua na E019.
 - Esquema SQLite, acesso por partes, índices, revisões e cache persistente — previstos para E021–E030; tabelas e migrações ainda não foram desenhadas.
 - Consumidores de importação e análise, despachos e caminhos exatos — dependem do inventário E003; esta documentação não classifica arquivos por nome.
 - Rastreabilidade e contratos para IA futura — prevista para E086; não implementada nesta versão documental.

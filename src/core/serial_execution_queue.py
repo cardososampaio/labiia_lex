@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+import math
 import os
 from pathlib import Path
 from queue import Empty, Queue
@@ -38,6 +39,7 @@ from .execution_state import (
     classify_exception,
     transition,
 )
+from .performance_meter import LimitResult, MeterLimits, PerformanceMeter
 from .windows_job_process import WindowsJobProcess
 
 
@@ -52,6 +54,13 @@ _TERMINAL_STATES = frozenset(
 _MAX_PROTOCOL_FILE_BYTES = MAX_ENVELOPE_BYTES + 2
 _MAX_ERROR_TEXT = 512
 _MAX_ERROR_CODE = 128
+
+
+class _UnavailableProcessProvider:
+    """Provider used when an injected process has no trustworthy PID."""
+
+    def list_processes(self) -> tuple[object, ...]:
+        return ()
 
 
 class SerialExecutionQueueError(RuntimeError):
@@ -89,6 +98,7 @@ class ExecutionSnapshot:
     error_category: ErrorCategory | None = None
     error_code: str | None = None
     error_message: str | None = None
+    performance_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +131,7 @@ class _TaskRecord:
     stderr_path: Path
     events_path: Path
     cancel_path: Path
+    performance_path: Path | None
     state: ExecutionState
     submitted_at: str
     started_at: str | None = None
@@ -130,6 +141,15 @@ class _TaskRecord:
     error_code: str | None = None
     error_message: str | None = None
     process: Any | None = None
+    meter: PerformanceMeter | None = None
+    budget_result: LimitResult | None = None
+    stop_category: ErrorCategory | None = None
+    stop_code: str | None = None
+    stop_message: str | None = None
+    stop_details: dict[str, object] | None = None
+    budget_monitor_stop: threading.Event | None = None
+    budget_monitor_thread: threading.Thread | None = None
+    finalizing: bool = False
 
 
 @dataclass(frozen=True)
@@ -244,6 +264,9 @@ class SerialExecutionQueue:
         worker_cwd: str | Path,
         worker_args: Sequence[str] = ("-m", "src.core.analysis_worker"),
         popen_factory: Callable[..., Any] | None = None,
+        limits: MeterLimits | None = None,
+        budget_disk_path: str | Path | None = None,
+        meter_interval_seconds: float = 0.1,
     ) -> None:
         root = Path(queue_root)
         root.mkdir(parents=True, exist_ok=True)
@@ -261,11 +284,23 @@ class SerialExecutionQueue:
         args = tuple(worker_args)
         if not args or any(not isinstance(item, str) or not item for item in args):
             raise ValueError("worker_args deve conter argumentos não vazios")
+        if limits is not None and not isinstance(limits, MeterLimits):
+            raise TypeError("limits deve ser MeterLimits ou None")
+        interval = float(meter_interval_seconds)
+        if not math.isfinite(interval) or interval <= 0:
+            raise ValueError("meter_interval_seconds deve ser finito e positivo")
 
         self.queue_root = root.resolve()
         self.python_executable = executable.resolve()
         self.worker_cwd = cwd.resolve()
         self.worker_args = args
+        self.limits = limits or MeterLimits()
+        self.budget_disk_path = (
+            Path(budget_disk_path).expanduser().resolve()
+            if budget_disk_path is not None
+            else None
+        )
+        self.meter_interval_seconds = interval
         if popen_factory is not None:
             self._popen = popen_factory
         elif os.name == "nt":
@@ -342,6 +377,7 @@ class SerialExecutionQueue:
                 stderr_path=job_dir / "stderr.log",
                 events_path=job_dir / "events.jsonl",
                 cancel_path=job_dir / "cancel.flag",
+                performance_path=job_dir / "performance.json",
                 state=ExecutionState.QUEUED,
                 submitted_at=_timestamp(),
             )
@@ -470,14 +506,17 @@ class SerialExecutionQueue:
         with self._lock:
             still_cancelling = record.state is ExecutionState.CANCELLING
         if still_cancelling:
-            self._finish_result(
-                record,
-                _cancelled_result(request_id, forced=True),
-                ExecutionState.CANCELLED,
-                category=ErrorCategory.CANCELLATION,
-                code="CANCEL_FORCED",
-                message="a árvore da tarefa foi encerrada após o grace period",
-            )
+            if record.stop_category is not None:
+                self._finish_budget(record)
+            else:
+                self._finish_result(
+                    record,
+                    _cancelled_result(request_id, forced=True),
+                    ExecutionState.CANCELLED,
+                    category=ErrorCategory.CANCELLATION,
+                    code="CANCEL_FORCED",
+                    message="a árvore da tarefa foi encerrada após o grace period",
+                )
 
     def shutdown(
         self,
@@ -561,6 +600,10 @@ class SerialExecutionQueue:
             error_message=None
             if record.error_message is None
             else str(record.error_message),
+            performance_path=Path(record.performance_path)
+            if record.performance_path is not None
+            and record.performance_path.is_file()
+            else None,
         )
 
     def _transition_locked(self, record: _TaskRecord, target: ExecutionState) -> None:
@@ -634,6 +677,7 @@ class SerialExecutionQueue:
                 )
                 with self._lock:
                     record.process = process
+                self._start_budget_monitor(record, process)
                 try:
                     process.communicate(input=record.request_wire)
                 except BaseException as communicate_exc:  # noqa: BLE001
@@ -645,15 +689,18 @@ class SerialExecutionQueue:
                             reap,
                         )
                         return
-                    self._finish_error(
-                        record,
-                        category=(ErrorCategory.CANCELLATION
-                                  if record.state is ExecutionState.CANCELLING
-                                  else self._classify(communicate_exc)),
-                        code="CANCEL_FORCED" if record.state is ExecutionState.CANCELLING else "WORKER_EXECUTION_FAILED",
-                        message="não foi possível iniciar ou aguardar o trabalhador",
-                        details=self._process_error_details(communicate_exc, reap),
-                    )
+                    if record.stop_category is not None:
+                        self._finish_budget(record)
+                    else:
+                        self._finish_error(
+                            record,
+                            category=(ErrorCategory.CANCELLATION
+                                      if record.state is ExecutionState.CANCELLING
+                                      else self._classify(communicate_exc)),
+                            code="CANCEL_FORCED" if record.state is ExecutionState.CANCELLING else "WORKER_EXECUTION_FAILED",
+                            message="não foi possível iniciar ou aguardar o trabalhador",
+                            details=self._process_error_details(communicate_exc, reap),
+                        )
                     return
                 return_code = process.returncode
                 if not self._valid_return_code(return_code):
@@ -698,6 +745,9 @@ class SerialExecutionQueue:
             return
 
         if return_code is None:
+            if record.stop_category is not None:
+                self._finish_budget(record)
+                return
             self._finish_error(
                 record,
                 category=ErrorCategory.INTERNAL,
@@ -710,14 +760,17 @@ class SerialExecutionQueue:
             result = _decode_result(record.stdout_path)
         except SerialExecutionQueueError as exc:
             if record.state is ExecutionState.CANCELLING:
-                self._finish_result(
-                    record,
-                    _cancelled_result(record.request_id, forced=True),
-                    ExecutionState.CANCELLED,
-                    category=ErrorCategory.CANCELLATION,
-                    code="CANCEL_FORCED",
-                    message="a árvore foi encerrada antes de produzir resultado",
-                )
+                if record.stop_category is not None:
+                    self._finish_budget(record)
+                else:
+                    self._finish_result(
+                        record,
+                        _cancelled_result(record.request_id, forced=True),
+                        ExecutionState.CANCELLED,
+                        category=ErrorCategory.CANCELLATION,
+                        code="CANCEL_FORCED",
+                        message="a árvore foi encerrada antes de produzir resultado",
+                    )
                 return
             self._finish_error(
                 record,
@@ -748,6 +801,9 @@ class SerialExecutionQueue:
             return
 
         if return_code < 0:
+            if record.stop_category is not None:
+                self._finish_budget(record)
+                return
             self._finish_error(
                 record,
                 category=ErrorCategory.INTERRUPTION,
@@ -760,12 +816,15 @@ class SerialExecutionQueue:
 
         if result.status == "cancelled":
             if record.state is ExecutionState.CANCELLING:
-                self._finish_result(
-                    record, result, ExecutionState.CANCELLED,
-                    category=ErrorCategory.CANCELLATION,
-                    code="CANCEL_REQUESTED",
-                    message="o trabalhador reconheceu o cancelamento",
-                )
+                if record.stop_category is not None:
+                    self._finish_budget(record)
+                else:
+                    self._finish_result(
+                        record, result, ExecutionState.CANCELLED,
+                        category=ErrorCategory.CANCELLATION,
+                        code="CANCEL_REQUESTED",
+                        message="o trabalhador reconheceu o cancelamento",
+                    )
             else:
                 self._finish_error(
                     record,
@@ -788,8 +847,14 @@ class SerialExecutionQueue:
             return
 
         if result.status == "succeeded":
+            if record.stop_category is not None:
+                self._finish_budget(record)
+                return
             self._finish_result(record, result, ExecutionState.SUCCEEDED)
         else:
+            if record.stop_category is not None:
+                self._finish_budget(record)
+                return
             category, code, message = self._result_error_metadata(result)
             self._finish_result(
                 record,
@@ -803,6 +868,148 @@ class SerialExecutionQueue:
     @staticmethod
     def _valid_return_code(value: object) -> bool:
         return isinstance(value, int) and not isinstance(value, bool)
+
+    def _budgets_configured(self) -> bool:
+        return any(
+            value is not None
+            for value in (
+                self.limits.max_wall_seconds,
+                self.limits.max_memory_bytes,
+                self.limits.max_disk_bytes,
+            )
+        )
+
+    def _start_budget_monitor(self, record: _TaskRecord, process: Any) -> None:
+        """Start one bounded sampler for a live worker when a budget is set."""
+
+        if not self._budgets_configured():
+            return
+        try:
+            root_pid = int(getattr(process, "pid"))
+        except (AttributeError, TypeError, ValueError):
+            root_pid = -1
+        process_provider = None
+        if root_pid <= 0:
+            root_pid = 1
+            process_provider = _UnavailableProcessProvider()
+        meter = PerformanceMeter(
+            task_id=record.request_id,
+            root_pid=root_pid,
+            limits=self.limits,
+            disk_path=self.budget_disk_path or record.job_dir,
+            process_provider=process_provider,
+        )
+        stop_event = threading.Event()
+        thread = threading.Thread(
+            target=self._budget_monitor_loop,
+            args=(record, process, meter, stop_event),
+            name=f"labiialex-budget-{record.request_id[:12]}",
+            daemon=True,
+        )
+        with self._lock:
+            record.budget_monitor_stop = stop_event
+            record.budget_monitor_thread = thread
+            record.meter = meter
+        thread.start()
+
+    def _budget_monitor_loop(
+        self,
+        record: _TaskRecord,
+        process: Any,
+        meter: PerformanceMeter,
+        stop_event: threading.Event,
+    ) -> None:
+        budget_result: LimitResult | None = None
+        try:
+            while not stop_event.is_set():
+                budget_result = meter.check_limits()
+                if budget_result.should_stop:
+                    with self._lock:
+                        record.budget_result = budget_result
+                    self._request_budget_stop(record, budget_result)
+                    break
+                try:
+                    if process.poll() is not None:
+                        break
+                except BaseException:
+                    break
+                stop_event.wait(self.meter_interval_seconds)
+        finally:
+            status = "completed"
+            if budget_result is not None and budget_result.violations:
+                status = "limit_exceeded"
+            elif budget_result is not None and budget_result.unavailable:
+                status = "measurement_unavailable"
+            try:
+                meter.finish(status=status)
+                meter.write_json(record.performance_path)
+            except BaseException as exc:  # noqa: BLE001
+                with self._lock:
+                    record.performance_path = None  # type: ignore[assignment]
+                    if record.stop_category is None:
+                        record.stop_category = ErrorCategory.RESOURCES
+                        record.stop_code = "RESOURCE_REPORT_FAILED"
+                        record.stop_message = "não foi possível persistir o relatório de recursos"
+                        record.stop_details = {"exception_type": type(exc).__name__}
+            with self._lock:
+                record.budget_monitor_stop = None
+                record.budget_monitor_thread = None
+
+    def _request_budget_stop(self, record: _TaskRecord, result: LimitResult) -> None:
+        details = {
+            "violations": [item.to_dict() for item in result.violations],
+            "unavailable": list(result.unavailable),
+            "memory_bytes": result.memory_bytes,
+            "disk_bytes": result.disk_bytes,
+        }
+        with self._lock:
+            if record.state in _TERMINAL_STATES or record.finalizing:
+                return
+            record.stop_category = ErrorCategory.RESOURCES
+            record.stop_code = (
+                "RESOURCE_LIMIT_EXCEEDED" if result.violations
+                else "RESOURCE_MEASUREMENT_UNAVAILABLE"
+            )
+            record.stop_message = (
+                "o orçamento de recursos da tarefa foi excedido"
+                if result.violations
+                else "não foi possível medir o recurso protegido da tarefa"
+            )
+            record.stop_details = details
+        try:
+            self.cancel(record.request_id, grace_seconds=0.25)
+        except BaseException as exc:  # noqa: BLE001
+            with self._lock:
+                record.stop_details = {
+                    **details,
+                    "cancel_exception": type(exc).__name__,
+                }
+
+    def _finish_budget(self, record: _TaskRecord) -> None:
+        with self._lock:
+            details = dict(record.stop_details or {})
+            code = record.stop_code or "RESOURCE_LIMIT_EXCEEDED"
+            message = record.stop_message or "o orçamento de recursos da tarefa foi excedido"
+        error = ExecutionError(
+            category=ErrorCategory.RESOURCES,
+            code=code,
+            message=message,
+            retryable=False,
+            details=details,
+        )
+        result = AnalysisResult(
+            request_id=record.request_id,
+            status="failed",
+            metrics={"error": error.to_dict(), "incomplete_artifacts": True},
+        )
+        self._finish_result(
+            record,
+            result,
+            ExecutionState.FAILED,
+            category=ErrorCategory.RESOURCES,
+            code=code,
+            message=message,
+        )
 
     @classmethod
     def _close_process_stdin(cls, process: Any) -> BaseException | None:
@@ -895,6 +1102,7 @@ class SerialExecutionQueue:
         reap: _ReapOutcome,
     ) -> None:
         details = self._process_error_details(exception, reap)
+        self._stop_budget_monitor(record)
         reason = "não foi possível confirmar o término do trabalhador"
         diagnostic = "; ".join(
             f"{key}={value}" for key, value in details.items()
@@ -986,6 +1194,24 @@ class SerialExecutionQueue:
             # worker result must never overwrite a cancelled decision.
             if record.state in _TERMINAL_STATES:
                 return
+            record.finalizing = True
+
+        # Do not expose a terminal snapshot before the sampler has attempted
+        # to publish its report.  The monitor never calls this method itself,
+        # so joining here cannot deadlock.  ``finalizing`` also prevents a
+        # final sample from introducing a new budget cancellation race.
+        self._stop_budget_monitor(record)
+
+        with self._lock:
+            if record.state in _TERMINAL_STATES:
+                record.finalizing = False
+                return
+            if record.state is ExecutionState.CANCELLING and target_state is ExecutionState.SUCCEEDED:
+                result = _cancelled_result(record.request_id)
+                target_state = ExecutionState.CANCELLED
+                category = ErrorCategory.CANCELLATION
+                code = "CANCEL_REQUESTED"
+                message = "o trabalhador concluiu depois de o cancelamento ser solicitado"
             result_path: Path | None = record.job_dir / "result.json"
             try:
                 result_path.write_bytes(result.to_json().encode("utf-8"))
@@ -1001,6 +1227,16 @@ class SerialExecutionQueue:
             record.error_code = None if code is None else _bounded_text(code, _MAX_ERROR_CODE)
             record.error_message = None if message is None else _bounded_text(message)
             record.finished_at = _timestamp()
+            record.finalizing = False
+
+    def _stop_budget_monitor(self, record: _TaskRecord) -> None:
+        with self._lock:
+            stop_event = record.budget_monitor_stop
+            thread = record.budget_monitor_thread
+        if stop_event is None or thread is None or thread is threading.current_thread():
+            return
+        stop_event.set()
+        thread.join(timeout=max(1.0, self.meter_interval_seconds * 10.0))
 
     def _finish_error(
         self,
