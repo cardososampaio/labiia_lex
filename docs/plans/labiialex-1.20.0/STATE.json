@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E016",
-    "status": "em implementacao",
-    "last_integrated": "E015",
-    "next_action": "E016 retomada por Luna Max resume_e016 no worktree labiialex-e016-jobs, branch codex/e016-jobs, base 5ba2947. e017_contract escreve somente teste integrado Windows. Modulo materializado e gates interinos passaram; falta estabilizar cleanup/falhas, regressao final, revisao e integracao. Ver HANDOFF. E015 corrigida 8b9a88e. E008 pendente. Nunca restauracao."
+    "stage": "E017",
+    "status": "em preparacao",
+    "last_integrated": "E016",
+    "next_action": "E016 integrada em c9bc244. Preparar despacho concreto da E017 sobre cancelamento cooperativo e encerramento exclusivo do Job privado, preservando corridas e artefatos incompletos. E008 pendente. Nunca restauracao."
   },
   "stages": [
     {
@@ -292,10 +292,17 @@
       ],
       "task_path": "tasks/E016.md",
       "report_path": "reports/E016.md",
-      "status": "em implementacao",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "c9bc244"
+      },
+      "commit": "c9bc244",
+      "evidence": [
+        "34 testes focalizados passaram em 19.78s; py_compile e git diff --check passaram",
+        "gate real confirmou child-end antes de second-start com fabrica padrao",
+        "gate real confirmou handles 230 antes e depois de oito execucoes"
+      ]
     },
     {
       "id": "E017",

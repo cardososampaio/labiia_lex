@@ -1,4 +1,4 @@
-# Retomada — E016 em implementação
+# Retomada — E016 integrada; preparar E017
 
 ## Regra permanente
 
@@ -6,24 +6,25 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 
 ## Próxima ação exata
 
-1. Conferir agentes Luna Max resume_e016 (módulo, fila, testes unitários e relatório) e e017_contract (novo tests/test_windows_job_process_integration.py) em C:\Users\cardo\.codex\worktrees\labiialex-e016-jobs, branch codex/e016-jobs, base 5ba2947. A sessão anterior deixou apenas testes parciais; nesta retomada o módulo foi materializado. Ficha concreta tasks/E016.md, commit canônico e38ddc5. E016 ainda não aprovada.
-2. Revisar criação Windows suspensa, associação ao Job privado antes de ResumeThread, handles de stdio explícitos, cleanup em todos os caminhos e confirmação da árvore inteira. Nunca anexar supervisor ou processo externo. Um erro do construtor após criar processo precisa resolver ou preservar controle desse processo; não permitir próxima tarefa com processo desconhecido ainda vivo.
-3. Executar testes independentes: worker + filho real, filho sobrevive ao worker, sentinel externo preservado, falhas simuladas de criação/associação/retomada e regressão E015. Integração local somente depois da revisão. Preparação da E017 registrada em tasks/E017.md, ainda não despachável até API E016 aceita.
+1. E016 foi integrada em `main` no commit `c9bc244`. O launcher Windows cria trabalhador suspenso, associa ao Job privado antes de retomar, restringe handles herdados e aguarda a árvore completa. Não anexar supervisor ou processo externo.
+2. Reexecutar a suíte focalizada se o código E016 for alterado; a aceitação atual tem 34 testes em 19,78 s, py_compile e diff-check, mais gates reais de árvore, handles, Unicode, snapshot responsivo e exit code 259. Não confundir com benchmark R/CHD.
+3. Concretizar e despachar E017 usando a preparação em tasks/E017.md: sinal cooperativo, escalada somente no Job próprio, corridas terminalizadas e identificação de arquivos incompletos. Não iniciar E018 antes da revisão da E017.
 4. Continuar E017 (cancelamento), E018 (orçamentos), E019 (publicação atômica), E020 (supervisor ponta a ponta) conforme PLAN, concretizando cada ficha antes do despacho. Usuário autorizou lote sequencial com Luna Max executor e Astra revisor, sem parar por etapa.
 5. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 
 ## Estado integrado
 
-Evidência interina E016 (2026-09-08, não aceitação): Astra executou 23 testes de fila/launcher em 19.14s; QA independente confirmou child-end antes de second-start com fábrica padrão; 8 ciclos medidos sem aumento de handles (230 -> 230), stdin e argv Unicode corretos e evento externo herdável excluído. Consulta snapshot durante wait real retornou em 29.7ms com trabalhador ativo. Executável inválido foi classificado environment. Scripts independentes em %TEMP%/labiialex_e016_tree_gate.py e labiialex_e016_handles_gate.py. Ainda estabilizar cleanup, falhas e testes; reexecutar sobre commit final. Não reaproveitar aprovação de snapshot anterior após novas alterações.
+Evidência E016 (2026-09-08): Astra executou novamente 34 testes focalizados em 19,78 s no worktree final, com compilação e diff-check. QA independente confirmou child-end antes de second-start com fábrica padrão; 8 ciclos medidos sem aumento de handles (230 -> 230), stdin e argv Unicode corretos, evento externo herdável excluído e snapshot responsivo (29,7 ms). Executável inválido foi classificado como environment. Integração canônica: `c9bc244`.
 
 - Plano aprovado: 96 etapas para 1.20.0; produto atual ainda 1.10.1 até E096.
-- E001–E007 integradas; E008 pendente; E009–E015 integradas após correções. Não afirmar 15 etapas consecutivas concluídas.
+- E001–E007 integradas; E008 pendente; E009–E016 integradas após correções. Não afirmar 16 etapas consecutivas concluídas porque E008 permanece pendente.
 - E011: construção de corpus separada da UI e paridade corrigida, commits 0930a40/eeaff09.
 - E012: 322e213, dispatcher com 16 análises de corpus + cinco semânticas. Estatísticas E064, matriz E081 e halos E063 permanecem em seus consumidores atuais.
 - E013: 2160283, trabalhador headless com protocolo pequeno UTF-8. Operações reais ainda retornam CORPUS_INPUT_UNAVAILABLE até existir carregador persistido.
 - E014: 6c0e9cb, eventos JSONL separados de stdout (resultado) e stderr (logs). Resultado stdout + exit são autoridade se falha de eventos. Astra confirmou 133 testes em 78.06s; não é benchmark R.
 - E015 original 5802437 foi aprovada prematuramente: communicate podia falhar deixando trabalhador vivo e iniciando o próximo. Astra reproduziu com processos reais (second_started_while_first_alive=True) e reabriu a etapa.
 - Correção E015: Luna b984128, cherry-pick canônico 8b9a88e. Fecha stdin e espera término; se inconclusivo, bloqueia fila e mantém RUNNING; shutdown(timeout) honesto. Astra revisou e executou 13 testes em 17.58s, exit 0. Executor registrou 137 testes focados em 74.86s. Aceitação documental 5ba2947 substitui aprovação anterior. Relatório E015 contém detalhes.
+- E016: Luna materializou `src/core/windows_job_process.py`, integração da fábrica padrão da fila e testes unitários/integração. Commit do worktree `add43dd`, cherry-pick canônico `c9bc244`; aceitação Astra registrada no STATE e relatório E016. Cancelamento é deliberadamente reservado à E017.
 
 ## Caminhos e preservação
 
