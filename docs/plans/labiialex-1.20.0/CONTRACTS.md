@@ -59,4 +59,9 @@ A existência destes contratos no plano não significa que toda a supervisão j�
 - Consumidores de importação e análise, despachos e caminhos exatos — dependem do inventário E003; esta documentação não classifica arquivos por nome.
 - Rastreabilidade e contratos para IA futura — prevista para E086; não implementada nesta versão documental.
 
+E020 adicionou um gate de execução ponta a ponta do supervisor. Sucesso, erro
+tipado, cancelamento cooperativo e morte real do trabalhador são cobertos por
+`tests/test_supervisor_e2e.py`; isso valida a coordenação headless, sem
+constituir benchmark científico ou integração da UI.
+
 Antes de qualquer despacho, o Astra deve conferir este documento, o inventário, o checkout e os arquivos reais. Uma ficha futura só se torna despachável depois dessa conferência.
