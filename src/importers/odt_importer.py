@@ -70,6 +70,8 @@ class ODTImporter(BaseImporter):
         words = text.split()
         metadata = {
             "line_count": len(text.splitlines()),
+            "block_count": len([block for block in text.split("\n\n") if block.strip()]),
+            "document_boundary": "paragraph/heading/list block order",
             "word_count": len(words),
             "char_count": len(text),
             "source_extension": ".odt",
@@ -106,10 +108,12 @@ class ODTImporter(BaseImporter):
         if office_text is None:
             return ""
 
+        # List items normally contain a paragraph child.  Selecting both the
+        # item and its child duplicates every list entry, so only textual
+        # paragraph/heading blocks are emitted while their XML order remains.
         paragraph_tags = {
             f"{{{_TEXT_NS}}}p",
             f"{{{_TEXT_NS}}}h",
-            f"{{{_TEXT_NS}}}list-item",
         }
         blocks: List[str] = []
         for node in office_text.iter():

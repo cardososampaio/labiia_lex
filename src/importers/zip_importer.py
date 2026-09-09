@@ -106,6 +106,7 @@ class ZipImporter(BaseImporter):
                         documents.append({
                             "name": entry_path.stem,
                             "filename": entry_path.name,
+                            "archive_path": entry.filename,
                             "text": text,
                             "warnings": doc_warnings,
                         })
