@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E036",
+    "stage": "E037",
     "status": "em preparacao",
-    "next_action": "E035 integrada em a144859: executor compartilhado mantém no máximo dois extratores pendentes, preserva a ordem de pastas/ZIPs e publica o orçamento efetivo; 1012 testes passaram, 3 ignorados e 1 aviso. Preparar E036 para separar limpeza, léxico e normalizações. E008 pendente. Nunca restauracao.",
-    "last_integrated": "E035"
+    "next_action": "E036 integrada em 2d3e102: pipeline explícito separa limpeza, léxico e normalização, preserva a ordem e publica descritor/rastro das opções; 1015 testes passaram, 3 ignorados e 1 aviso. Preparar E037 para segmentação por cursores. E008 pendente. Nunca restauracao.",
+    "last_integrated": "E036"
   },
   "stages": [
     {
@@ -750,10 +750,18 @@
       ],
       "task_path": "tasks/E036.md",
       "report_path": "reports/E036.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "2d3e102",
+        "validation": "1015 passados, 3 ignorados e 1 aviso; focal 59 passados; py_compile e git diff --check"
+      },
+      "commit": "2d3e102",
+      "evidence": [
+        "reports/E036.md",
+        "tests/test_preparation_pipeline.py",
+        "1015 testes passaram, 3 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E037",

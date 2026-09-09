@@ -1,4 +1,4 @@
-# Retomada — E035 integrada; preparar E036
+# Retomada — E036 integrada; preparar E037
 
 ## Regra permanente
 
@@ -34,7 +34,9 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 26. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 27. E035 foi implementada em `main` no commit `a144859`: executor compartilhado mantém no máximo dois extratores pendentes, limita o orçamento a dois, preserva a ordem de pastas/ZIPs, captura falhas por arquivo e publica `max_parallel_extractors`; suíte completa com 1012 passados, 3 ignorados e 1 aviso.
 28. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
-29. Preparar e despachar E036 para separar limpeza, léxico e normalizações, concretizando a ficha antes do código.
+29. E036 foi implementada em `main` no commit `2d3e102`: `PreparationPipeline` nomeia e categoriza limpeza, léxico e normalização; `CorpusCleaner` preserva a ordem e registra as opções executadas; suíte completa com 1015 passados, 3 ignorados e 1 aviso.
+30. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+31. Preparar e despachar E037 para segmentação por cursores, concretizando a ficha antes do código.
 
 ## Estado integrado
 
@@ -70,6 +72,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E033: `DOCXImporter` mantém a ordem de blocos, `ODTImporter` não duplica listas e `ZipImporter` preserva o caminho interno dos membros. Relatório E033 registra 1002 testes completos, 4 ignorados, 1 aviso e 63 focados; a próxima etapa é E034.
 - E034: `PDFImporter` reduz retenção intermediária com arquivo temporário por página e publica a estratégia de buffer; teste de processo recebeu apenas margens mais largas contra agendamento lento. Relatório E034 registra 1002 testes completos, 5 ignorados, 1 aviso e 61 focados; a próxima etapa é E035.
 - E035: `parallel_extraction.py` limita a dois os futuros de extração e preserva a ordem de entrada; `FolderImporter` e `ZipImporter` publicam o orçamento efetivo e mantêm falhas por arquivo. Relatório E035 registra 1012 testes completos, 3 ignorados, 1 aviso e 15 focados; a próxima etapa é E036.
+- E036: `PreparationPipeline` explicita as etapas de limpeza, léxico e normalização, mantendo a ordem anterior e registrando escolhas habilitadas. Relatório E036 registra 1015 testes completos, 3 ignorados, 1 aviso e 59 focados; a próxima etapa é E037.
 
 ## Caminhos e preservação
 
