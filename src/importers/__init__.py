@@ -33,6 +33,7 @@ from .file_selection import (
     normalize_selected_files,
 )
 from .parallel_extraction import MAX_EXTRACTORS, run_bounded, validate_max_workers
+from .preparation_pipeline import PreparationPipeline, PreparationRun, PreparationStep
 from .corpus_cleaner import CorpusCleaner
 from .text_cleaning import limpar_texto, extrair_variaveis_do_nome_arquivo
 from .bigram_compounds import (
@@ -72,6 +73,9 @@ __all__ = [
     "MAX_EXTRACTORS",
     "run_bounded",
     "validate_max_workers",
+    "PreparationPipeline",
+    "PreparationRun",
+    "PreparationStep",
     # Limpadores e normalizadores
     "CorpusCleaner",
     "limpar_texto",

@@ -20,6 +20,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from ..core.language_profile import normalize_language
 from ..core.lexicon import Lexicon, resolve_expression_path
 from .internet_cleaner import clean_internet_artifacts
+from .preparation_pipeline import PreparationPipeline, PreparationStep
 from ..utils.logger import get_logger
 
 
@@ -211,6 +212,7 @@ class CorpusCleaner:
         self.limpar_dados_internet = bool(limpar_dados_internet)
         self.idioma = idioma
         self._idioma_canonico = normalize_language(idioma, default="pt")
+        self.last_preparation_trace: Tuple[str, ...] = ()
         self._caracteres_proibidos_resolvidos: Dict[str, str] = {
             **self.CARACTERES_PROIBIDOS,
             **self._SYMBOL_LABELS_BY_LANGUAGE.get(
@@ -293,69 +295,52 @@ class CorpusCleaner:
             Texto limpo e formatado para IRaMuTeQ.
         """
         self._logger.debug("Iniciando limpeza de corpus para IRaMuTeQ")
-        
-        # 1. Protege linhas de comando
-        texto = self._proteger_asteriscos(texto)
-        
-        # 2. Remove dados de internet (URLs, emails, telefones etc.)
-        if self.limpar_dados_internet:
-            texto = self._limpar_dados_internet(texto)
-        
-        # 3. Substitui caracteres proibidos
-        texto = self._substituir_caracteres_proibidos(texto)
-        
-        # 4. Remove asteriscos do texto (exceto linhas protegidas)
-        texto = self._remover_asteriscos_texto(texto)
-        
-        # 5. Processa hífens
-        texto = self._processar_hifen(texto)
-        
-        # 6. Processa números
-        texto = self._processar_numeros(texto)
-        
-        # 7. Substitui expressões compostas
-        texto = self._substituir_expressoes_compostas(texto)
-        
-        # 8. Restaura linhas de comando
-        texto = self._restaurar_asteriscos(texto)
-        
-        # 9. Valida linhas de comando
-        texto = self._validar_linhas_comando(texto)
-        
-        # 10. Remove acentos das variáveis
-        texto = self._remover_acentos_variaveis(texto)
-        
-        # 10.1 Remove acentos do texto completo se configurado
-        if self.remover_acentos:
-            texto = self._remover_acentos_texto(texto)
-
-        # 11. Converte para minúsculas se configurado
-        if self.converter_minusculas:
-            texto = self._converter_para_minusculas(texto)
-        
-        # 11.1 Segundo passe de compostos após normalizações opcionais.
-        # Garante união mesmo quando o usuário seleciona expressão sem acento
-        # e também marca "remover acentos".
-        if self.remover_acentos or self.converter_minusculas:
-            texto = self._substituir_expressoes_compostas(
-                texto,
-                expressoes=self.expressoes_compostas_normalizadas,
-            )
-        
-        # 12. Normaliza espaços
-        texto = self._normalizar_espacos(texto)
-        
-        # 13. Normaliza quebras de linha
-        texto = self._normalizar_quebras_linha(texto)
-        
-        # 14. Remove blocos UCI sem conteúdo textual
-        texto = self._remover_ucis_vazias(texto)
-
-        # 15. Garante linha em branco inicial
-        texto = self._garantir_linha_branco_inicial(texto)
-        
+        run = self._build_pipeline().run(texto)
+        self.last_preparation_trace = run.applied_steps
+        texto = run.text
         self._logger.debug("Limpeza de corpus concluída")
         return texto
+
+    def _build_pipeline(self) -> PreparationPipeline:
+        """Build the explicit cleaning, lexicon and normalization sequence."""
+        normalized_compounds = self.expressoes_compostas_normalizadas
+        return PreparationPipeline(
+            [
+                # Structural and external-noise cleaning must happen before
+                # lexical replacement so command markers remain protected.
+                PreparationStep("protect_command_lines", "cleaning", True, self._proteger_asteriscos),
+                PreparationStep("clean_internet_data", "cleaning", self.limpar_dados_internet, self._limpar_dados_internet),
+                PreparationStep("replace_forbidden_characters", "cleaning", True, self._substituir_caracteres_proibidos),
+                PreparationStep("remove_text_asterisks", "cleaning", True, self._remover_asteriscos_texto),
+                PreparationStep("process_hyphens", "cleaning", True, self._processar_hifen),
+                PreparationStep("process_numbers", "cleaning", True, self._processar_numeros),
+                # Compound expressions are the lexical stage and retain the
+                # configured lexicon/custom-expression choices.
+                PreparationStep("substitute_compound_expressions", "lexicon", True, self._substituir_expressoes_compostas),
+                PreparationStep("restore_command_lines", "normalization", True, self._restaurar_asteriscos),
+                PreparationStep("validate_command_lines", "normalization", True, self._validar_linhas_comando),
+                PreparationStep("normalize_variable_accents", "normalization", True, self._remover_acentos_variaveis),
+                PreparationStep("normalize_text_accents", "normalization", self.remover_acentos, self._remover_acentos_texto),
+                PreparationStep("normalize_case", "normalization", self.converter_minusculas, self._converter_para_minusculas),
+                PreparationStep(
+                    "substitute_normalized_compounds",
+                    "lexicon",
+                    self.remover_acentos or self.converter_minusculas,
+                    lambda value: self._substituir_expressoes_compostas(
+                        value,
+                        expressoes=normalized_compounds,
+                    ),
+                ),
+                PreparationStep("normalize_spaces", "normalization", True, self._normalizar_espacos),
+                PreparationStep("normalize_line_breaks", "normalization", True, self._normalizar_quebras_linha),
+                PreparationStep("remove_empty_uci_blocks", "normalization", True, self._remover_ucis_vazias),
+                PreparationStep("ensure_initial_blank_line", "normalization", True, self._garantir_linha_branco_inicial),
+            ]
+        )
+
+    def describe_pipeline(self) -> List[Dict[str, object]]:
+        """Return the ordered pipeline contract for UI, audit and future cache."""
+        return self._build_pipeline().describe()
     
     def get_estatisticas(self, original: str, limpo: str) -> Dict[str, int]:
         """
