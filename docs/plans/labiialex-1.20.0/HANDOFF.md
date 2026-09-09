@@ -1,4 +1,4 @@
-# Retomada — E033 integrada; preparar E034
+# Retomada — E034 integrada; preparar E035
 
 ## Regra permanente
 
@@ -30,7 +30,9 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 22. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 23. E033 foi integrada em `main` no commit `d1e49ab`: DOCX preserva a ordem de parágrafos/tabelas, ODT evita duplicação de itens de lista e ZIP mantém `archive_path`; suíte completa com 1002 passados, 4 ignorados e 1 aviso.
 24. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
-25. Preparar e despachar E034 para reduzir retenção na extração de PDF, concretizando a ficha antes do código.
+25. E034 foi integrada em `main` no commit `cbbb393`: PDF grava páginas em arquivo temporário JSONL e relê uma por vez (`page_buffer_pages=1`), preservando texto/marcadores; margens temporais de testes de processo foram estabilizadas; suíte completa com 1002 passados, 5 ignorados e 1 aviso.
+26. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+27. Preparar e despachar E035 para extração com concorrência limitada, concretizando a ficha antes do código.
 
 ## Estado integrado
 
@@ -64,6 +66,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E031: `file_selection.py` unifica descoberta recursiva e seleção múltipla, remove o corte rígido de 500 arquivos, contabiliza itens ignorados e mantém falhas individuais visíveis. `FolderImporter`, `ZipImporter` e `ImportDialog` publicam o contrato de contagem; relatório E031 registra 997 testes completos, 4 ignorados, 1 aviso e 61 focados; a próxima etapa é E032.
 - E032: `XLSXImporter` preserva a unidade documental por linha, mantém texto/campos e deduplica cabeçalhos homônimos com sufixos estáveis. Relatório E032 registra 998 testes completos, 5 ignorados, 1 aviso e 58 focados; a próxima etapa é E033.
 - E033: `DOCXImporter` mantém a ordem de blocos, `ODTImporter` não duplica listas e `ZipImporter` preserva o caminho interno dos membros. Relatório E033 registra 1002 testes completos, 4 ignorados, 1 aviso e 63 focados; a próxima etapa é E034.
+- E034: `PDFImporter` reduz retenção intermediária com arquivo temporário por página e publica a estratégia de buffer; teste de processo recebeu apenas margens mais largas contra agendamento lento. Relatório E034 registra 1002 testes completos, 5 ignorados, 1 aviso e 61 focados; a próxima etapa é E035.
 
 ## Caminhos e preservação
 

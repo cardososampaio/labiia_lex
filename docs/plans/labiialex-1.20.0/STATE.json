@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E034",
+    "stage": "E035",
     "status": "em preparacao",
-    "next_action": "E033 integrada em d1e49ab: DOCX preserva a ordem de parágrafos/tabelas, ODT evita duplicação de listas e ZIP mantém archive_path; 1002 testes passaram, 4 ignorados e 1 aviso. Preparar E034 para reduzir retenção na extração de PDF. E008 pendente. Nunca restauracao.",
-    "last_integrated": "E033"
+    "next_action": "E034 integrada em cbbb393: PDF usa arquivo temporário por página e estratégia single_page_buffer, preservando texto e marcadores; margens de testes de processo estabilizadas; 1002 testes passaram, 5 ignorados e 1 aviso. Preparar E035 para extração com concorrência limitada. E008 pendente. Nunca restauracao.",
+    "last_integrated": "E034"
   },
   "stages": [
     {
@@ -704,10 +704,18 @@
       ],
       "task_path": "tasks/E034.md",
       "report_path": "reports/E034.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "cbbb393",
+        "validation": "1002 passados, 5 ignorados e 1 aviso; focal 61 passados; py_compile e git diff --check"
+      },
+      "commit": "cbbb393",
+      "evidence": [
+        "reports/E034.md",
+        "tests/test_pdf_memory_strategy.py",
+        "1002 testes passaram, 5 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E035",
