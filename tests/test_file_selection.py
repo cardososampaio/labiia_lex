@@ -28,6 +28,7 @@ def test_folder_importer_does_not_truncate_after_500_files(tmp_path: Path) -> No
     assert result.metadata["selection_complete"] is True
     assert result.metadata["truncated_file_count"] == 0
     assert result.metadata["document_count"] == 501
+    assert result.metadata["max_parallel_extractors"] == 2
     assert len(result.metadata["documents"]) == 501
     assert result.text.count("**** ") == 501
 
@@ -90,3 +91,4 @@ def test_zip_import_reports_ignored_members_without_truncating(tmp_path: Path) -
     assert result.metadata["selection_complete"] is False
     assert result.metadata["truncated_file_count"] == 0
     assert result.metadata["document_count"] == 2
+    assert result.metadata["max_parallel_extractors"] == 2

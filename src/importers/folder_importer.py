@@ -19,6 +19,7 @@ from .file_selection import (
     SUPPORTED_COLLECTION_EXTENSIONS,
     discover_folder_files,
 )
+from .parallel_extraction import MAX_EXTRACTORS, run_bounded, validate_max_workers
 
 log = get_logger(__name__)
 
@@ -37,6 +38,10 @@ class FolderImporter(BaseImporter):
     """
 
     SUPPORTED_EXTENSIONS: List[str] = []  # Recebe pastas, não extensões
+
+    def __init__(self, max_workers: int = MAX_EXTRACTORS) -> None:
+        super().__init__()
+        self.max_workers = validate_max_workers(max_workers)
 
     def can_handle(self, file_path: str) -> bool:
         """Retorna True se for um diretório."""
@@ -81,33 +86,39 @@ class FolderImporter(BaseImporter):
         warnings: List[str] = []
         total = max(1, len(candidate_files))
 
-        for idx, file_path_obj in enumerate(candidate_files):
-            progress = 0.10 + 0.80 * (idx / total)
-            self._report_progress(progress, f"Importando: {file_path_obj.name}")
+        tasks = [lambda path_obj=path_obj: self._extract_one(path_obj) for path_obj in candidate_files]
+        completed = 0
 
-            try:
-                from . import get_importer_for_file
-                importer = get_importer_for_file(str(file_path_obj))
-                result = importer.extract(str(file_path_obj))
-                text = result.text
-                doc_warnings = list(result.warnings or [])
+        def report_completed(index: int) -> None:
+            nonlocal completed
+            completed += 1
+            path_obj = candidate_files[index]
+            progress = 0.10 + 0.80 * (completed / total)
+            self._report_progress(progress, f"Importando: {path_obj.name}")
 
-                if text and text.strip():
-                    documents.append({
-                        "name": file_path_obj.stem,
-                        "filename": file_path_obj.name,
-                        "path": str(file_path_obj),
-                        "text": text,
-                        "warnings": doc_warnings,
-                    })
-                    warnings.extend(doc_warnings)
-                else:
-                    warnings.append(f"Arquivo vazio ignorado: {file_path_obj.name}")
-
-            except Exception as exc:
-                msg = f"Falha ao importar '{file_path_obj.name}': {exc}"
+        extracted = run_bounded(
+            tasks,
+            max_workers=self.max_workers,
+            on_complete=report_completed,
+        )
+        for file_path_obj, outcome in zip(candidate_files, extracted):
+            text, doc_warnings, error = outcome
+            if error is not None:
+                msg = f"Falha ao importar '{file_path_obj.name}': {error}"
                 warnings.append(msg)
                 log.warning(msg)
+                continue
+            if text and text.strip():
+                documents.append({
+                    "name": file_path_obj.stem,
+                    "filename": file_path_obj.name,
+                    "path": str(file_path_obj),
+                    "text": text,
+                    "warnings": doc_warnings,
+                })
+                warnings.extend(doc_warnings)
+            else:
+                warnings.append(f"Arquivo vazio ignorado: {file_path_obj.name}")
 
         if not documents:
             raise ImporterError(
@@ -141,8 +152,20 @@ class FolderImporter(BaseImporter):
                 "imported_file_count": len(documents),
                 "failed_file_count": len(candidate_files) - len(documents),
                 "import_complete": len(documents) == len(candidate_files),
+                "max_parallel_extractors": self.max_workers,
             },
         )
+
+    @staticmethod
+    def _extract_one(file_path_obj: Path) -> tuple[str, List[str], Exception | None]:
+        """Extract one file in an isolated worker task."""
+        try:
+            from . import get_importer_for_file
+            importer = get_importer_for_file(str(file_path_obj))
+            result = importer.extract(str(file_path_obj))
+            return str(result.text or ""), list(result.warnings or []), None
+        except Exception as exc:
+            return "", [], exc
 
     # ------------------------------------------------------------------
     # Helpers

@@ -32,6 +32,7 @@ from .file_selection import (
     is_supported_collection_name,
     normalize_selected_files,
 )
+from .parallel_extraction import MAX_EXTRACTORS, run_bounded, validate_max_workers
 from .corpus_cleaner import CorpusCleaner
 from .text_cleaning import limpar_texto, extrair_variaveis_do_nome_arquivo
 from .bigram_compounds import (
@@ -68,6 +69,9 @@ __all__ = [
     "discover_folder_files",
     "is_supported_collection_name",
     "normalize_selected_files",
+    "MAX_EXTRACTORS",
+    "run_bounded",
+    "validate_max_workers",
     # Limpadores e normalizadores
     "CorpusCleaner",
     "limpar_texto",
