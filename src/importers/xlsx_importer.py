@@ -185,6 +185,9 @@ class XLSXImporter(BaseImporter):
             'word_count': len(words),
             'char_count': len(text),
             'iramuteq_doc_count': total_iramuteq_docs,
+            'document_count': total_iramuteq_docs,
+            'document_boundary': 'row',
+            'field_preservation': 'header names become IRaMuTeQ variables; cell text remains in row documents',
             'iramuteq_text': iramuteq_text,
             'file_size': self._get_file_size(str(path)),
             'file_size_formatted': self._format_file_size(self._get_file_size(str(path))),
@@ -283,6 +286,9 @@ class XLSXImporter(BaseImporter):
             'word_count': len(words),
             'char_count': len(text),
             'iramuteq_doc_count': iramuteq_text.count("**** "),
+            'document_count': iramuteq_text.count("**** "),
+            'document_boundary': 'row',
+            'field_preservation': 'header names become IRaMuTeQ variables; cell text remains in row documents',
             'iramuteq_text': iramuteq_text,
             'file_size': self._get_file_size(str(path)),
             'file_size_formatted': self._format_file_size(self._get_file_size(str(path))),
@@ -344,10 +350,10 @@ class XLSXImporter(BaseImporter):
         elif len(header) < max_cols:
             header = header + [f"col_{idx + 1}" for idx in range(len(header), max_cols)]
 
-        normalized_header = [
+        normalized_header = self._deduplicate_headers([
             self._slugify(name, default=f"col_{idx + 1}", max_len=24)
             for idx, name in enumerate(header)
-        ]
+        ])
         text_columns = {
             idx
             for idx, name in enumerate(normalized_header)
@@ -388,6 +394,24 @@ class XLSXImporter(BaseImporter):
             documents.append(f"{command_line}\n{body}")
 
         return "\n\n".join(documents)
+
+    @staticmethod
+    def _deduplicate_headers(headers: Sequence[str]) -> List[str]:
+        """Keep every tabular field addressable after slugification.
+
+        Two source columns such as ``Grupo`` and ``grupo`` must not collapse
+        into one IRaMuTeQ variable.  Stable numeric suffixes preserve the
+        original order while keeping the existing name unchanged for the
+        first occurrence.
+        """
+        counts: dict[str, int] = {}
+        result: List[str] = []
+        for header in headers:
+            base = str(header or "").strip() or "col"
+            occurrence = counts.get(base, 0) + 1
+            counts[base] = occurrence
+            result.append(base if occurrence == 1 else f"{base}_{occurrence}")
+        return result
 
     def _infer_variable_columns(
         self,
