@@ -1,4 +1,4 @@
-# Retomada — E031 integrada; preparar E032
+# Retomada — E032 integrada; preparar E033
 
 ## Regra permanente
 
@@ -26,7 +26,9 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 18. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 19. E031 foi integrada em `main` no commit `e50b9f9`: `file_selection.py` centraliza descoberta/normalização; pastas não truncam após 500 arquivos; pastas, ZIPs e seleção múltipla publicam contadores de solicitado, selecionado, importado, falho, ignorado e truncado, com 997 testes completos passando, 4 ignorados e 1 aviso.
 20. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
-21. Preparar e despachar E032 para adaptar texto e importadores tabulares ativos, concretizando a ficha antes do código.
+21. E032 foi integrada em `main` no commit `16de5fc`: importadores tabulares preservam fronteiras por linha, texto e campos; cabeçalhos homônimos recebem sufixos estáveis; metadados declaram `document_count` e `document_boundary`; suíte completa com 998 passados, 5 ignorados e 1 aviso.
+22. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+23. Preparar e despachar E033 para adaptar DOCX, ODT e coleções compactadas, concretizando a ficha antes do código.
 
 ## Estado integrado
 
@@ -58,6 +60,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E029: `MatrixCache` fornece cache regenerável CSR por chave de fonte/extração/preparação e parâmetros, com manifesto autocontido, validação de integridade, `fsync`/`os.replace`, invalidação e poda. Relatório E029 registra 989 testes da suíte completa, 4 ignorados e 13 focados; a próxima etapa é E030.
 - E030: `ProjectManager` prioriza o SQLite persistido na reabertura e a UI distingue bancos temporários de bancos de projeto; `Corpus.connect` fecha a conexão anterior. Relatório E030 registra 992 testes da suíte completa, 5 ignorados e 41 focados; a próxima etapa é E031.
 - E031: `file_selection.py` unifica descoberta recursiva e seleção múltipla, remove o corte rígido de 500 arquivos, contabiliza itens ignorados e mantém falhas individuais visíveis. `FolderImporter`, `ZipImporter` e `ImportDialog` publicam o contrato de contagem; relatório E031 registra 997 testes completos, 4 ignorados, 1 aviso e 61 focados; a próxima etapa é E032.
+- E032: `XLSXImporter` preserva a unidade documental por linha, mantém texto/campos e deduplica cabeçalhos homônimos com sufixos estáveis. Relatório E032 registra 998 testes completos, 5 ignorados, 1 aviso e 58 focados; a próxima etapa é E033.
 
 ## Caminhos e preservação
 

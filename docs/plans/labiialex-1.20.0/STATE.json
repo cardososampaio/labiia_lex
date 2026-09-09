@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E032",
+    "stage": "E033",
     "status": "em preparacao",
-    "next_action": "E031 integrada em e50b9f9: descoberta compartilhada, remoção do corte de 500 arquivos e contadores explícitos em pastas, ZIPs e seleção múltipla; 997 testes passaram, 4 ignorados e 1 aviso. Preparar E032 para adaptar texto e importadores tabulares ativos. E008 pendente. Nunca restauracao.",
-    "last_integrated": "E031"
+    "next_action": "E032 integrada em 16de5fc: importadores tabulares preservam fronteira por linha, texto e campos; cabeçalhos homônimos recebem sufixos estáveis; 998 testes passaram, 5 ignorados e 1 aviso. Preparar E033 para adaptar DOCX, ODT e coleções compactadas. E008 pendente. Nunca restauracao.",
+    "last_integrated": "E032"
   },
   "stages": [
     {
@@ -658,10 +658,18 @@
       ],
       "task_path": "tasks/E032.md",
       "report_path": "reports/E032.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "16de5fc",
+        "validation": "998 passados, 5 ignorados e 1 aviso; focal 58 passados; py_compile e git diff --check"
+      },
+      "commit": "16de5fc",
+      "evidence": [
+        "reports/E032.md",
+        "tests/test_tabular_boundaries.py",
+        "998 testes passaram, 5 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E033",
