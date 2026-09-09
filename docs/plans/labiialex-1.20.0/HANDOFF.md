@@ -1,4 +1,4 @@
-# Retomada — E032 integrada; preparar E033
+# Retomada — E033 integrada; preparar E034
 
 ## Regra permanente
 
@@ -28,7 +28,9 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 20. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 21. E032 foi integrada em `main` no commit `16de5fc`: importadores tabulares preservam fronteiras por linha, texto e campos; cabeçalhos homônimos recebem sufixos estáveis; metadados declaram `document_count` e `document_boundary`; suíte completa com 998 passados, 5 ignorados e 1 aviso.
 22. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
-23. Preparar e despachar E033 para adaptar DOCX, ODT e coleções compactadas, concretizando a ficha antes do código.
+23. E033 foi integrada em `main` no commit `d1e49ab`: DOCX preserva a ordem de parágrafos/tabelas, ODT evita duplicação de itens de lista e ZIP mantém `archive_path`; suíte completa com 1002 passados, 4 ignorados e 1 aviso.
+24. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+25. Preparar e despachar E034 para reduzir retenção na extração de PDF, concretizando a ficha antes do código.
 
 ## Estado integrado
 
@@ -61,6 +63,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E030: `ProjectManager` prioriza o SQLite persistido na reabertura e a UI distingue bancos temporários de bancos de projeto; `Corpus.connect` fecha a conexão anterior. Relatório E030 registra 992 testes da suíte completa, 5 ignorados e 41 focados; a próxima etapa é E031.
 - E031: `file_selection.py` unifica descoberta recursiva e seleção múltipla, remove o corte rígido de 500 arquivos, contabiliza itens ignorados e mantém falhas individuais visíveis. `FolderImporter`, `ZipImporter` e `ImportDialog` publicam o contrato de contagem; relatório E031 registra 997 testes completos, 4 ignorados, 1 aviso e 61 focados; a próxima etapa é E032.
 - E032: `XLSXImporter` preserva a unidade documental por linha, mantém texto/campos e deduplica cabeçalhos homônimos com sufixos estáveis. Relatório E032 registra 998 testes completos, 5 ignorados, 1 aviso e 58 focados; a próxima etapa é E033.
+- E033: `DOCXImporter` mantém a ordem de blocos, `ODTImporter` não duplica listas e `ZipImporter` preserva o caminho interno dos membros. Relatório E033 registra 1002 testes completos, 4 ignorados, 1 aviso e 63 focados; a próxima etapa é E034.
 
 ## Caminhos e preservação
 
