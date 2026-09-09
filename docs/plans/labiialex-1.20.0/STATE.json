@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E037",
+    "stage": "E038",
     "status": "em preparacao",
-    "next_action": "E036 integrada em 2d3e102: pipeline explícito separa limpeza, léxico e normalização, preserva a ordem e publica descritor/rastro das opções; 1015 testes passaram, 3 ignorados e 1 aviso. Preparar E037 para segmentação por cursores. E008 pendente. Nunca restauracao.",
-    "last_integrated": "E036"
+    "next_action": "E037 integrada em fe9e04b: segmentação de UCEs usa cursores absolutos, preserva paridade funcional e elimina cópias repetidas do restante; 1017 testes passaram, 3 ignorados e 1 aviso. Preparar E038 para cache por etapa. E008 pendente. Nunca restauracao.",
+    "last_integrated": "E037"
   },
   "stages": [
     {
@@ -773,10 +773,18 @@
       ],
       "task_path": "tasks/E037.md",
       "report_path": "reports/E037.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "fe9e04b",
+        "validation": "1017 passados, 3 ignorados e 1 aviso; focal 47 passados; py_compile e git diff --check"
+      },
+      "commit": "fe9e04b",
+      "evidence": [
+        "reports/E037.md",
+        "tests/test_segmentation_cursor.py",
+        "1017 testes passaram, 3 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E038",

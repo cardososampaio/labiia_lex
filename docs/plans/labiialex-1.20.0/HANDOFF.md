@@ -1,4 +1,4 @@
-# Retomada — E036 integrada; preparar E037
+# Retomada — E037 integrada; preparar E038
 
 ## Regra permanente
 
@@ -36,7 +36,9 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 28. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
 29. E036 foi implementada em `main` no commit `2d3e102`: `PreparationPipeline` nomeia e categoriza limpeza, léxico e normalização; `CorpusCleaner` preserva a ordem e registra as opções executadas; suíte completa com 1015 passados, 3 ignorados e 1 aviso.
 30. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
-31. Preparar e despachar E037 para segmentação por cursores, concretizando a ficha antes do código.
+31. E037 foi integrada em `main` no commit `fe9e04b`: `Corpus.segment_text` percorre UCEs com cursores absolutos, preserva os cortes anteriores e elimina cópias repetidas do restante. Focal: 47 passados; suíte completa: 1017 passados, 3 ignorados e 1 aviso.
+32. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+33. Preparar e despachar E038 para integrar preparação opcional e cache por etapa. A E038 ainda não foi iniciada.
 
 ## Estado integrado
 
@@ -72,7 +74,8 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E033: `DOCXImporter` mantém a ordem de blocos, `ODTImporter` não duplica listas e `ZipImporter` preserva o caminho interno dos membros. Relatório E033 registra 1002 testes completos, 4 ignorados, 1 aviso e 63 focados; a próxima etapa é E034.
 - E034: `PDFImporter` reduz retenção intermediária com arquivo temporário por página e publica a estratégia de buffer; teste de processo recebeu apenas margens mais largas contra agendamento lento. Relatório E034 registra 1002 testes completos, 5 ignorados, 1 aviso e 61 focados; a próxima etapa é E035.
 - E035: `parallel_extraction.py` limita a dois os futuros de extração e preserva a ordem de entrada; `FolderImporter` e `ZipImporter` publicam o orçamento efetivo e mantêm falhas por arquivo. Relatório E035 registra 1012 testes completos, 3 ignorados, 1 aviso e 15 focados; a próxima etapa é E036.
-- E036: `PreparationPipeline` explicita as etapas de limpeza, léxico e normalização, mantendo a ordem anterior e registrando escolhas habilitadas. Relatório E036 registra 1015 testes completos, 3 ignorados, 1 aviso e 59 focados; a próxima etapa é E037.
+- E036: `PreparationPipeline` explicita as etapas de limpeza, léxico e normalização, mantendo a ordem anterior e registrando escolhas habilitadas. Relatório E036 registra 1015 testes completos, 3 ignorados, 1 aviso e 59 focados; a próxima etapa foi E037.
+- E037: `Corpus.segment_text` usa cursores absolutos e auxiliares privados de busca de corte, preservando os métodos públicos legados e a paridade de saída. Relatório E037 registra 1017 testes completos, 3 ignorados, 1 aviso e 47 focados; a próxima etapa é E038.
 
 ## Caminhos e preservação
 
