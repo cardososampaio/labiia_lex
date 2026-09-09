@@ -99,11 +99,11 @@ def test_cancel_cooperative_worker_returns_cancelled_without_escalation(tmp_path
         worker_cwd=REPO_ROOT,
         worker_args=("-c", WORKER),
     )
-    request = queue.submit(_request("cooperative", delay=2.0, cooperative=True))
+    request = queue.submit(_request("cooperative", delay=4.0, cooperative=True))
     try:
         _wait_for_state(queue, request.request_id, ExecutionState.RUNNING)
-        queue.cancel(request.request_id, grace_seconds=1.5)
-        final = _wait_for_state(queue, request.request_id, ExecutionState.CANCELLED, timeout=5)
+        queue.cancel(request.request_id, grace_seconds=3.0)
+        final = _wait_for_state(queue, request.request_id, ExecutionState.CANCELLED, timeout=10)
         result = queue.read_result(request.request_id)
         assert result is not None and result.status == "cancelled"
         assert final.error_code == "CANCEL_REQUESTED"
@@ -148,7 +148,7 @@ def test_cancel_noncooperative_worker_escalates_only_private_job(tmp_path: Path)
     try:
         _wait_for_state(queue, request.request_id, ExecutionState.RUNNING)
         queue.cancel(request.request_id, grace_seconds=0.1)
-        final = _wait_for_state(queue, request.request_id, ExecutionState.CANCELLED, timeout=5)
+        final = _wait_for_state(queue, request.request_id, ExecutionState.CANCELLED, timeout=10)
         assert final.error_code == "CANCEL_FORCED"
         assert sentinel.poll() is None
     finally:

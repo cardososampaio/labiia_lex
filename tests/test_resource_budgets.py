@@ -196,7 +196,7 @@ def test_queue_accepts_following_task_after_budget_stop(tmp_path: Path) -> None:
     # Leave enough startup margin for a full-suite Windows run while keeping
     # the first worker well above the configured wall budget.
     queue = _queue(tmp_path, MeterLimits(max_wall_seconds=3.0))
-    limited = queue.submit(_request("limited", delay=5.0))
+    limited = queue.submit(_request("limited", delay=8.0))
     following = queue.submit(_request("following", delay=0.0))
     try:
         first = _wait_for_terminal(queue, limited.request_id)
