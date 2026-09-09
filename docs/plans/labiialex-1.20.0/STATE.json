@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E031",
+    "stage": "E032",
     "status": "em preparacao",
-    "next_action": "E030 integrada em acf9c79: reabertura prioriza SQLite sobre snapshot, preserva banco persistido, fecha conexões anteriores e distingue posse temporária; 992 testes passaram, 5 ignorados e 1 aviso. Concretizar despacho E031 para unificar descoberta e seleção dos arquivos. E008 pendente. Nunca restauracao.",
-    "last_integrated": "E030"
+    "next_action": "E031 integrada em e50b9f9: descoberta compartilhada, remoção do corte de 500 arquivos e contadores explícitos em pastas, ZIPs e seleção múltipla; 997 testes passaram, 4 ignorados e 1 aviso. Preparar E032 para adaptar texto e importadores tabulares ativos. E008 pendente. Nunca restauracao.",
+    "last_integrated": "E031"
   },
   "stages": [
     {
@@ -635,10 +635,18 @@
       ],
       "task_path": "tasks/E031.md",
       "report_path": "reports/E031.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "e50b9f9",
+        "validation": "997 passados, 4 ignorados e 1 aviso; focal 61 passados; py_compile e git diff --check"
+      },
+      "commit": "e50b9f9",
+      "evidence": [
+        "reports/E031.md",
+        "tests/test_file_selection.py",
+        "997 testes passaram, 4 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E032",
