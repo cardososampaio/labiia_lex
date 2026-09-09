@@ -1453,6 +1453,8 @@ class Corpus:
         Args:
             path: Path to SQLite database file
         """
+        if self._conn is not None:
+            self.close()
         self._db_path = Path(path)
         # Analises (CHD/similitude/AFC) rodam em thread separada na UI.
         # Permitir uso da mesma conexao fora da thread de criacao evita

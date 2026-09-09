@@ -207,6 +207,7 @@ class MainWindow(ctk.CTk):
         # Estado
         self.corpus: Optional[Corpus] = None
         self._corpus_db_path: Optional[Path] = None
+        self._corpus_db_temporary = False
         self._analysis_output_root: Optional[Path] = None
         self.current_project_path: Optional[Path] = None
         self.analysis_history = AnalysisHistory()
@@ -3332,22 +3333,23 @@ Dúvidas? Consulte a documentação.
                     log.warning("Nao foi possivel persistir configuracao carregada do projeto")
 
             self._cleanup_analysis_storage()
-            snapshot_text = project.corpus_snapshot or ""
-            if snapshot_text.strip():
+            source_kind, source_path = ProjectManager.resolve_corpus_source(project)
+            if source_kind == "sqlite":
+                self._cleanup_corpus_storage()
+                loaded_corpus = Corpus(lexicon=self._load_lexicon())
+                try:
+                    loaded_corpus.load_corpus(source_path)
+                except Exception:
+                    loaded_corpus.close()
+                    raise
+                self.corpus = loaded_corpus
+                self._corpus_db_path = source_path
+                self._corpus_db_temporary = False
+            else:
+                snapshot_text = source_path.read_text(encoding="utf-8")
                 uce_size = int(self.config.get("uce_size", 40))
                 self.corpus = self._create_corpus_with_temp_db(uce_size=uce_size)
                 self._build_corpus_from_text(snapshot_text)
-            elif project.db_path and project.db_path.exists():
-                self._cleanup_corpus_storage()
-                self.corpus = Corpus(lexicon=self._load_lexicon())
-                self.corpus.load_corpus(project.db_path)
-                self._corpus_db_path = project.db_path
-            else:
-                raise ProjectError(
-                    what="Projeto sem dados de corpus restauráveis.",
-                    why="Nenhum snapshot textual ou banco de corpus válido foi encontrado.",
-                    how="Salve novamente o projeto de origem para incluir os dados completos.",
-                )
 
             history_path = project.history_path
             artifacts_dir = project.artifacts_dir
@@ -4350,6 +4352,7 @@ Dúvidas? Consulte a documentação.
             delete=False
         ) as db_file:
             self._corpus_db_path = Path(db_file.name)
+            self._corpus_db_temporary = True
 
         strict_mode = True
         prefer_portuguese_br = False
@@ -4501,7 +4504,10 @@ Dúvidas? Consulte a documentação.
             return None
 
     def _cleanup_corpus_storage(self) -> None:
-        """Fecha corpus atual e remove banco temporario associado."""
+        """Fecha o corpus e remove somente o banco temporario que ele possui."""
+        # ``MainWindow`` tests may construct the object with ``__new__``;
+        # Tk's ``__getattr__`` recurses when the lifecycle flag is absent.
+        temporary = bool(self.__dict__.get("_corpus_db_temporary", True))
         if self.corpus is not None:
             try:
                 self.corpus.close()
@@ -4510,7 +4516,7 @@ Dúvidas? Consulte a documentação.
             finally:
                 self.corpus = None
 
-        if self._corpus_db_path and self._corpus_db_path.exists():
+        if temporary and self._corpus_db_path and self._corpus_db_path.exists():
             try:
                 self._corpus_db_path.unlink()
                 log.debug("Banco temporario removido: %s", self._corpus_db_path)
@@ -4518,6 +4524,9 @@ Dúvidas? Consulte a documentação.
                 log.warning("Nao foi possivel remover banco temporario %s: %s", self._corpus_db_path, exc)
             finally:
                 self._corpus_db_path = None
+        if temporary:
+            self._corpus_db_path = None
+        self._corpus_db_temporary = False
 
     def _get_analysis_output_dir(self, analysis_type: str) -> Path:
         """Retorna pasta temporaria para saida de analises."""
@@ -8275,8 +8284,10 @@ Dúvidas? Consulte a documentação.
                 messagebox.showwarning("Sub-corpus", "Nenhuma UCI encontrada com os filtros.")
                 return
 
+            self._cleanup_corpus_storage()
             self.corpus = subcorpus
             self._corpus_db_path = None
+            self._corpus_db_temporary = False
             self._last_analysis_result = None
             self._last_analysis_runner = None
             self._last_saved_history_entry_id = None
