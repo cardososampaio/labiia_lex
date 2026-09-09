@@ -20,12 +20,18 @@ from typing import Any, Callable, Dict, List, Optional
 
 from .base_importer import BaseImporter, ImporterError, ImportResult
 from ..utils.logger import get_logger
+from .file_selection import (
+    IGNORED_DIRECTORY_NAMES,
+    SUPPORTED_COLLECTION_EXTENSIONS,
+    is_supported_collection_name,
+)
 
 log = get_logger(__name__)
 
-_SUPPORTED_EXTENSIONS = {".txt", ".md", ".json", ".net", ".pdf", ".docx", ".odt"}
+# Private aliases are retained for backwards compatibility.
+_SUPPORTED_EXTENSIONS = set(SUPPORTED_COLLECTION_EXTENSIONS)
 _MACOS_PREFIX = "._"
-_IGNORED_DIRS = {"__MACOSX", ".git"}
+_IGNORED_DIRS = set(IGNORED_DIRECTORY_NAMES)
 
 
 class ZipImporter(BaseImporter):
@@ -64,23 +70,32 @@ class ZipImporter(BaseImporter):
         documents: List[Dict[str, Any]] = []
         warnings: List[str] = []
 
+        ignored_file_count = 0
         with zipfile.ZipFile(str(path), "r") as zf:
-            entries = [e for e in zf.infolist() if not e.is_dir()]
+            entries = []
+            for entry in zf.infolist():
+                if entry.is_dir():
+                    continue
+                entry_path = Path(entry.filename)
+                if (
+                    entry_path.name.startswith(_MACOS_PREFIX)
+                    or entry_path.name.startswith(".")
+                    or any(
+                        part in _IGNORED_DIRS
+                        or part.startswith(".")
+                        or part.startswith("._")
+                        for part in entry_path.parts[:-1]
+                    )
+                    or not is_supported_collection_name(entry_path)
+                ):
+                    ignored_file_count += 1
+                    continue
+                entries.append((entry, entry_path))
+
             total = max(1, len(entries))
 
-            for idx, entry in enumerate(entries):
-                name = entry.filename
-                entry_path = Path(name)
-
-                # Ignorar macOS e diretórios indesejados
-                if entry_path.name.startswith(_MACOS_PREFIX):
-                    continue
-                if any(part in _IGNORED_DIRS for part in entry_path.parts):
-                    continue
-
+            for idx, (entry, entry_path) in enumerate(entries):
                 ext = entry_path.suffix.lower()
-                if ext not in _SUPPORTED_EXTENSIONS:
-                    continue
 
                 progress = 0.1 + 0.8 * (idx / total)
                 self._report_progress(progress, f"Extraindo: {entry_path.name}")
@@ -135,6 +150,14 @@ class ZipImporter(BaseImporter):
                 "document_count": len(documents),
                 "documents": documents,
                 "iramuteq_text": corpus_text,
+                "requested_file_count": len(entries),
+                "selected_file_count": len(entries),
+                "imported_file_count": len(documents),
+                "failed_file_count": len(entries) - len(documents),
+                "ignored_file_count": ignored_file_count,
+                "selection_complete": ignored_file_count == 0,
+                "truncated_file_count": 0,
+                "import_complete": len(documents) == len(entries),
             },
         )
 

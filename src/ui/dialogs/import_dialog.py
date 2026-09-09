@@ -778,7 +778,20 @@ class ImportDialog(ctk.CTkToplevel):
           warnings: avisos acumulados dos importadores
         """
         from ...importers import get_importer_for_file
+        from ...importers.file_selection import normalize_selected_files
         from ...importers.text_cleaning import limpar_texto
+
+        selection = normalize_selected_files(
+            file_paths,
+            # The multi-file chooser also accepts tabular files handled by
+            # XLSXImporter; folder/ZIP collections keep their narrower set.
+            supported_extensions={
+                ".txt", ".md", ".json", ".net", ".pdf", ".docx", ".odt",
+                ".xlsx", ".csv",
+            },
+        )
+        file_paths = list(selection.selected)
+        requested_file_count = selection.requested_count
 
         documents: List[Dict[str, Any]] = []
         warnings: List[str] = []
@@ -786,16 +799,27 @@ class ImportDialog(ctk.CTkToplevel):
         raw_parts: List[str] = []
 
         total = max(1, len(file_paths))
+        imported_file_count = 0
         for idx, path in enumerate(file_paths):
             progress_callback(0.10 + 0.70 * (idx / total), f"Importando {path.name} ({idx + 1}/{len(file_paths)})...")
-            importer = get_importer_for_file(str(path))
-            result = importer.extract(str(path))
-            file_warnings = list(result.warnings or [])
+            file_warnings: List[str] = []
+            metadata: Dict[str, Any] = {}
+            extracted = ""
+            try:
+                importer = get_importer_for_file(str(path))
+                result = importer.extract(str(path))
+                file_warnings = list(result.warnings or [])
+                metadata = dict(result.metadata or {})
+                extracted = str(result.text or "").strip()
+            except Exception as exc:
+                msg = f"Falha ao importar '{path.name}': {exc}"
+                file_warnings.append(msg)
+                log.warning(msg)
             warnings.extend(file_warnings)
-            metadata = dict(result.metadata or {})
-            extracted = str(result.text or "").strip()
             if extracted:
                 extracted = limpar_texto(extracted, min_line_chars=20)
+                if extracted:
+                    imported_file_count += 1
 
             if extracted:
                 raw_parts.append(f"===== {path.name} =====\n{extracted}")
@@ -832,6 +856,17 @@ class ImportDialog(ctk.CTkToplevel):
             "documents": documents,
             "iramuteq_text": iramuteq_text,
             "selected_files": [str(p) for p in file_paths],
+            "requested_file_count": requested_file_count,
+            "selected_file_count": len(file_paths),
+            "imported_file_count": imported_file_count,
+            "failed_file_count": len(file_paths) - imported_file_count,
+            "ignored_file_count": selection.ignored_count,
+            "selection_complete": selection.complete,
+            "truncated_file_count": 0,
+            "import_complete": (
+                selection.ignored_count == 0
+                and imported_file_count == len(file_paths)
+            ),
         }
         return extracted_text, import_metadata, warnings
 

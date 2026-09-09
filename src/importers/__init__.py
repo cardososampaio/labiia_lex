@@ -26,6 +26,12 @@ from .odt_importer import ODTImporter
 from .xlsx_importer import XLSXImporter
 from .zip_importer import ZipImporter
 from .folder_importer import FolderImporter
+from .file_selection import (
+    FileSelection,
+    discover_folder_files,
+    is_supported_collection_name,
+    normalize_selected_files,
+)
 from .corpus_cleaner import CorpusCleaner
 from .text_cleaning import limpar_texto, extrair_variaveis_do_nome_arquivo
 from .bigram_compounds import (
@@ -58,6 +64,10 @@ __all__ = [
     # Importadores — coleção multi-documento
     "ZipImporter",
     "FolderImporter",
+    "FileSelection",
+    "discover_folder_files",
+    "is_supported_collection_name",
+    "normalize_selected_files",
     # Limpadores e normalizadores
     "CorpusCleaner",
     "limpar_texto",

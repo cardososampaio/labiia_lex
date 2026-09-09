@@ -14,12 +14,18 @@ from typing import Any, Dict, List, Optional
 
 from .base_importer import BaseImporter, ImporterError, ImportResult
 from ..utils.logger import get_logger
+from .file_selection import (
+    IGNORED_DIRECTORY_NAMES,
+    SUPPORTED_COLLECTION_EXTENSIONS,
+    discover_folder_files,
+)
 
 log = get_logger(__name__)
 
-_SUPPORTED_EXTENSIONS = {".txt", ".md", ".json", ".net", ".pdf", ".docx", ".odt"}
-_IGNORED_DIRS = {".git", "__pycache__", ".vscode", "node_modules"}
-_MAX_FILES = 500  # Proteção contra pastas enormes
+# Private aliases are kept for callers that imported these names from older
+# releases.  Discovery itself is centralized in ``file_selection``.
+_SUPPORTED_EXTENSIONS = set(SUPPORTED_COLLECTION_EXTENSIONS)
+_IGNORED_DIRS = set(IGNORED_DIRECTORY_NAMES)
 
 
 class FolderImporter(BaseImporter):
@@ -54,14 +60,15 @@ class FolderImporter(BaseImporter):
             )
 
         self._report_progress(0.05, "Listando arquivos...")
-        candidate_files = self._collect_files(folder)
+        selection = discover_folder_files(folder)
+        candidate_files = list(selection.selected)
 
         if not candidate_files:
             raise ImporterError(
                 what="Nenhum arquivo suportado encontrado na pasta.",
                 why=(
                     f"A pasta '{folder.name}' não contém arquivos "
-                    f"{', '.join(sorted(_SUPPORTED_EXTENSIONS))}."
+                    f"{', '.join(sorted(SUPPORTED_COLLECTION_EXTENSIONS))}."
                 ),
                 how=(
                     "Coloque arquivos .txt/.md/.json/.net/.pdf/.docx/.odt "
@@ -69,10 +76,6 @@ class FolderImporter(BaseImporter):
                     "e tente novamente."
                 ),
             )
-
-        if len(candidate_files) > _MAX_FILES:
-            candidate_files = candidate_files[:_MAX_FILES]
-            log.warning("FolderImporter: limitando importação a %d arquivos.", _MAX_FILES)
 
         documents: List[Dict[str, Any]] = []
         warnings: List[str] = []
@@ -134,6 +137,10 @@ class FolderImporter(BaseImporter):
                 "document_count": len(documents),
                 "documents": documents,
                 "iramuteq_text": corpus_text,
+                **selection.to_metadata(),
+                "imported_file_count": len(documents),
+                "failed_file_count": len(candidate_files) - len(documents),
+                "import_complete": len(documents) == len(candidate_files),
             },
         )
 
@@ -144,19 +151,7 @@ class FolderImporter(BaseImporter):
     @staticmethod
     def _collect_files(folder: Path) -> List[Path]:
         """Coleta recursivamente todos os arquivos suportados da pasta."""
-        results: List[Path] = []
-        for path in sorted(folder.rglob("*")):
-            if not path.is_file():
-                continue
-            # Ignorar pastas indesejadas
-            if any(part in _IGNORED_DIRS for part in path.parts):
-                continue
-            # Ignorar arquivos escondidos macOS e similares
-            if path.name.startswith("._") or path.name.startswith("."):
-                continue
-            if path.suffix.lower() in _SUPPORTED_EXTENSIONS:
-                results.append(path)
-        return results
+        return list(discover_folder_files(folder).selected)
 
     @staticmethod
     def _build_iramuteq_corpus(documents: List[Dict[str, Any]]) -> str:
