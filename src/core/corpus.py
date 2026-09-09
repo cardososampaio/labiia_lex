@@ -271,6 +271,101 @@ def decoupercharact(chaine: str, longueur: int, longueur_optimale: int) -> Tuple
     return False, chaine, ''
 
 
+def _find_list_cut_cursor(
+    chaine: List[str],
+    start: int,
+    longueur: int,
+    longueur_optimale: int,
+) -> Tuple[bool, int]:
+    """Find a word-list cut and return only its absolute end index.
+
+    This is the same separator scoring used by :func:`decouperlist`, but it
+    never materializes the working window or the remainder.  Callers can keep
+    ``start`` as a cursor and create text only for the segment being emitted.
+    """
+    if start >= len(chaine):
+        return False, start
+
+    longueur = min(longueur, len(chaine) - start - 1)
+    window_end = start + longueur + 1
+    trouve = False
+    i_decoupe = 0
+
+    for absolute in range(start, window_end):
+        if chaine[absolute] == '$':
+            trouve = True
+            i_decoupe = absolute - start - 1
+            break
+
+    if not trouve:
+        nb_car = longueur
+        meilleur = ['', 0.0, 0]
+        while nb_car >= 0:
+            mot = chaine[start + nb_car]
+            distance = abs(longueur_optimale - nb_car) + 1
+            meilleure_distance = abs(longueur_optimale - meilleur[2]) + 1
+
+            if mot in SEPARATOR_DICT:
+                peso = SEPARATOR_DICT[mot]
+                if (peso / distance) > (meilleur[1] / meilleure_distance):
+                    meilleur = [mot, peso, nb_car]
+                    trouve = True
+                    i_decoupe = nb_car
+            elif (SEPARATOR_DICT[' '] / distance) > (meilleur[1] / meilleure_distance):
+                meilleur = [' ', SEPARATOR_DICT[' '], nb_car]
+                trouve = True
+                i_decoupe = nb_car
+            nb_car -= 1
+
+    if not trouve:
+        return False, start
+    end = start + i_decoupe + 1
+    return end > start, end
+
+
+def _find_char_cut_cursor(
+    chaine: str,
+    start: int,
+    longueur: int,
+    longueur_optimale: int,
+) -> Tuple[bool, int]:
+    """Find a character cut and return only its absolute end index."""
+    if start >= len(chaine):
+        return False, start
+
+    longueur = min(longueur, len(chaine) - start - 1)
+    window_end = start + longueur + 1
+    marker = chaine.find('$', start, window_end)
+    if marker >= 0:
+        end = marker
+        return end > start, end
+
+    trouve = False
+    i_decoupe = 0
+    nb_car = longueur
+    meilleur = ['', 0.0, 0]
+    while nb_car >= 0:
+        caractere = chaine[start + nb_car]
+        distance = abs(longueur_optimale - nb_car) + 1
+        meilleure_distance = abs(longueur_optimale - meilleur[2]) + 1
+        if caractere in SEPARATOR_DICT:
+            peso = SEPARATOR_DICT[caractere]
+            if (peso / distance) > (meilleur[1] / meilleure_distance):
+                meilleur = [caractere, peso, nb_car]
+                trouve = True
+                i_decoupe = nb_car
+        elif (SEPARATOR_DICT[' '] / distance) > (meilleur[1] / meilleure_distance):
+            meilleur = [' ', SEPARATOR_DICT[' '], nb_car]
+            trouve = True
+            i_decoupe = nb_car
+        nb_car -= 1
+
+    if not trouve:
+        return False, start
+    end = start + i_decoupe + 1
+    return end > start, end
+
+
 def testetoile(line: str) -> bool:
     """Check if line is a UCI marker (starts with ****)."""
     return line.startswith('****')
@@ -1136,53 +1231,71 @@ class Corpus:
             max_len = int(self._uce_size) + 15
             opt_len = int(self._uce_size)
 
-            found, texte_uce, suite = self._decouper(prepared, max_len, opt_len)
-            while found:
-                uce = " ".join([val for val in texte_uce if val not in ponctuation_espace]).strip()
+            cursor = 0
+            while cursor < len(prepared):
+                # The synthetic terminal marker is a boundary sentinel, not
+                # an analyzable UCE.  The legacy decouper returned an empty
+                # final slice when the cursor reached it.
+                if prepared[cursor] == '$':
+                    break
+                found, split_end = _find_list_cut_cursor(
+                    prepared, cursor, max_len, opt_len
+                )
+                end = split_end if found else len(prepared)
+                uce = " ".join(
+                    prepared[index]
+                    for index in range(cursor, end)
+                    if prepared[index] not in ponctuation_espace
+                ).strip()
                 if uce:
                     out.append(uce)
-                found, texte_uce, suite = self._decouper(suite, max_len, opt_len)
-
-            uce = " ".join([val for val in texte_uce if val not in ponctuation_espace]).strip()
-            if uce:
-                out.append(uce)
+                if not found:
+                    break
+                cursor = split_end
             return out
 
         segments: List[str] = []
         prepared = self._prep_txt(text)
         longueur_max = int(self._uce_size * 1.5)
         longueur_optimale = self._uce_size
+        cursor = 0
 
-        while prepared:
+        while cursor < len(prepared):
+            remaining_length = len(prepared) - cursor
             if self._uce_method == 0:
-                if len(prepared) <= longueur_max:
-                    segments.append(prepared.rstrip('$').strip())
+                if remaining_length <= longueur_max:
+                    segments.append(prepared[cursor:].rstrip('$').strip())
                     break
             else:
-                if len(prepared) <= longueur_max:
-                    segment = ' '.join(prepared).rstrip('$').strip()
+                if remaining_length <= longueur_max:
+                    segment = ' '.join(prepared[cursor:]).rstrip('$').strip()
                     if segment:
                         segments.append(segment)
                     break
 
-            found, segment, remainder = self._decouper(
-                prepared, longueur_max, longueur_optimale
-            )
+            if self._uce_method == 0:
+                found, split_end = _find_char_cut_cursor(
+                    prepared, cursor, longueur_max, longueur_optimale
+                )
+            else:
+                found, split_end = _find_list_cut_cursor(
+                    prepared, cursor, longueur_max, longueur_optimale
+                )
 
             if found:
                 if self._uce_method == 0:
-                    seg_text = segment.strip()
+                    seg_text = prepared[cursor:split_end].strip()
                 else:
-                    seg_text = ' '.join(segment).strip()
+                    seg_text = ' '.join(prepared[cursor:split_end]).strip()
 
                 if seg_text and seg_text != '$':
                     segments.append(seg_text)
-                prepared = remainder
+                cursor = split_end
             else:
                 if self._uce_method == 0:
-                    seg_text = prepared.rstrip('$').strip()
+                    seg_text = prepared[cursor:].rstrip('$').strip()
                 else:
-                    seg_text = ' '.join(prepared).rstrip('$').strip()
+                    seg_text = ' '.join(prepared[cursor:]).rstrip('$').strip()
                 if seg_text:
                     segments.append(seg_text)
                 break
