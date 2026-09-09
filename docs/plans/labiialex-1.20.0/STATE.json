@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E035",
+    "stage": "E036",
     "status": "em preparacao",
-    "next_action": "E034 integrada em cbbb393: PDF usa arquivo temporário por página e estratégia single_page_buffer, preservando texto e marcadores; margens de testes de processo estabilizadas; 1002 testes passaram, 5 ignorados e 1 aviso. Preparar E035 para extração com concorrência limitada. E008 pendente. Nunca restauracao.",
-    "last_integrated": "E034"
+    "next_action": "E035 integrada em a144859: executor compartilhado mantém no máximo dois extratores pendentes, preserva a ordem de pastas/ZIPs e publica o orçamento efetivo; 1012 testes passaram, 3 ignorados e 1 aviso. Preparar E036 para separar limpeza, léxico e normalizações. E008 pendente. Nunca restauracao.",
+    "last_integrated": "E035"
   },
   "stages": [
     {
@@ -727,10 +727,18 @@
       ],
       "task_path": "tasks/E035.md",
       "report_path": "reports/E035.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "a144859",
+        "validation": "1012 passados, 3 ignorados e 1 aviso; focal 15 passados; py_compile e git diff --check"
+      },
+      "commit": "a144859",
+      "evidence": [
+        "reports/E035.md",
+        "tests/test_parallel_extraction.py",
+        "1012 testes passaram, 3 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E036",
