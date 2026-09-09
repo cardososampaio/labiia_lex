@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E030",
+    "stage": "E031",
     "status": "em preparacao",
-    "next_action": "E029 integrada em fc78388: cache CSR persistente com chave por revisão/etapa/parâmetros, manifesto validado e publicação atômica; 989 testes passaram, 4 ignorados e 1 aviso. Concretizar despacho E030 para fechar e reabrir projetos consumindo o armazenamento persistente. E008 pendente. Nunca restauracao.",
-    "last_integrated": "E029"
+    "next_action": "E030 integrada em acf9c79: reabertura prioriza SQLite sobre snapshot, preserva banco persistido, fecha conexões anteriores e distingue posse temporária; 992 testes passaram, 5 ignorados e 1 aviso. Concretizar despacho E031 para unificar descoberta e seleção dos arquivos. E008 pendente. Nunca restauracao.",
+    "last_integrated": "E030"
   },
   "stages": [
     {
@@ -612,10 +612,18 @@
       ],
       "task_path": "tasks/E030.md",
       "report_path": "reports/E030.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra após suíte completa verde",
+        "commit": "acf9c79",
+        "evidence": "reports/E030.md"
+      },
+      "commit": "acf9c79",
+      "evidence": [
+        "992 testes passaram, 5 ignorados e 1 aviso",
+        "reabertura prioriza SQLite e preserva snapshot como fallback",
+        "cleanup temporário/persistido e round-trip científico conferidos"
+      ]
     },
     {
       "id": "E031",

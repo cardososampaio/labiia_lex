@@ -1,4 +1,4 @@
-# Retomada — E029 integrada; preparar E030
+# Retomada — E030 integrada; preparar E031
 
 ## Regra permanente
 
@@ -22,7 +22,9 @@ NUNCA consumir créditos de restauração por ferramenta, API, interface, script
 14. E028 foi integrada em `main` no commit `d2d55cc`: contagens e presença têm MatrixMarket separado, mapas UCE/termo e manifesto; a suíte passou com 986 testes, 3 ignorados e 1 aviso.
 15. E029 foi integrada em `main` no commit `fc78388`: `MatrixCache` grava CSR em `.npz` e manifesto JSON por chave determinística de revisão/etapa/parâmetros, valida a revisão completa na leitura e limpa publicação parcial. Focal: 13 testes; suíte completa: 989 passados, 4 ignorados e 1 aviso.
 16. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
-17. Preparar e despachar E030 para fechamento e reabertura completos consumindo o SQLite e o cache persistente, concretizando a ficha antes do código.
+17. E030 foi integrada em `main` no commit `acf9c79`: reabertura prioriza o SQLite persistido, mantém snapshot como fallback explícito, fecha conexões anteriores e remove somente bancos temporários. Focal: 41 testes; suíte completa: 992 passados, 5 ignorados e 1 aviso.
+18. E008 continua pendente de baseline científico com watchdog. Etapas estruturais não provam ganhos de tempo/memória. Nenhum push autorizado.
+19. Preparar e despachar E031 para unificar descoberta e seleção dos arquivos, concretizando a ficha antes do código.
 
 ## Estado integrado
 
@@ -52,6 +54,7 @@ Evidência E017 (2026-09-08): `tests/test_cancellation_integration.py` passou co
 - E027: `TextProcessor.build_dtm` constrói a matriz esparsa pelas linhas de `uce_formes`, preserva o fallback para cobertura parcial e não pede texto no banco lazy quando o índice é completo. Relatório E027 registra 983 testes da suíte completa; a próxima etapa é E028.
 - E028: `TextProcessor` separa `presence_matrix` da DTM de contagens e exporta ambos sem densificar, com mapas 1-based e manifesto de dimensões/semântica. Relatório E028 registra 986 testes da suíte completa e 86 focados; a próxima etapa é E029.
 - E029: `MatrixCache` fornece cache regenerável CSR por chave de fonte/extração/preparação e parâmetros, com manifesto autocontido, validação de integridade, `fsync`/`os.replace`, invalidação e poda. Relatório E029 registra 989 testes da suíte completa, 4 ignorados e 13 focados; a próxima etapa é E030.
+- E030: `ProjectManager` prioriza o SQLite persistido na reabertura e a UI distingue bancos temporários de bancos de projeto; `Corpus.connect` fecha a conexão anterior. Relatório E030 registra 992 testes da suíte completa, 5 ignorados e 41 focados; a próxima etapa é E031.
 
 ## Caminhos e preservação
 
