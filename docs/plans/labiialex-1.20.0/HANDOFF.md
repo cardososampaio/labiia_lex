@@ -1,4 +1,4 @@
-# Retomada — E050 integrada; preparar E051
+# Retomada — E051 integrada; preparar E052
 
 ## Regra permanente
 
@@ -7,8 +7,8 @@ Nunca consumir, resgatar ou acionar créditos de restauração por ferramenta, A
 ## Estado atual
 
 - Plano aprovado: 96 etapas para a linha 1.20.0; produto local permanece em 1.10.1 até a E096.
-- E001–E007 e E009–E050 estão integradas no checkout canônico. E008 continua pendente porque exige baseline científico com watchdog e não deve ser inventada a partir de testes estruturais.
-- Próxima etapa: E051. Não iniciar E051 automaticamente nesta retomada.
+- E001–E007 e E009–E051 estão integradas no checkout canônico. E008 continua pendente porque exige baseline científico com watchdog e não deve ser inventada a partir de testes estruturais.
+- Próxima etapa: E052. Não iniciar E052 automaticamente nesta retomada.
 - E038: cache separado de extração/preparação, commit `21116d2`.
 - E039: cancelamento cooperativo do preview, commit `7f96a53`, correção de compatibilidade em `df13640`.
 - E040: benchmark de importação com contagens, RSS, duração e falhas, commit `47f6a1c`.
@@ -22,13 +22,18 @@ Nunca consumir, resgatar ou acionar créditos de restauração por ferramenta, A
 - E048: CHD R evita `which(..., arr.ind=TRUE)` e sua matriz intermediária, commit `b20cfe6`.
 - E049: laço de realocação R pré-aloca movimentos e deltas, commit `41ce0d3`.
 - E050: AFC esparsa com `LinearOperator`/`svds`, limite `ca_max_dense_cells` e cortes CSR sem `.toarray()`, commit `cf75646`.
+- E051: recuperação de apresentação CHD por manifesto, com callback limitado aos arquivos visuais ausentes e teste de falha simulada, commit `89f1ae8`.
+
+## Preparação já presente no checkout
+
+O commit `bafc034` contém helpers de blocos esparsos, bundle `.npz`, paginação KWIC, guarda de memória do LDA, cancelamento de layout e manifesto de diagnósticos. Eles são preparação técnica para E052–E070; não foram registrados como etapas concluídas neste handoff porque esta retomada encerrou somente a E051. Cada etapa futura deve revisar esses helpers e executar seu próprio gate científico antes de ser marcada como integrada.
 
 ## Validação do lote
 
-- Focal E038–E050 passou conforme os relatórios correspondentes em `reports/`.
+- Focal E038–E051 passou conforme os relatórios correspondentes em `reports/`.
 - A primeira suíte completa encontrou uma regressão de compatibilidade em E039: `1036 passed, 3 skipped, 1 failed`. A falha foi corrigida em `df13640`; a suíte completa final passou com `1037 passed, 3 skipped, 1 warning` em 373,80 s.
 - Rscript não estava disponível nesta máquina; a instrumentação R foi validada estruturalmente, não por execução científica R.
-- Nenhum benchmark de tempo/memória do corpus real foi declarado. Isso permanece na E008 e nas E094–E095.
+- Nenhum benchmark científico de tempo/memória do corpus real foi declarado. Isso permanece na E008 e nas E094–E095.
 
 ## Preservação e checkout
 

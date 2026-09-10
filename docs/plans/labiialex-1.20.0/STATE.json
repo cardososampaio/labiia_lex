@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E051",
+    "stage": "E052",
     "status": "em preparação",
-    "next_action": "E050 integrada em cf75646: AFC esparsa com limite de densificação e cortes CHD sem toarray; suíte completa final passou com 1037 testes, 3 ignorados e 1 aviso em 373,80 s. Preparar E051. E008 continua pendente. Nunca restauração.",
-    "last_integrated": "E050"
+    "next_action": "E051 integrada em 89f1ae8: recuperação de apresentação CHD valida manifestos e regenera somente artefatos visuais ausentes; suíte completa passou com 1041 testes, 3 ignorados e 1 aviso em 493,46 s. Preparar E052. E008 continua pendente. Nunca restauração.",
+    "last_integrated": "E051"
   },
   "stages": [
     {
@@ -1142,10 +1142,18 @@
       ],
       "task_path": "tasks/E051.md",
       "report_path": "reports/E051.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída",
+        "commit": "89f1ae8",
+        "evidence": "reports/E051.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E051.md",
+        "tests/test_large_corpus_phases.py",
+        "1041 passed, 3 skipped, 1 warning"
+      ]
     },
     {
       "id": "E052",
