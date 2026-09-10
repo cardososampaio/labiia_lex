@@ -139,6 +139,7 @@ class LDAResult(BaseSemanticResult):
     k_quality_csv_path: Optional[Path] = None
     stability_csv_path: Optional[Path] = None
     stability_summary_json_path: Optional[Path] = None
+    diagnostics_manifest_path: Optional[Path] = None
     representative_sentences_csv_path: Optional[Path] = None
     summary_json_path: Optional[Path] = None
     method: str = "VEM"
@@ -181,6 +182,8 @@ class LDAResult(BaseSemanticResult):
             extra_files.append(self.summary_json_path)
         if self.stability_summary_json_path is not None and self.stability_summary_json_path.exists():
             extra_files.append(self.stability_summary_json_path)
+        if self.diagnostics_manifest_path is not None and self.diagnostics_manifest_path.exists():
+            extra_files.append(self.diagnostics_manifest_path)
 
         return ArtifactManifest(
             primary_image=self.primary_image_path(),
@@ -247,6 +250,8 @@ class LDAResult(BaseSemanticResult):
             meta["diagnostics_image_path"] = str(self.diagnostics_image_path)
         if self.representative_sentences_csv_path is not None:
             meta["representative_sentences_csv_path"] = str(self.representative_sentences_csv_path)
+        if self.diagnostics_manifest_path is not None:
+            meta["diagnostics_manifest_path"] = str(self.diagnostics_manifest_path)
         return meta
 
 
@@ -431,6 +436,7 @@ class LDAAnalysis:
             k_quality_csv_path=advanced_paths.get("k_quality_csv"),
             stability_csv_path=advanced_paths.get("stability_csv"),
             stability_summary_json_path=advanced_paths.get("stability_summary_json"),
+            diagnostics_manifest_path=advanced_paths.get("diagnostics_manifest_json"),
             representative_sentences_csv_path=representative_sentences_csv,
             summary_json_path=summary_json,
             method=getattr(model_result, "method", params.method),
