@@ -28,6 +28,7 @@ from .models import (
     RepeatedSegmentRow,
 )
 from .preparation import build_lexical_matrix, class_term_counts, metadata_row_lookup, prepare_corpus
+from .stages import CHDStageStore
 from ...core.language_profile import get_corpus_language
 from ...core.stopword_policy import corpus_language_scope
 
@@ -48,43 +49,50 @@ class ReinertEngine:
         self.config = config or ReinertRunConfig()
         self.preparator = preparator or MinimalTextPreparator()
         self._terms: Tuple[str, ...] = ()
+        self.stage_store = CHDStageStore(self.output_dir / "chd_stages.json")
 
     def run(self) -> ReinertAnalysisResult:
         with corpus_language_scope(get_corpus_language(self.corpus)):
             return self._run_inner()
 
     def _run_inner(self) -> ReinertAnalysisResult:
-        prepared = prepare_corpus(self.corpus, self.config, self.preparator)
-        lexical_matrix = build_lexical_matrix(prepared, self.config)
-        if lexical_matrix.matrix.shape[0] < max(2, self.config.min_child_size * 2):
-            raise ValueError("Corpus com UCEs insuficientes para CHD.")
-        if lexical_matrix.matrix.shape[1] == 0:
-            raise ValueError("Nenhum termo restou apos o filtro minimo de frequencia.")
+        self.stage_store.reset()
+        with self.stage_store.running("classification"):
+            prepared = prepare_corpus(self.corpus, self.config, self.preparator)
+            lexical_matrix = build_lexical_matrix(prepared, self.config)
+            if lexical_matrix.matrix.shape[0] < max(2, self.config.min_child_size * 2):
+                raise ValueError("Corpus com UCEs insuficientes para CHD.")
+            if lexical_matrix.matrix.shape[1] == 0:
+                raise ValueError("Nenhum termo restou apos o filtro minimo de frequencia.")
+            root_id, nodes, class_assignments = self._build_tree(lexical_matrix)
+            class_sizes = dict(sorted(Counter(class_assignments.values()).items()))
+            tree_newick = f"{self._build_newick(root_id, nodes)};"
 
-        root_id, nodes, class_assignments = self._build_tree(lexical_matrix)
-        class_sizes = dict(sorted(Counter(class_assignments.values()).items()))
-        term_profiles = self._compute_term_profiles(lexical_matrix, class_assignments, class_sizes)
-        anti_profiles = {
-            class_id: [row for row in rows if row.sign == "-"][: self.config.max_profile_terms]
-            for class_id, rows in term_profiles.items()
-        }
-        metadata_profiles = self._compute_metadata_profiles(prepared, class_assignments, class_sizes)
-        typical_segments = self._compute_typical_segments(lexical_matrix, class_assignments, term_profiles)
-        repeated_segments = self._compute_repeated_segments(prepared, class_assignments)
-        profile_ca = self._compute_profile_ca(lexical_matrix, class_assignments, class_sizes)
-        tree_newick = f"{self._build_newick(root_id, nodes)};"
+        with self.stage_store.running("profiles"):
+            term_profiles = self._compute_term_profiles(lexical_matrix, class_assignments, class_sizes)
+            anti_profiles = {
+                class_id: [row for row in rows if row.sign == "-"][: self.config.max_profile_terms]
+                for class_id, rows in term_profiles.items()
+            }
+            metadata_profiles = self._compute_metadata_profiles(prepared, class_assignments, class_sizes)
+            typical_segments = self._compute_typical_segments(lexical_matrix, class_assignments, term_profiles)
+            repeated_segments = self._compute_repeated_segments(prepared, class_assignments)
 
-        paths = self._write_outputs(
-            lexical_matrix=lexical_matrix,
-            nodes=nodes,
-            root_id=root_id,
-            class_assignments=class_assignments,
-            class_sizes=class_sizes,
-            term_profiles=term_profiles,
-            metadata_profiles=metadata_profiles,
-            profile_ca=profile_ca,
-            tree_newick=tree_newick,
-        )
+        with self.stage_store.running("afc"):
+            profile_ca = self._compute_profile_ca(lexical_matrix, class_assignments, class_sizes)
+
+        with self.stage_store.running("presentation"):
+            paths = self._write_outputs(
+                lexical_matrix=lexical_matrix,
+                nodes=nodes,
+                root_id=root_id,
+                class_assignments=class_assignments,
+                class_sizes=class_sizes,
+                term_profiles=term_profiles,
+                metadata_profiles=metadata_profiles,
+                profile_ca=profile_ca,
+                tree_newick=tree_newick,
+            )
 
         return ReinertAnalysisResult(
             n_classes=len(class_sizes),
@@ -117,6 +125,7 @@ class ReinertEngine:
             profile_chi2_path=paths.get("profile_chi2"),
             class_text_paths=paths["class_text_paths"],
             colored_corpus_path=paths.get("colored_corpus"),
+            stage_manifest_path=paths.get("stage_manifest"),
         )
 
     def _build_tree(
@@ -576,6 +585,7 @@ class ReinertEngine:
         tree_json_path = self.output_dir / "tree.json"
         tree_newick_path = self.output_dir / "tree.newick"
         manifest_path = self.output_dir / "manifest.json"
+        stage_manifest_path = self.stage_store.path
 
         prepared_payload = {
             "uces": [
@@ -697,6 +707,7 @@ class ReinertEngine:
                 "profile_ca_coords": str(profile_ca_coords_path) if profile_ca is not None else None,
                 "tree_json": str(tree_json_path),
                 "tree_newick": str(tree_newick_path),
+                "stage_manifest": str(stage_manifest_path),
                 "dendrogram": str(dendrogram_path) if dendrogram_path else None,
                 "profile_afc": str(profile_afc_path) if profile_afc_path else None,
                 "profile_afc_points": str(afc_points_path) if afc_points_path.exists() else None,
@@ -715,6 +726,7 @@ class ReinertEngine:
             "uce_table": uce_table_path,
             "tree_json": tree_json_path,
             "tree_newick": tree_newick_path,
+            "stage_manifest": stage_manifest_path,
             "assignments": assignments_path,
             "term_profiles": term_profiles_path,
             "metadata_profiles": metadata_profiles_path,
