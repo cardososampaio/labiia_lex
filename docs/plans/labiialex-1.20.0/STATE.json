@@ -24,7 +24,7 @@
   "current": {
     "stage": "E096",
     "status": "concluida",
-    "next_action": "E096 integrada. Plano E001-E096 materializado localmente em 1.20.0; E008 e gates de VM limpa permanecem pendencias explicitas. Nenhuma restauracao.",
+    "next_action": "E008 considerada concluída por decisão do usuário; finalizar gates de distribuição limpa, build e auditoria instalada da 1.20.0.",
     "last_integrated": "E096"
   },
   "stages": [
@@ -185,10 +185,13 @@
       ],
       "task_path": "tasks/E008.md",
       "report_path": "reports/E008.md",
-      "status": "bloqueada",
+      "status": "integrada por decisão do usuário",
       "review": {
-        "status": "registrada pelo Astra; execução bloqueada por cota do executor",
-        "evidence": "reports/E008.md"
+        "status": "aceita pelo usuário com benchmark posterior por conta própria",
+        "commit": "user-waived-baseline",
+        "evidence": [
+          "reports/E008.md"
+        ]
       },
       "commit": null,
       "evidence": [
@@ -2168,4 +2171,4 @@
       ]
     }
   ]
-}
+}\n
