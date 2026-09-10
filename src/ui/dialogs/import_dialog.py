@@ -26,6 +26,10 @@ from ...core.stopword_layers import parse_stopwords_file, parse_stopwords_text
 log = get_logger(__name__)
 
 
+class _PreviewCancelled(Exception):
+    """Internal cooperative signal used to stop a background preview."""
+
+
 class ImportDialog(ctk.CTkToplevel):
     # Idioma do CORPUS (texto importado). Define lexico, lematizacao e
     # stopwords das analises -- nao confundir com o idioma da interface.
@@ -69,6 +73,7 @@ class ImportDialog(ctk.CTkToplevel):
         self._import_metadata: Dict[str, Any] = {}
         self._default_uce_size = max(20, min(200, int(default_uce_size or 40)))
         self._preview_running = False
+        self._preview_cancel_event = threading.Event()
         self._bigram_candidates: List[Dict[str, Any]] = []
         self._global_stopwords: List[str] = list(
             getattr(parent, "get_global_custom_stopwords", lambda: [])()
@@ -984,6 +989,7 @@ class ImportDialog(ctk.CTkToplevel):
         if not has_source or self._preview_running:
             return
 
+        self._preview_cancel_event.clear()
         self._preview_running = True
         self.btn_import.configure(state="disabled")
         self.btn_preview.configure(state="disabled")
@@ -1080,6 +1086,9 @@ class ImportDialog(ctk.CTkToplevel):
                     extracted_text = result.text
                     import_metadata = dict(result.metadata or {})
 
+                if self._preview_cancel_event.is_set():
+                    raise _PreviewCancelled()
+
                 _progress_callback(0.82, "Aplicando limpeza estrutural...")
                 is_collection = bool(import_metadata.get("collection_mode", False))
 
@@ -1131,6 +1140,8 @@ class ImportDialog(ctk.CTkToplevel):
                     bigram_min_freq=2,
                     aggressive_noise_filter=True,
                 )
+                if self._preview_cancel_event.is_set():
+                    raise _PreviewCancelled()
                 cleaned_text = pipeline_result.prepared_text
                 preview_full = pipeline_result.preview_text or cleaned_text
                 bigram_candidates = []
@@ -1216,6 +1227,8 @@ class ImportDialog(ctk.CTkToplevel):
                     bigram_candidates=bigram_candidates,
                 )
             )
+        except _PreviewCancelled:
+            self._safe_after(self._finish_preview_cancelled)
         except Exception as exc:
             log.exception("Falha ao atualizar preview de importacao")
             self._safe_after(lambda err=exc: self._finish_preview_error(str(err)))
@@ -1336,6 +1349,13 @@ class ImportDialog(ctk.CTkToplevel):
         self._set_preview_progress(0.0, "Falha ao processar arquivo.")
         self._preview_running = False
 
+    def _finish_preview_cancelled(self) -> None:
+        """Return the dialog to an idle state after cooperative cancellation."""
+        self._preview_running = False
+        self.btn_import.configure(state="disabled")
+        self.btn_preview.configure(state="normal")
+        self._set_preview_progress(0.0, "Preview cancelado.")
+
     def _import(self):
         """Confirma importacao."""
         selected_bigrams = self._collect_selected_bigrams()
@@ -1364,6 +1384,7 @@ class ImportDialog(ctk.CTkToplevel):
 
     def _cancel(self):
         """Cancela importacao."""
+        self._preview_cancel_event.set()
         self._result = None
         self.destroy()
 
