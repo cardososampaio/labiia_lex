@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E038",
-    "status": "em preparacao",
-    "next_action": "E037 integrada em fe9e04b: segmentação de UCEs usa cursores absolutos, preserva paridade funcional e elimina cópias repetidas do restante; 1017 testes passaram, 3 ignorados e 1 aviso. Preparar E038 para cache por etapa. E008 pendente. Nunca restauracao.",
-    "last_integrated": "E037"
+    "stage": "E051",
+    "status": "em preparação",
+    "next_action": "E050 integrada em cf75646: AFC esparsa com limite de densificação e cortes CHD sem toarray; suíte completa final passou com 1037 testes, 3 ignorados e 1 aviso em 373,80 s. Preparar E051. E008 continua pendente. Nunca restauração.",
+    "last_integrated": "E050"
   },
   "stages": [
     {
@@ -78,9 +78,16 @@
       "task_path": "tasks/E003.md",
       "report_path": "reports/E003.md",
       "status": "integrada",
-      "review": {"status": "aprovada pelo Astra", "reviewed_commit": "be3680d", "evidence": "reports/E003.md"},
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "be3680d",
+        "evidence": "reports/E003.md"
+      },
       "commit": "be3680d",
-      "evidence": ["INVENTORY.md", "reports/E003.md"]
+      "evidence": [
+        "INVENTORY.md",
+        "reports/E003.md"
+      ]
     },
     {
       "id": "E004",
@@ -93,9 +100,15 @@
       "task_path": "tasks/E004.md",
       "report_path": "reports/E004.md",
       "status": "integrada",
-      "review": {"status": "aprovada pelo Astra como fallback documental; revisão Luna pendente quando a cota permitir", "reviewed_commit": "d40b3c7", "evidence": "reports/E004.md"},
+      "review": {
+        "status": "aprovada pelo Astra como fallback documental; revisão Luna pendente quando a cota permitir",
+        "reviewed_commit": "d40b3c7",
+        "evidence": "reports/E004.md"
+      },
       "commit": "d40b3c7",
-      "evidence": ["reports/E004.md"]
+      "evidence": [
+        "reports/E004.md"
+      ]
     },
     {
       "id": "E005",
@@ -108,9 +121,15 @@
       "task_path": "tasks/E005.md",
       "report_path": "reports/E005.md",
       "status": "integrada",
-      "review": {"status": "aprovada pelo Astra como fallback documental; revisão Luna pendente", "reviewed_commit": "c08471f", "evidence": "reports/E005.md"},
+      "review": {
+        "status": "aprovada pelo Astra como fallback documental; revisão Luna pendente",
+        "reviewed_commit": "c08471f",
+        "evidence": "reports/E005.md"
+      },
       "commit": "c08471f",
-      "evidence": ["reports/E005.md"]
+      "evidence": [
+        "reports/E005.md"
+      ]
     },
     {
       "id": "E006",
@@ -123,9 +142,16 @@
       "task_path": "tasks/E006.md",
       "report_path": "reports/E006.md",
       "status": "integrada",
-      "review": {"status": "aprovada pelo Astra; revisão Luna pendente por cota", "reviewed_commit": "a9496d2", "evidence": "reports/E006.md"},
+      "review": {
+        "status": "aprovada pelo Astra; revisão Luna pendente por cota",
+        "reviewed_commit": "a9496d2",
+        "evidence": "reports/E006.md"
+      },
       "commit": "a9496d2",
-      "evidence": ["corpus-manifest-E006.json", "reports/E006.md"]
+      "evidence": [
+        "corpus-manifest-E006.json",
+        "reports/E006.md"
+      ]
     },
     {
       "id": "E007",
@@ -138,9 +164,16 @@
       "task_path": "tasks/E007.md",
       "report_path": "reports/E007.md",
       "status": "integrada",
-      "review": {"status": "aprovada pelo Astra", "reviewed_commit": "b99fd6a235040c4ae74be4c3c04aef38d8ebd60d", "evidence": "reports/E007.md"},
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "b99fd6a235040c4ae74be4c3c04aef38d8ebd60d",
+        "evidence": "reports/E007.md"
+      },
       "commit": "b99fd6a235040c4ae74be4c3c04aef38d8ebd60d",
-      "evidence": ["reports/E007.md", "tests/test_performance_meter.py"]
+      "evidence": [
+        "reports/E007.md",
+        "tests/test_performance_meter.py"
+      ]
     },
     {
       "id": "E008",
@@ -153,9 +186,14 @@
       "task_path": "tasks/E008.md",
       "report_path": "reports/E008.md",
       "status": "bloqueada",
-      "review": {"status": "registrada pelo Astra; execução bloqueada por cota do executor", "evidence": "reports/E008.md"},
+      "review": {
+        "status": "registrada pelo Astra; execução bloqueada por cota do executor",
+        "evidence": "reports/E008.md"
+      },
       "commit": null,
-      "evidence": ["reports/E008.md"]
+      "evidence": [
+        "reports/E008.md"
+      ]
     },
     {
       "id": "E009",
@@ -168,9 +206,15 @@
       "task_path": "tasks/E009.md",
       "report_path": "reports/E009.md",
       "status": "integrada",
-      "review": {"status": "correção aprovada: conformidade Luna Max e código/testes Astra", "evidence": "reports/E009.md"},
+      "review": {
+        "status": "correção aprovada: conformidade Luna Max e código/testes Astra",
+        "evidence": "reports/E009.md"
+      },
       "commit": "c201121c95a26526337407542ac9a496e86d32bf",
-      "evidence": ["reports/E009.md", "tests/test_execution_contracts.py"]
+      "evidence": [
+        "reports/E009.md",
+        "tests/test_execution_contracts.py"
+      ]
     },
     {
       "id": "E010",
@@ -183,9 +227,15 @@
       "task_path": "tasks/E010.md",
       "report_path": "reports/E010.md",
       "status": "integrada",
-      "review": {"status": "correção Luna Max revisada por Astra; segundo Luna sem parecer por limite; 105 testes passando", "evidence": "reports/E010.md"},
+      "review": {
+        "status": "correção Luna Max revisada por Astra; segundo Luna sem parecer por limite; 105 testes passando",
+        "evidence": "reports/E010.md"
+      },
       "commit": "7ab085ac7567e9787107fd32bc1a7a90e280d713",
-      "evidence": ["reports/E010.md", "tests/test_execution_state.py"]
+      "evidence": [
+        "reports/E010.md",
+        "tests/test_execution_state.py"
+      ]
     },
     {
       "id": "E011",
@@ -198,9 +248,15 @@
       "task_path": "tasks/E011.md",
       "report_path": "reports/E011.md",
       "status": "integrada",
-      "review": {"status": "correção Luna Max revisada por Astra; comparação independente e 137 testes", "evidence": "reports/E011.md"},
+      "review": {
+        "status": "correção Luna Max revisada por Astra; comparação independente e 137 testes",
+        "evidence": "reports/E011.md"
+      },
       "commit": "0930a40",
-      "evidence": ["reports/E011.md", "tests/test_corpus_builder.py"]
+      "evidence": [
+        "reports/E011.md",
+        "tests/test_corpus_builder.py"
+      ]
     },
     {
       "id": "E012",
@@ -261,7 +317,9 @@
         "validation": "133 passed in 78.06s; worker and dispatcher regressions"
       },
       "commit": "6c0e9cb",
-      "evidence": ["reports/E014.md"]
+      "evidence": [
+        "reports/E014.md"
+      ]
     },
     {
       "id": "E015",
@@ -280,7 +338,9 @@
         "validation": "13 testes proprios verificados pelo Astra em 17.58s; executor reportou 137 na regressao. Reproducao anterior de sobreposicao confirmada e corrigida."
       },
       "commit": "8b9a88e",
-      "evidence": ["reports/E015.md"]
+      "evidence": [
+        "reports/E015.md"
+      ]
     },
     {
       "id": "E016",
@@ -796,10 +856,17 @@
       ],
       "task_path": "tasks/E038.md",
       "report_path": "reports/E038.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "21116d2",
+        "validation": "9 testes de cache/pipeline passaram em 6,06 s"
+      },
+      "commit": "21116d2",
+      "evidence": [
+        "reports/E038.md",
+        "9 testes de cache/pipeline passaram em 6,06 s"
+      ]
     },
     {
       "id": "E039",
@@ -811,10 +878,17 @@
       ],
       "task_path": "tasks/E039.md",
       "report_path": "reports/E039.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "df13640",
+        "validation": "3 testes focados passaram; regressão do diálogo corrigida em df13640"
+      },
+      "commit": "df13640",
+      "evidence": [
+        "reports/E039.md",
+        "3 testes focados passaram; regressão do diálogo corrigida em df13640"
+      ]
     },
     {
       "id": "E040",
@@ -826,10 +900,17 @@
       ],
       "task_path": "tasks/E040.md",
       "report_path": "reports/E040.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "47f6a1c",
+        "validation": "62 testes de importação passaram em 3,45 s"
+      },
+      "commit": "47f6a1c",
+      "evidence": [
+        "reports/E040.md",
+        "62 testes de importação passaram em 3,45 s"
+      ]
     },
     {
       "id": "E041",
@@ -841,10 +922,17 @@
       ],
       "task_path": "tasks/E041.md",
       "report_path": "reports/E041.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "42da37e",
+        "validation": "5 testes passaram em 9,27 s"
+      },
+      "commit": "42da37e",
+      "evidence": [
+        "reports/E041.md",
+        "5 testes passaram em 9,27 s"
+      ]
     },
     {
       "id": "E042",
@@ -856,10 +944,17 @@
       ],
       "task_path": "tasks/E042.md",
       "report_path": "reports/E042.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "f12e9ed",
+        "validation": "3 testes passaram em 8,65 s"
+      },
+      "commit": "f12e9ed",
+      "evidence": [
+        "reports/E042.md",
+        "3 testes passaram em 8,65 s"
+      ]
     },
     {
       "id": "E043",
@@ -871,10 +966,17 @@
       ],
       "task_path": "tasks/E043.md",
       "report_path": "reports/E043.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "114e651",
+        "validation": "1 teste focal passou em 11,97 s"
+      },
+      "commit": "114e651",
+      "evidence": [
+        "reports/E043.md",
+        "1 teste focal passou em 11,97 s"
+      ]
     },
     {
       "id": "E044",
@@ -886,10 +988,17 @@
       ],
       "task_path": "tasks/E044.md",
       "report_path": "reports/E044.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "9e5f107",
+        "validation": "6 testes passaram em 19,12 s"
+      },
+      "commit": "9e5f107",
+      "evidence": [
+        "reports/E044.md",
+        "6 testes passaram em 19,12 s"
+      ]
     },
     {
       "id": "E045",
@@ -901,10 +1010,17 @@
       ],
       "task_path": "tasks/E045.md",
       "report_path": "reports/E045.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "a9cc4af",
+        "validation": "8 testes passaram em 18,65 s"
+      },
+      "commit": "a9cc4af",
+      "evidence": [
+        "reports/E045.md",
+        "8 testes passaram em 18,65 s"
+      ]
     },
     {
       "id": "E046",
@@ -916,10 +1032,17 @@
       ],
       "task_path": "tasks/E046.md",
       "report_path": "reports/E046.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "3e27b3e",
+        "validation": "11 testes passaram em 16,15 s"
+      },
+      "commit": "3e27b3e",
+      "evidence": [
+        "reports/E046.md",
+        "11 testes passaram em 16,15 s"
+      ]
     },
     {
       "id": "E047",
@@ -931,10 +1054,17 @@
       ],
       "task_path": "tasks/E047.md",
       "report_path": "reports/E047.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "bc29556",
+        "validation": "2 testes estruturais passaram em 2,15 s; Rscript indisponível"
+      },
+      "commit": "bc29556",
+      "evidence": [
+        "reports/E047.md",
+        "2 testes estruturais passaram em 2,15 s; Rscript indisponível"
+      ]
     },
     {
       "id": "E048",
@@ -946,10 +1076,17 @@
       ],
       "task_path": "tasks/E048.md",
       "report_path": "reports/E048.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "b20cfe6",
+        "validation": "rg estrutural confirmou ausência de arr.ind no CHD"
+      },
+      "commit": "b20cfe6",
+      "evidence": [
+        "reports/E048.md",
+        "rg estrutural confirmou ausência de arr.ind no CHD"
+      ]
     },
     {
       "id": "E049",
@@ -961,10 +1098,17 @@
       ],
       "task_path": "tasks/E049.md",
       "report_path": "reports/E049.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "41ce0d3",
+        "validation": "rg estrutural confirmou pré-alocação da realocação"
+      },
+      "commit": "41ce0d3",
+      "evidence": [
+        "reports/E049.md",
+        "rg estrutural confirmou pré-alocação da realocação"
+      ]
     },
     {
       "id": "E050",
@@ -976,10 +1120,17 @@
       ],
       "task_path": "tasks/E050.md",
       "report_path": "reports/E050.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "cf75646",
+        "validation": "3 testes de AFC esparsa e 10 testes Reinert passaram"
+      },
+      "commit": "cf75646",
+      "evidence": [
+        "reports/E050.md",
+        "3 testes de AFC esparsa e 10 testes Reinert passaram"
+      ]
     },
     {
       "id": "E051",
