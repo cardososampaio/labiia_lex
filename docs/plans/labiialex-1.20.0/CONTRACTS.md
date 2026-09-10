@@ -72,3 +72,13 @@ tipado, cancelamento cooperativo e morte real do trabalhador são cobertos por
 constituir benchmark científico ou integração da UI.
 
 Antes de qualquer despacho, o Astra deve conferir este documento, o inventário, o checkout e os arquivos reais. Uma ficha futura só se torna despachável depois dessa conferência.
+
+
+## E052–E090 — contratos consolidados
+
+- `validate_reinert_parity()` compara manifestos CHD e retorna `ok`, gates e limiares sem reclassificar UCEs.
+- `build_similitude_matrix(..., materialize=False)` retorna `BoundedSimilitudeMatrix`; `iter_association_blocks()` e `write_association_csv()` mantêm apenas blocos.
+- `create_manifest()`, `validate_manifest()` e `recover_missing_artifacts()` publicam e reparam artefatos por caminho relativo.
+- `Page`, `page()` e `iter_pages()` limitam resultados; `managed_resource()` fecha recursos em qualquer saída.
+- `capability_manifest()` fixa `ia_enabled: false` na versão 1.2.0.
+- `transfer_resource()` só publica arquivo após hash opcional; `.part` pode ser retomado e o mesmo caminho funciona offline.

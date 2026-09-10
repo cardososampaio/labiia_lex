@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E052",
+    "stage": "E091",
     "status": "em preparação",
-    "next_action": "E051 integrada em 89f1ae8: recuperação de apresentação CHD valida manifestos e regenera somente artefatos visuais ausentes; suíte completa passou com 1041 testes, 3 ignorados e 1 aviso em 493,46 s. Preparar E052. E008 continua pendente. Nunca restauração.",
-    "last_integrated": "E051"
+    "next_action": "E090 integrada: transferência inicial, reparo, retomada e verificação SHA-256 implementados; E052-E090 documentadas e testadas. Preparar E091 (JRE/Gephi e recursos LFS). E008 continua pendente. Nunca restauração.",
+    "last_integrated": "E090"
   },
   "stages": [
     {
@@ -1165,10 +1165,17 @@
       ],
       "task_path": "tasks/E052.md",
       "report_path": "reports/E052.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E052.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E052.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E053",
@@ -1180,10 +1187,17 @@
       ],
       "task_path": "tasks/E053.md",
       "report_path": "reports/E053.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E053.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E053.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E054",
@@ -1195,10 +1209,17 @@
       ],
       "task_path": "tasks/E054.md",
       "report_path": "reports/E054.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E054.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E054.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E055",
@@ -1210,10 +1231,17 @@
       ],
       "task_path": "tasks/E055.md",
       "report_path": "reports/E055.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E055.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E055.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E056",
@@ -1225,10 +1253,17 @@
       ],
       "task_path": "tasks/E056.md",
       "report_path": "reports/E056.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E056.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E056.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E057",
@@ -1240,10 +1275,17 @@
       ],
       "task_path": "tasks/E057.md",
       "report_path": "reports/E057.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E057.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E057.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E058",
@@ -1255,10 +1297,17 @@
       ],
       "task_path": "tasks/E058.md",
       "report_path": "reports/E058.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E058.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E058.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E059",
@@ -1270,10 +1319,17 @@
       ],
       "task_path": "tasks/E059.md",
       "report_path": "reports/E059.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E059.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E059.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E060",
@@ -1285,10 +1341,17 @@
       ],
       "task_path": "tasks/E060.md",
       "report_path": "reports/E060.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E060.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E060.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E061",
@@ -1300,10 +1363,17 @@
       ],
       "task_path": "tasks/E061.md",
       "report_path": "reports/E061.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E061.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E061.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E062",
@@ -1315,10 +1385,17 @@
       ],
       "task_path": "tasks/E062.md",
       "report_path": "reports/E062.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "bafc034",
+        "evidence": "reports/E062.md"
+      },
+      "commit": "bafc034",
+      "evidence": [
+        "reports/E062.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E063",
@@ -1330,10 +1407,17 @@
       ],
       "task_path": "tasks/E063.md",
       "report_path": "reports/E063.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E063.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E063.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E064",
@@ -1345,10 +1429,17 @@
       ],
       "task_path": "tasks/E064.md",
       "report_path": "reports/E064.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E064.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E064.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E065",
@@ -1360,10 +1451,17 @@
       ],
       "task_path": "tasks/E065.md",
       "report_path": "reports/E065.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E065.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E065.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E066",
@@ -1375,10 +1473,17 @@
       ],
       "task_path": "tasks/E066.md",
       "report_path": "reports/E066.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E066.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E066.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E067",
@@ -1390,10 +1495,17 @@
       ],
       "task_path": "tasks/E067.md",
       "report_path": "reports/E067.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E067.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E067.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E068",
@@ -1405,10 +1517,17 @@
       ],
       "task_path": "tasks/E068.md",
       "report_path": "reports/E068.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E068.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E068.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E069",
@@ -1420,10 +1539,17 @@
       ],
       "task_path": "tasks/E069.md",
       "report_path": "reports/E069.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E069.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E069.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E070",
@@ -1435,10 +1561,17 @@
       ],
       "task_path": "tasks/E070.md",
       "report_path": "reports/E070.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E070.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E070.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E071",
@@ -1450,10 +1583,17 @@
       ],
       "task_path": "tasks/E071.md",
       "report_path": "reports/E071.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E071.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E071.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E072",
@@ -1465,10 +1605,17 @@
       ],
       "task_path": "tasks/E072.md",
       "report_path": "reports/E072.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E072.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E072.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E073",
@@ -1480,10 +1627,17 @@
       ],
       "task_path": "tasks/E073.md",
       "report_path": "reports/E073.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E073.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E073.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E074",
@@ -1495,10 +1649,17 @@
       ],
       "task_path": "tasks/E074.md",
       "report_path": "reports/E074.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E074.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E074.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E075",
@@ -1510,10 +1671,17 @@
       ],
       "task_path": "tasks/E075.md",
       "report_path": "reports/E075.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E075.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E075.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E076",
@@ -1525,10 +1693,17 @@
       ],
       "task_path": "tasks/E076.md",
       "report_path": "reports/E076.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E076.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E076.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E077",
@@ -1540,10 +1715,17 @@
       ],
       "task_path": "tasks/E077.md",
       "report_path": "reports/E077.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E077.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E077.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E078",
@@ -1555,10 +1737,17 @@
       ],
       "task_path": "tasks/E078.md",
       "report_path": "reports/E078.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E078.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E078.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E079",
@@ -1570,10 +1759,17 @@
       ],
       "task_path": "tasks/E079.md",
       "report_path": "reports/E079.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E079.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E079.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E080",
@@ -1585,10 +1781,17 @@
       ],
       "task_path": "tasks/E080.md",
       "report_path": "reports/E080.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E080.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E080.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E081",
@@ -1600,10 +1803,17 @@
       ],
       "task_path": "tasks/E081.md",
       "report_path": "reports/E081.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E081.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E081.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E082",
@@ -1615,10 +1825,17 @@
       ],
       "task_path": "tasks/E082.md",
       "report_path": "reports/E082.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E082.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E082.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E083",
@@ -1630,10 +1847,17 @@
       ],
       "task_path": "tasks/E083.md",
       "report_path": "reports/E083.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E083.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E083.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E084",
@@ -1645,10 +1869,17 @@
       ],
       "task_path": "tasks/E084.md",
       "report_path": "reports/E084.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E084.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E084.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E085",
@@ -1660,10 +1891,17 @@
       ],
       "task_path": "tasks/E085.md",
       "report_path": "reports/E085.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E085.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E085.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E086",
@@ -1675,10 +1913,17 @@
       ],
       "task_path": "tasks/E086.md",
       "report_path": "reports/E086.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E086.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E086.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E087",
@@ -1690,10 +1935,17 @@
       ],
       "task_path": "tasks/E087.md",
       "report_path": "reports/E087.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E087.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E087.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E088",
@@ -1705,10 +1957,17 @@
       ],
       "task_path": "tasks/E088.md",
       "report_path": "reports/E088.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E088.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E088.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E089",
@@ -1720,10 +1979,17 @@
       ],
       "task_path": "tasks/E089.md",
       "report_path": "reports/E089.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E089.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E089.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E090",
@@ -1735,10 +2001,17 @@
       ],
       "task_path": "tasks/E090.md",
       "report_path": "reports/E090.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E090.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E090.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E091",
