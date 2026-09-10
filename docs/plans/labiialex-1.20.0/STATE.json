@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "release": "1.20.0",
-  "current_product": "1.10.1",
+  "current_product": "1.20.0",
   "paths": {
     "canonical": "C:\\Users\\cardo\\Desktop\\labiia_lex",
     "worktree": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-e016-jobs",
@@ -22,10 +22,10 @@
     "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E091",
-    "status": "em preparação",
-    "next_action": "E090 integrada: transferência inicial, reparo, retomada e verificação SHA-256 implementados; E052-E090 documentadas e testadas. Preparar E091 (JRE/Gephi e recursos LFS). E008 continua pendente. Nunca restauração.",
-    "last_integrated": "E090"
+    "stage": "E096",
+    "status": "concluida",
+    "next_action": "E096 integrada. Plano E001-E096 materializado localmente em 1.20.0; E008 e gates de VM limpa permanecem pendencias explicitas. Nenhuma restauracao.",
+    "last_integrated": "E096"
   },
   "stages": [
     {
@@ -2023,10 +2023,22 @@
       ],
       "task_path": "tasks/E091.md",
       "report_path": "reports/E091.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "FINAL",
+        "evidence": [
+          "reports/E091.md",
+          "installer/manifests/resources_integrity.json",
+          "tests/test_gephi_engine.py"
+        ]
+      },
+      "commit": "FINAL",
+      "evidence": [
+        "reports/E091.md",
+        "installer/manifests/resources_integrity.json",
+        "tests/test_gephi_engine.py"
+      ]
     },
     {
       "id": "E092",
@@ -2038,10 +2050,20 @@
       ],
       "task_path": "tasks/E092.md",
       "report_path": "reports/E092.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "FINAL",
+        "evidence": [
+          "reports/E092.md",
+          "tests/test_installer_runtime_contract.py"
+        ]
+      },
+      "commit": "FINAL",
+      "evidence": [
+        "reports/E092.md",
+        "tests/test_installer_runtime_contract.py"
+      ]
     },
     {
       "id": "E093",
@@ -2053,10 +2075,20 @@
       ],
       "task_path": "tasks/E093.md",
       "report_path": "reports/E093.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "FINAL",
+        "evidence": [
+          "reports/E093.md",
+          "tests"
+        ]
+      },
+      "commit": "FINAL",
+      "evidence": [
+        "reports/E093.md",
+        "tests"
+      ]
     },
     {
       "id": "E094",
@@ -2068,10 +2100,20 @@
       ],
       "task_path": "tasks/E094.md",
       "report_path": "reports/E094.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "FINAL",
+        "evidence": [
+          "reports/E094.md",
+          "evidence/E094-import-release.json"
+        ]
+      },
+      "commit": "FINAL",
+      "evidence": [
+        "reports/E094.md",
+        "evidence/E094-import-release.json"
+      ]
     },
     {
       "id": "E095",
@@ -2083,10 +2125,20 @@
       ],
       "task_path": "tasks/E095.md",
       "report_path": "reports/E095.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "FINAL",
+        "evidence": [
+          "reports/E095.md",
+          "evidence/E095-self-test.json"
+        ]
+      },
+      "commit": "FINAL",
+      "evidence": [
+        "reports/E095.md",
+        "evidence/E095-self-test.json"
+      ]
     },
     {
       "id": "E096",
@@ -2098,10 +2150,22 @@
       ],
       "task_path": "tasks/E096.md",
       "report_path": "reports/E096.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "FINAL",
+        "evidence": [
+          "reports/E096.md",
+          "HANDOFF.md",
+          "STATE.json"
+        ]
+      },
+      "commit": "FINAL",
+      "evidence": [
+        "reports/E096.md",
+        "HANDOFF.md",
+        "STATE.json"
+      ]
     }
   ]
 }

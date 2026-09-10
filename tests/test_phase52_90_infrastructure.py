@@ -125,3 +125,15 @@ def test_active_capability_catalog_keeps_r_and_future_ai_boundaries_explicit():
     catalog = capability_manifest(["chd", "lda", "wordfish_extra"])
     assert catalog["ia_enabled"] is False
     assert {row["operation"] for row in catalog["analyses"]} == {"chd", "lda", "wordfish_extra"}
+
+
+def test_bundled_gephi_and_jre_integrity_manifest_is_current():
+    validator = _load_installer_module("validate_resources")
+    root = Path(__file__).parents[1]
+    result = validator.validate_resource_manifest(root, root / "installer" / "manifests" / "resources_integrity.json")
+    assert result["ok"], result
+    assert {row["path"] for row in result["checked"]} == {
+        "resources/gephi_runner/gephi-runner.jar",
+        "resources/jre17/bin/java.exe",
+        "resources/jre17/bin/server/jvm.dll",
+    }

@@ -279,7 +279,12 @@ def run_layout(
         try:
             proc = subprocess.Popen(
                 cmd,
-                capture_output=True,
+                # ``capture_output`` is supported by ``subprocess.run`` but
+                # not by ``Popen`` on the Python versions supported by the
+                # Windows build.  Keep both streams available for diagnostics
+                # and for the existing cancellation/timeout supervision.
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
                 env=java_env,
                 **no_console_kwargs(),
