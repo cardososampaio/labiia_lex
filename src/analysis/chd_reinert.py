@@ -1468,8 +1468,16 @@ class CHDAnalysis:
         if not metadata_profiles_path.exists():
             metadata_profiles_path = None
 
-        # Default lexical profiles from local matrix (fallback path).
-        profiles = self._compute_chi2_profiles(class_sizes)
+        # Compute local profiles only if the native profile tables are missing
+        # or a readable fallback graph is explicitly requested. This avoids a
+        # second full class-by-term aggregation on the normal native path.
+        profiles: Optional[Dict[int, List[Tuple[str, float, int, float, str]]]] = None
+
+        def ensure_local_profiles() -> Dict[int, List[Tuple[str, float, int, float, str]]]:
+            nonlocal profiles
+            if profiles is None:
+                profiles = self._compute_chi2_profiles(class_sizes)
+            return profiles
 
         afc_graph_path: Optional[Path] = None
         profile_afc_path: Optional[Path] = None
@@ -1562,7 +1570,9 @@ class CHDAnalysis:
             )
             if should_render_fallback:
                 try:
-                    fallback_graph, fallback_row, fallback_col = self._run_post_chd_afc(profiles, params)
+                    fallback_graph, fallback_row, fallback_col = self._run_post_chd_afc(
+                        ensure_local_profiles(), params
+                    )
                 except Exception as exc:
                     self._logger.warning(
                         "Falha ao gerar AFC Perfis legivel; mantendo grafico clone: %s",
@@ -1598,7 +1608,9 @@ class CHDAnalysis:
                         "sem fallback legado."
                     ),
                 )
-            afc_graph_path, afc_row_coords, afc_col_coords = self._run_post_chd_afc(profiles, params)
+            afc_graph_path, afc_row_coords, afc_col_coords = self._run_post_chd_afc(
+                ensure_local_profiles(), params
+            )
             profile_afc_path = afc_graph_path
 
         if not self._is_valid_graph_file(profile_afc_path):
@@ -1613,7 +1625,7 @@ class CHDAnalysis:
                 how="Verifique os pacotes R obrigatorios (especialmente 'ca' e 'wordcloud') e execute a analise novamente.",
             )
 
-        profiles = self._filter_profiles_for_visual_output(profiles)
+        profiles = self._filter_profiles_for_visual_output(ensure_local_profiles())
         antiprofiles = self._compute_antiprofiles(profiles)
         typical_segments = self._compute_typical_segments(effective_uce_map, profiles, top_n=10)
         repeated_segments = self._compute_repeated_segments(effective_uce_map)
