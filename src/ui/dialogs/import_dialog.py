@@ -1086,7 +1086,7 @@ class ImportDialog(ctk.CTkToplevel):
                     extracted_text = result.text
                     import_metadata = dict(result.metadata or {})
 
-                if self._preview_cancel_event.is_set():
+                if self._preview_cancel_requested():
                     raise _PreviewCancelled()
 
                 _progress_callback(0.82, "Aplicando limpeza estrutural...")
@@ -1140,7 +1140,7 @@ class ImportDialog(ctk.CTkToplevel):
                     bigram_min_freq=2,
                     aggressive_noise_filter=True,
                 )
-                if self._preview_cancel_event.is_set():
+                if self._preview_cancel_requested():
                     raise _PreviewCancelled()
                 cleaned_text = pipeline_result.prepared_text
                 preview_full = pipeline_result.preview_text or cleaned_text
@@ -1384,9 +1384,17 @@ class ImportDialog(ctk.CTkToplevel):
 
     def _cancel(self):
         """Cancela importacao."""
-        self._preview_cancel_event.set()
+        event = getattr(self, "_preview_cancel_event", None)
+        if event is None:
+            event = threading.Event()
+            self._preview_cancel_event = event
+        event.set()
         self._result = None
         self.destroy()
+
+    def _preview_cancel_requested(self) -> bool:
+        event = getattr(self, "_preview_cancel_event", None)
+        return bool(event is not None and event.is_set())
 
     def get_result(self) -> Optional[Dict[str, Any]]:
         """Retorna resultado da importacao."""
