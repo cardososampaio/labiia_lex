@@ -51,6 +51,7 @@ class WordTreeExtraAnalysis:
         "top_branches": 120,
         "use_lemmas": True,
         "active_only": True,
+        "max_uces": 0,
         "width": 1400,
         "height": 1000,
     }
@@ -76,12 +77,14 @@ class WordTreeExtraAnalysis:
         top_branches = max(20, min(500, int(config.get("top_branches", 120))))
         use_lemmas = bool(config.get("use_lemmas", True))
         active_only = bool(config.get("active_only", True))
+        max_uces = max(0, int(config.get("max_uces", 0) or 0))
         keyword_raw = str(config.get("keyword", "") or "").strip().lower()
 
         tokenized_uces = self._build_tokenized_uces(
             min_freq=min_freq,
             use_lemmas=use_lemmas,
             active_only=active_only,
+            max_uces=max_uces,
         )
         if not tokenized_uces:
             raise WordTreeExtraAnalysisError(
@@ -167,6 +170,7 @@ class WordTreeExtraAnalysis:
         min_freq: int,
         use_lemmas: bool,
         active_only: bool,
+        max_uces: int = 0,
     ) -> List[List[str]]:
         """Tokenize UCE texts and keep only vocabulary terms selected by TextProcessor."""
         self.processor.build_dtm(
@@ -179,7 +183,9 @@ class WordTreeExtraAnalysis:
             return []
 
         tokenized: List[List[str]] = []
-        for _uce_id, text in self.corpus.get_uces():
+        for index, (_uce_id, text) in enumerate(self.corpus.get_uces()):
+            if max_uces and index >= max_uces:
+                break
             tokens = []
             for token in TOKEN_PATTERN.findall(str(text or "").lower()):
                 normalized = self._normalize_token(token, use_lemmas=use_lemmas, active_only=active_only)

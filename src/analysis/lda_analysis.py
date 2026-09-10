@@ -82,6 +82,7 @@ class LDAParams(BaseSemanticParams):
     stability_n_seeds: int = 3
     diagnostic_k_min: Optional[int] = None
     diagnostic_k_max: Optional[int] = None
+    dense_memory_limit_mb: Optional[float] = 256.0
 
     def __post_init__(self) -> None:
         if self.n_topics is not None:
@@ -110,6 +111,11 @@ class LDAParams(BaseSemanticParams):
             self.diagnostic_k_min = max(2, int(self.diagnostic_k_min))
         if self.diagnostic_k_max is not None:
             self.diagnostic_k_max = max(2, int(self.diagnostic_k_max))
+        if self.dense_memory_limit_mb is not None:
+            try:
+                self.dense_memory_limit_mb = max(1.0, float(self.dense_memory_limit_mb))
+            except (TypeError, ValueError):
+                self.dense_memory_limit_mb = 256.0
 
 
 @dataclass(slots=True, kw_only=True)
@@ -294,6 +300,7 @@ class LDAAnalysis:
             k_min=diag_k_min if params.enable_advanced_diagnostics else params.k_min,
             k_max=diag_k_max if params.enable_advanced_diagnostics else params.k_max,
             fallback_to_python=True,
+            dense_memory_limit_mb=params.dense_memory_limit_mb,
         )
         output_dir.mkdir(parents=True, exist_ok=True)
 

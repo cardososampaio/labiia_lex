@@ -91,6 +91,7 @@ def train_lda_classic(
     k_min: int = 2,
     k_max: int = 20,
     fallback_to_python: bool = True,
+    dense_memory_limit_mb: float | None = 256.0,
 ) -> LDAModelResult:
     """Treina LDA via topicmodels (R), com fallback opcional para backend Python."""
 
@@ -148,11 +149,13 @@ def train_lda_classic(
         n_iter=max(50, int(gibbs_iter)),
         random_state=int(seed),
         n_top_terms=n_top_terms,
+        dense_memory_limit_mb=dense_memory_limit_mb,
     )
     py_result.backend = "python_lda_gibbs_fallback"
     py_result.method = "Gibbs"
     py_result.k_requested = int(k)
     py_result.diagnostics = {
+        **dict(py_result.diagnostics or {}),
         "fallback_reason": "topicmodels_unavailable_or_failed",
         "tuning_requested": bool(enable_tuning),
         "tuning_available": False,
@@ -286,15 +289,21 @@ def _write_dtm_csv(
     doc_ids: Sequence[int],
     doc_labels: Sequence[str],
 ) -> None:
-    dense = dtm.toarray().astype(np.int64)
+    matrix = dtm.tocsr()
     vocab = [str(term) for term in vocabulary]
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, delimiter=";")
         writer.writerow(["Doc_ID", "Label", *vocab])
-        for i in range(dense.shape[0]):
+        for i in range(matrix.shape[0]):
             doc_id = int(doc_ids[i]) if i < len(doc_ids) else int(i)
             doc_label = str(doc_labels[i]) if i < len(doc_labels) else f"Doc_{doc_id}"
-            row = [doc_id, doc_label, *[int(x) for x in dense[i].tolist()]]
+            # Materialise one CSV row at a time; the previous implementation
+            # duplicated the complete DTM as a dense ndarray before writing.
+            values = [0] * matrix.shape[1]
+            row = matrix.getrow(i)
+            for index, value in zip(row.indices, row.data):
+                values[int(index)] = int(value)
+            row = [doc_id, doc_label, *values]
             writer.writerow(row)
 
 
@@ -489,8 +498,46 @@ def train_lda(
     n_iter: int = 200,
     random_state: int = 42,
     n_top_terms: int = 15,
+    dense_memory_limit_mb: float | None = 256.0,
 ) -> LDAModelResult:
     """Treina modelo LDA com backend Python de fallback."""
+    if dtm is None or dtm.shape[0] < 2 or dtm.shape[1] < 2:
+        raise SemanticAnalysisError(
+            what="Corpus insuficiente para LDA.",
+            why=f"DTM tem forma {dtm.shape if dtm is not None else 'None'}; "
+            "sao necessarios ao menos 2 documentos e 2 termos.",
+            how="Adicione mais documentos ou reduza min_freq.",
+        )
+
+    # The optional ``lda`` package requires a dense int32 matrix.  For large
+    # corpora this conversion is the primary source of memory spikes; route to
+    # sklearn's sparse-aware implementation when the explicit budget would be
+    # exceeded.  Small runs retain the historical backend byte-for-byte.
+    if dense_memory_limit_mb is not None:
+        try:
+            estimated_mb = (int(dtm.shape[0]) * int(dtm.shape[1]) * np.dtype(np.int32).itemsize) / (1024.0 * 1024.0)
+            if estimated_mb > max(1.0, float(dense_memory_limit_mb)):
+                result = _train_lda_with_sklearn(
+                    dtm=dtm,
+                    vocabulary=vocabulary,
+                    doc_ids=doc_ids,
+                    doc_labels=doc_labels,
+                    n_topics=n_topics,
+                    n_iter=n_iter,
+                    random_state=random_state,
+                    n_top_terms=n_top_terms,
+                )
+                result.diagnostics = {
+                    **dict(result.diagnostics or {}),
+                    "dense_guard": True,
+                    "dense_estimate_mb": round(estimated_mb, 3),
+                    "dense_memory_limit_mb": float(dense_memory_limit_mb),
+                }
+                return result
+        except (TypeError, ValueError):
+            # Invalid optional budget should never change scientific defaults.
+            pass
+
     try:
         import lda as lda_lib
     except ImportError:
@@ -503,14 +550,6 @@ def train_lda(
             n_iter=n_iter,
             random_state=random_state,
             n_top_terms=n_top_terms,
-        )
-
-    if dtm is None or dtm.shape[0] < 2 or dtm.shape[1] < 2:
-        raise SemanticAnalysisError(
-            what="Corpus insuficiente para LDA.",
-            why=f"DTM tem forma {dtm.shape if dtm is not None else 'None'}; "
-            "sao necessarios ao menos 2 documentos e 2 termos.",
-            how="Adicione mais documentos ou reduza min_freq.",
         )
 
     n_docs, n_terms = dtm.shape

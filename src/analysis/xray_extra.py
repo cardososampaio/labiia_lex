@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..core.corpus import Corpus
 from ..utils.logger import get_logger
-from ._extras_common import build_uci_records, tokenize_text
+from ._extras_common import iter_uci_records, tokenize_text
 
 
 @dataclass
@@ -55,15 +55,13 @@ class XRayExtraAnalysis:
         config = {**self.DEFAULT_PARAMS, **(params or {})}
         max_docs = max(20, int(config.get("max_docs", 200)))
 
-        records = build_uci_records(self.corpus)
-        records = [record for record in records if record.text.strip()]
+        records = [record for record in iter_uci_records(self.corpus, max_records=max_docs) if record.text.strip()]
         if not records:
             raise XRayExtraAnalysisError(
                 what="Corpus sem conteúdo para dispersão x-ray.",
                 why="Nenhuma UCI com texto foi encontrada.",
                 how="Importe um corpus válido e tente novamente.",
             )
-        records = records[:max_docs]
 
         patterns = self._normalize_patterns(str(config.get("patterns", "") or ""))
         if not patterns:

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 import numpy as np
 from scipy import sparse
@@ -138,7 +138,7 @@ def _fager(a, b, c, d, n):
     )
 
 
-@_register("simple_matching", "sokal_michener")
+@_register("simple_matching", "simple matching", "sokal_michener")
 def _simple_matching(a, b, c, d, n):
     return _safe_div(a + d, np.full_like(a, n, dtype=np.float64))
 
@@ -232,9 +232,20 @@ def _cramer(a, b, c, d, n):
     return np.abs(_phi(a, b, c, d, n))
 
 
-@_register("percentage", "percentual_coocorrencia")
+@_register("percentage", "percentual_coocorrencia", "percentual de coocorrência", "percentual de coocorrencia")
 def _percentage(a, b, c, d, n):
     return _safe_div(a, np.full_like(a, n, dtype=np.float64))
+
+
+@_register("binomial")
+def _binomial(a, b, c, d, n):
+    """Signed binomial enrichment score with safe zero-variance handling."""
+    n_float = float(max(1, n))
+    p_i = _safe_div(a + b, np.full_like(a, n_float, dtype=np.float64))
+    p_j = _safe_div(a + c, np.full_like(a, n_float, dtype=np.float64))
+    expected = n_float * p_i * p_j
+    variance = np.maximum(expected * np.maximum(1.0 - p_i * p_j, 0.0), 0.0)
+    return _safe_div(a - expected, np.sqrt(variance))
 
 
 # ---------------------------------------------------------------------------
@@ -353,6 +364,80 @@ def compute_contingency(X: sparse.csr_matrix) -> ContingencyTables:
 
     log.info(f"Computed contingency tables: {X.shape[1]} terms, {n_uces} UCEs")
     return ContingencyTables(a=a, b=b, c=c, d=d, n_uces=n_uces)
+
+
+def iter_contingency_blocks(
+    X: sparse.spmatrix,
+    *,
+    block_size: int = 256,
+) -> Iterator[tuple[slice, np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """Yield exact contingency tables by column blocks.
+
+    Only ``block_size x n_terms`` arrays are materialised at a time.  This is
+    the bounded path for exports and large graphs; ``compute_contingency``
+    remains available for consumers that explicitly need the legacy dense
+    dataclass.
+    """
+    matrix = X.tocsr().astype(np.float64)
+    n_uces, n_terms = matrix.shape
+    size = max(1, int(block_size))
+    col_sums = np.asarray(matrix.sum(axis=0)).ravel().astype(np.float64)
+    for start in range(0, n_terms, size):
+        stop = min(n_terms, start + size)
+        block = (matrix[:, start:stop].T @ matrix).toarray()
+        b = col_sums[start:stop, None] - block
+        c = col_sums[None, :] - block
+        d = float(n_uces) - block - b - c
+        np.clip(b, 0, None, out=b)
+        np.clip(c, 0, None, out=c)
+        np.clip(d, 0, None, out=d)
+        yield slice(start, stop), block, b, c, d
+
+
+def iter_association_blocks(
+    X: sparse.spmatrix,
+    *,
+    coefficient: str = "cooccurrence",
+    block_size: int = 256,
+) -> Iterator[tuple[slice, np.ndarray]]:
+    """Yield exact association rows for a binary matrix without square RAM."""
+    key = str(coefficient).lower().strip()
+    fn = _ASSOCIATION_REGISTRY.get(key)
+    if fn is None:
+        available = ", ".join(sorted(_ASSOCIATION_REGISTRY.keys()))
+        raise ValueError(f"Unknown association coefficient: {coefficient!r}. Available: {available}")
+    n_uces = int(X.shape[0])
+    for row_slice, a, b, c, d in iter_contingency_blocks(X, block_size=block_size):
+        values = fn(a, b, c, d, n_uces)
+        values = np.nan_to_num(values, nan=0.0, posinf=0.0, neginf=0.0)
+        # The diagonal may fall inside one block.  Clear it by local offset.
+        local = np.arange(row_slice.start, row_slice.stop)
+        valid = local < values.shape[1]
+        values[np.arange(values.shape[0])[valid], local[valid]] = 0.0
+        yield row_slice, values
+
+
+def write_association_matrix_csv(
+    path: str,
+    vocabulary: List[str],
+    X: sparse.spmatrix,
+    *,
+    coefficient: str = "cooccurrence",
+    block_size: int = 256,
+) -> None:
+    """Stream a complete association matrix to CSV one row block at a time."""
+    import csv
+    from pathlib import Path
+
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow([""] + [str(term) for term in vocabulary])
+        for row_slice, block in iter_association_blocks(X, coefficient=coefficient, block_size=block_size):
+            for offset, row in enumerate(block):
+                index = row_slice.start + offset
+                writer.writerow([str(vocabulary[index])] + [f"{float(value):.6f}" if value else "0" for value in row])
 
 
 def compute_association(

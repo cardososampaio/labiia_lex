@@ -30,6 +30,8 @@ from ..visualization.r_integration import RVisualizer
 from .reinert import ReinertEngine, ReinertRunConfig, ReinertAnalysisResult
 from ..core.language_profile import get_corpus_language
 from ..core.stopword_policy import corpus_language_scope
+from .reinert.recovery import recover_presentation_artifacts
+from .reinert.benchmark import benchmark_callable
 
 
 # Colorblind-safe publication palette (CBFriend/ColorBrewer 10-color).
@@ -240,6 +242,35 @@ class CHDAnalysis:
     def run(self, params: Optional[Dict[str, Any]] = None) -> CHDResult:
         with corpus_language_scope(get_corpus_language(self.corpus)):
             return self._run_inner(params)
+
+    @staticmethod
+    def recover_presentation(
+        output_dir: str | Path,
+        *,
+        writer: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """Validate/recover CHD graphics from a completed output directory.
+
+        The optional writer is called only for missing presentation paths.  A
+        caller that has a cached classification can therefore repair a deleted
+        PNG/SVG without invoking ``run`` or recalculating classes.
+        """
+        report = recover_presentation_artifacts(output_dir, writer=writer)
+        return report.to_dict()
+
+    def benchmark(
+        self,
+        params: Optional[Dict[str, Any]] = None,
+        *,
+        output_path: str | Path | None = None,
+    ) -> Dict[str, Any]:
+        """Run the configured CHD once and persist comparable timing evidence."""
+        return benchmark_callable(
+            lambda: self.run(params),
+            label="chd",
+            output_path=output_path,
+            params=dict(params or {}),
+        )
 
     def _run_inner(self, params: Optional[Dict[str, Any]] = None) -> CHDResult:
         """

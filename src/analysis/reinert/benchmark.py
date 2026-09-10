@@ -5,11 +5,65 @@ from __future__ import annotations
 import csv
 import json
 import math
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
+
+
+def benchmark_callable(
+    operation,
+    *,
+    label: str = "operation",
+    output_path: str | Path | None = None,
+    **metadata: Any,
+) -> Dict[str, Any]:
+    """Measure one already configured analysis without changing its method.
+
+    The callable is deliberately injected so a benchmark cannot accidentally
+    rerun classification while measuring presentation recovery.  Results are
+    JSON serialisable and can be attached to the E053 report.
+    """
+    started = time.perf_counter()
+    status = "completed"
+    error = ""
+    value: Any = None
+    try:
+        value = operation()
+    except Exception as exc:  # preserve the exception for the report
+        status = "failed"
+        error = f"{exc.__class__.__name__}: {exc}"
+    elapsed = time.perf_counter() - started
+    payload: Dict[str, Any] = {
+        "label": str(label),
+        "status": status,
+        "elapsed_sec": round(float(elapsed), 6),
+        "metadata": {str(k): _json_safe_value(v) for k, v in metadata.items()},
+    }
+    if status == "failed":
+        payload["error"] = error
+    elif value is not None:
+        payload["result_type"] = value.__class__.__name__
+    if output_path is not None:
+        path = Path(output_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        payload["output_path"] = str(path)
+    return payload
+
+
+def _json_safe_value(value: Any) -> Any:
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    if isinstance(value, (list, tuple)):
+        return [_json_safe_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _json_safe_value(item) for key, item in value.items()}
+    return str(value)
 
 
 def compare_reinert_manifests(

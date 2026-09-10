@@ -210,7 +210,34 @@ def write_advanced_lda_diagnostics(
     }
     paths["stability_summary_json"].write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     _write_diagnostics_plot(paths["diagnostics_png"], topic_rows, document_rows, topic_similarity_matrix(model_result))
+    manifest_path = output_dir / "lda_diagnostics_manifest.json"
+    manifest_payload = {
+        "schema_version": 1,
+        "analysis_type": "lda_diagnostics",
+        "files": {key: str(value) for key, value in paths.items()},
+        "n_topics": int(model_result.n_topics),
+        "n_documents": len(model_result.doc_topic_rows),
+        "measures": ["mean_probability", "weighted_jaccard", "margin", "entropy_norm", "stability"],
+    }
+    manifest_path.write_text(json.dumps(manifest_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    paths["diagnostics_manifest_json"] = manifest_path
     return paths, summary
+
+
+def validate_lda_diagnostics_artifacts(output_dir: str | Path) -> dict[str, Any]:
+    """Return a bounded, machine-readable check of persisted LDA diagnostics."""
+    root = Path(output_dir)
+    manifest = root / "lda_diagnostics_manifest.json"
+    if not manifest.is_file():
+        return {"ok": False, "missing": [str(manifest)], "checked": []}
+    try:
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "missing": [], "checked": [str(manifest)], "error": str(exc)}
+    files = payload.get("files", {}) if isinstance(payload, dict) else {}
+    checked = [root / str(value) if not Path(str(value)).is_absolute() else Path(str(value)) for value in files.values()]
+    missing = [str(path) for path in checked if not path.is_file() or path.stat().st_size <= 0]
+    return {"ok": not missing, "missing": missing, "checked": [str(path) for path in checked]}
 
 
 def _write_diagnostics_plot(

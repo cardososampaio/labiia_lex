@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -177,11 +178,12 @@ class NetworkTextAnalysis:
         "seed": 42,
     }
 
-    def __init__(self, corpus, output_dir, r_executor=None):
+    def __init__(self, corpus, output_dir, r_executor=None, cancel_event: Optional[threading.Event] = None):
         self.corpus = corpus
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.r_executor = r_executor
+        self.cancel_event = cancel_event
         self.graph: Optional[nx.Graph] = None
         self.positions: Optional[Dict[Any, Tuple[float, float]]] = None
 
@@ -246,6 +248,12 @@ class NetworkTextAnalysis:
             report_data=self._build_report_data(metrics, communities, p, diagnostics_path),
         )
         return result
+
+    def request_cancel(self) -> None:
+        """Cooperatively stop a Gephi layout currently owned by this analysis."""
+        if self.cancel_event is None:
+            self.cancel_event = threading.Event()
+        self.cancel_event.set()
 
     def _build_graph(self, params: Dict[str, Any]) -> None:
         """Build NetworkX graph from corpus co-occurrence matrix."""
@@ -1244,11 +1252,19 @@ class NetworkTextAnalysis:
             return self._layout_spring(self.graph, params)
 
         try:
-            backend_result: GephiJavaBackendResult = run_gephi_java_layout(
-                graph=self.graph,
-                params=params,
-                output_dir=self.output_dir,
-            )
+            if self.cancel_event is None:
+                backend_result = run_gephi_java_layout(
+                    graph=self.graph,
+                    params=params,
+                    output_dir=self.output_dir,
+                )
+            else:
+                backend_result = run_gephi_java_layout(
+                    graph=self.graph,
+                    params=params,
+                    output_dir=self.output_dir,
+                    cancel_event=self.cancel_event,
+                )
             self._layout_backend_used = "gephi_java"
             self._layout_diagnostics = dict(backend_result.diagnostics or {})
             self._layout_diag_path = backend_result.diagnostics_path
