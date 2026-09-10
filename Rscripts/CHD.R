@@ -20,12 +20,14 @@ MySpeedChi <- function(x,sc) {
 	STAT
 }
 
+# Build sparse row memberships without materialising an (nrow x ncol x 2)
+# arr.ind matrix. The returned list has the same row order as which(...).
+one_positions <- function(dtable) {
+    lapply(seq_len(nrow(dtable)), function(i) which(dtable[i, ] == 1))
+}
+
 find.max <- function(dtable, chitable, compte, rmax, maxinter, sc, TT) {
-    ln <- which(dtable==1, arr.ind=TRUE)
-    lo <- list()
-    lo[1:nrow(dtable)] <- 0
-    for (k in 1:nrow(ln)) {lo[[ln[k,1]]]<-append(lo[[ln[k,1]]],ln[k,2])}
-    for (k in 1:nrow(dtable)) {lo[[k]] <- lo[[k]][-1]}
+    lo <- one_positions(dtable)
 	## lo<-lo[-c(1,length(lo))]
 	## for (l in lo) {
 	##     compte <- compte + 1 
@@ -142,12 +144,7 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
     		it<-0
     		listsub<-list()
     		#in boucle
-            ln <- which(dtable==1, arr.ind=TRUE)
-            lnz <- list()
-            lnz[1:nrow(dtable)] <- 0
-    
-            for (k in 1:nrow(ln)) {lnz[[ln[k,1]]]<-append(lnz[[ln[k,1]]],ln[k,2])}
-            for (k in 1:nrow(dtable)) {lnz[[k]] <- lnz[[k]][-1]}
+            lnz <- one_positions(dtable)
     		TT<-sum(dtable)
     
     		while (malcl!=0 & N1>=5 & N2>=5) {
