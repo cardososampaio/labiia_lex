@@ -71,10 +71,11 @@ class CHDAnalysisError(Exception):
     Segue o padrao: o que aconteceu, por que aconteceu, como resolver.
     """
 
-    def __init__(self, what: str, why: str, how: str):
+    def __init__(self, what: str, why: str, how: str, *, category: str = "scientific"):
         self.what = what
         self.why = why
         self.how = how
+        self.category = str(category or "scientific")
         message = f"O que aconteceu: {what}\nPor que aconteceu: {why}\nComo resolver: {how}"
         super().__init__(message)
 
@@ -272,6 +273,8 @@ class CHDAnalysis:
                     self._last_result = result
                     return result
                 except Exception as exc:
+                    if self._is_non_fallback_error(exc):
+                        raise
                     # A missing lexicon makes the aggressive (strict) stopword
                     # filter fail. That is NOT a reason to abandon native Reinert:
                     # retry once with the filter relaxed (still native Reinert,
@@ -378,6 +381,11 @@ class CHDAnalysis:
                 n,
                 target,
             )
+
+    @staticmethod
+    def _is_non_fallback_error(exc: BaseException) -> bool:
+        """Resource/environment/cancellation errors must reach the caller."""
+        return str(getattr(exc, "category", "")) in {"resources", "environment", "cancelled"}
 
     def _can_use_ported_reinert(self, config: Dict[str, Any]) -> bool:
         """Return True when the ported Reinert engine has enough real UCEs to run."""
@@ -1107,12 +1115,14 @@ class CHDAnalysis:
                 what="R nao encontrado no sistema.",
                 why=str(exc),
                 how="Instale o R (4.0+) e verifique se o Rscript esta disponivel no PATH.",
+                category="environment",
             ) from exc
         except RTimeoutError as exc:
             raise CHDAnalysisError(
                 what="Tempo limite excedido na analise CHD.",
                 why=str(exc),
                 how="Tente reduzir o corpus ou aumente o tempo limite.",
+                category="resources",
             ) from exc
         except RExecutionError as exc:
             raise CHDAnalysisError(

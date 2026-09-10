@@ -54,6 +54,25 @@ def test_native_failure_falls_back_to_ported(tmp_path, monkeypatch):
     assert analysis._fallback_via_ported is True
 
 
+@pytest.mark.parametrize("category", ["resources", "environment", "cancelled"])
+def test_operational_native_failure_does_not_fallback(tmp_path, monkeypatch, category):
+    analysis = CHDAnalysis(MagicMock(), tmp_path)
+
+    def boom(cfg):
+        raise CHDAnalysisError(what="operational", why=category, how="retry", category=category)
+
+    monkeypatch.setattr(analysis, "_run_single_pipeline", boom)
+    monkeypatch.setattr(analysis, "_can_use_ported_reinert", lambda cfg: True)
+    monkeypatch.setattr(
+        analysis,
+        "_run_legacy_reinert_pipeline",
+        lambda cfg: pytest.fail("operational failures must not enter the fallback"),
+    )
+    with pytest.raises(CHDAnalysisError) as error:
+        analysis.run({"classif_mode": 1, "nb_classes": 5})
+    assert error.value.category == category
+
+
 def test_clear_error_when_no_path_available(tmp_path, monkeypatch):
     """Native fails and ported is not applicable -> clear error, never hclust."""
     analysis = CHDAnalysis(MagicMock(), tmp_path)
