@@ -194,6 +194,33 @@ def class_term_counts(
     return np.asarray(subset.sum(axis=0)).ravel().astype(float)
 
 
+def class_row_indices(
+    prepared_corpus: PreparedCorpus,
+    class_assignments: Dict[int, int],
+) -> Dict[int, List[int]]:
+    """Group matrix row indices once so profile stages avoid repeated scans."""
+    row_lookup = {int(uce.uce_id): int(uce.row_index) for uce in prepared_corpus.uces}
+    grouped: Dict[int, List[int]] = {}
+    for uce_id, class_id in class_assignments.items():
+        row_index = row_lookup.get(int(uce_id))
+        if row_index is not None:
+            grouped.setdefault(int(class_id), []).append(row_index)
+    for rows in grouped.values():
+        rows.sort()
+    return grouped
+
+
+def class_term_counts_by_class(
+    matrix: sparse.csr_matrix,
+    rows_by_class: Dict[int, Sequence[int]],
+) -> Dict[int, np.ndarray]:
+    """Aggregate each class directly from the CSR matrix in one profile pass."""
+    return {
+        int(class_id): class_term_counts(matrix, rows)
+        for class_id, rows in rows_by_class.items()
+    }
+
+
 def metadata_row_lookup(prepared_corpus: PreparedCorpus) -> Dict[str, List[int]]:
     """Map metadata token to the row indices that carry it."""
     lookup: Dict[str, List[int]] = {}

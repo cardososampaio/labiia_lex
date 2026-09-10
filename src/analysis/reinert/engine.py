@@ -27,7 +27,14 @@ from .models import (
     ReinertRunConfig,
     RepeatedSegmentRow,
 )
-from .preparation import build_lexical_matrix, class_term_counts, metadata_row_lookup, prepare_corpus
+from .preparation import (
+    build_lexical_matrix,
+    class_row_indices,
+    class_term_counts,
+    class_term_counts_by_class,
+    metadata_row_lookup,
+    prepare_corpus,
+)
 from .stages import CHDStageStore
 from ...core.language_profile import get_corpus_language
 from ...core.stopword_policy import corpus_language_scope
@@ -401,14 +408,14 @@ class ReinertEngine:
         self._terms = lexical_matrix.terms
         matrix = lexical_matrix.matrix
         prepared = lexical_matrix.prepared_corpus
-        row_lookup = {uce.uce_id: uce.row_index for uce in prepared.uces}
         total_rows = int(matrix.shape[0])
         total_term_presence = np.asarray(matrix.sum(axis=0)).ravel().astype(float)
+        rows_by_class = class_row_indices(prepared, class_assignments)
+        counts_by_class = class_term_counts_by_class(matrix, rows_by_class)
         profiles: Dict[int, List[ProfileRow]] = {}
 
         for class_id, class_size in class_sizes.items():
-            row_indices = [row_lookup[uce_id] for uce_id, cid in class_assignments.items() if cid == class_id]
-            class_counts = class_term_counts(matrix, row_indices)
+            class_counts = counts_by_class.get(class_id, np.zeros(matrix.shape[1], dtype=float))
             class_rows: List[ProfileRow] = []
             for term, present_in_class, present_total in zip(self._terms, class_counts.tolist(), total_term_presence.tolist()):
                 signed = self._signed_chi2(
@@ -528,15 +535,10 @@ class ReinertEngine:
             return None
 
         prepared = lexical_matrix.prepared_corpus
-        row_lookup = {uce.uce_id: uce.row_index for uce in prepared.uces}
         class_ids = sorted(class_sizes.keys())
-        class_rows = [
-            class_term_counts(
-                lexical_matrix.matrix,
-                [row_lookup[uce_id] for uce_id, cid in class_assignments.items() if cid == class_id],
-            )
-            for class_id in class_ids
-        ]
+        rows_by_class = class_row_indices(prepared, class_assignments)
+        counts_by_class = class_term_counts_by_class(lexical_matrix.matrix, rows_by_class)
+        class_rows = [counts_by_class.get(class_id, np.zeros(lexical_matrix.matrix.shape[1], dtype=float)) for class_id in class_ids]
         table = np.vstack(class_rows)
         row_coords, col_coords, singular_values = correspondence_analysis(table, n_components=2)
         if row_coords.shape[1] < 2:
