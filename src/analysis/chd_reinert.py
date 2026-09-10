@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from collections import Counter
@@ -127,9 +128,16 @@ class CHDAnalysis:
         "nb_per_class": 80,
         "max_words": 600,
         "use_ported_reinert": True,
+        "timeout_seconds": 600,
     }
 
-    def __init__(self, corpus: Corpus, output_dir: Path, r_executor: Optional[RExecutor] = None):
+    def __init__(
+        self,
+        corpus: Corpus,
+        output_dir: Path,
+        r_executor: Optional[RExecutor] = None,
+        progress_callback: Optional[Any] = None,
+    ):
         self.corpus = corpus
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -137,6 +145,7 @@ class CHDAnalysis:
         self.processor = TextProcessor(corpus)
         self.script_generator = RScriptGenerator()
         self.r_executor = r_executor or RExecutor()
+        self.progress_callback = progress_callback
         self._logger = get_logger(__name__)
 
         self._last_result: Optional[CHDResult] = None
@@ -148,6 +157,25 @@ class CHDAnalysis:
         # True when the result came from the ported Reinert engine because the
         # native R pipeline failed — surfaced in the manifest for transparency.
         self._fallback_via_ported: bool = False
+
+    def _emit_progress(self, value: int, message: str) -> None:
+        callback = self.progress_callback
+        if callback is None:
+            return
+        try:
+            callback(max(0, min(100, int(value))), str(message))
+        except Exception:
+            self._logger.debug("CHD progress callback failed", exc_info=True)
+
+    def _resolve_timeout(self, params: Dict[str, Any] | None = None) -> float:
+        raw = (params or {}).get("timeout_seconds", self.DEFAULT_PARAMS["timeout_seconds"])
+        try:
+            timeout = float(raw)
+        except (TypeError, ValueError):
+            timeout = float(self.DEFAULT_PARAMS["timeout_seconds"])
+        if not math.isfinite(timeout) or timeout <= 0:
+            timeout = float(self.DEFAULT_PARAMS["timeout_seconds"])
+        return timeout
 
     def _apply_adaptive_active_terms(self, config: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -544,13 +572,17 @@ class CHDAnalysis:
 
     def _run_single_pipeline(self, config: Dict[str, Any]) -> CHDResult:
         """Run one CHD script execution (native or legacy depending on config)."""
+        self._emit_progress(10, "Preparando dados CHD")
         # Drop any IRaMuTeQ artifacts from a previous attempt so this run's
         # freshly written n1/Contout/AFC cannot be mixed with stale files.
         self._clear_stale_iramuteq_artifacts()
         files = self._prepare_data(config)
+        self._emit_progress(30, "Validando matriz CHD")
         self._validate_native_chd_inputs(files, config)
         script_path = self._generate_script(files, config)
-        self._execute_script(script_path)
+        self._emit_progress(45, "Executando CHD no R")
+        self._execute_script(script_path, timeout=self._resolve_timeout(config))
+        self._emit_progress(80, "Lendo resultados CHD")
         return self._parse_results(config)
 
     def _run_native_chd(self, config: Dict[str, Any], classif_mode: int) -> CHDResult:
@@ -591,6 +623,7 @@ class CHDAnalysis:
         # Double mode runs R in double_a/ and double_b/ subdirs; n1/Contout are
         # rebuilt in the main output_dir. Clear stale family artifacts first.
         self._clear_stale_iramuteq_artifacts()
+        self._emit_progress(10, "Preparando classificação dupla")
         strict_mode = bool(params.get("strict_iramuteq_clone", True))
         min_freq = int(params.get("min_freq", 2))
         active_only = bool(params.get("active_only", True))
@@ -660,12 +693,14 @@ class CHDAnalysis:
             params=params,
             graph_name="dendrogramme_a.png",
         )
+        self._emit_progress(55, "Primeira classificação dupla concluída")
         self._execute_chd_for_processor(
             processor=processor_b,
             run_dir=run_b_dir,
             params=params,
             graph_name="dendrogramme_b.png",
         )
+        self._emit_progress(75, "Segunda classificação dupla concluída")
 
         assignment_a = self._read_assignment_map(
             run_dir=run_a_dir,
@@ -814,7 +849,7 @@ class CHDAnalysis:
             script_params,
             run_dir / "chd_script.R",
         )
-        self._execute_script(script_path)
+        self._execute_script(script_path, timeout=self._resolve_timeout(params))
 
     @staticmethod
     def _read_assignment_map(run_dir: Path, doc_ids: List[int]) -> Dict[int, int]:
@@ -1102,13 +1137,13 @@ class CHDAnalysis:
             self.output_dir / "chd_script.R",
         )
 
-    def _execute_script(self, script_path: Path) -> None:
+    def _execute_script(self, script_path: Path, *, timeout: float | None = None) -> None:
         """Executa script R de analise CHD."""
         try:
             self.r_executor.execute(
                 script_path=str(script_path),
                 working_dir=str(self.output_dir),
-                timeout=600,
+                timeout=self._resolve_timeout({"timeout_seconds": timeout}) if timeout is not None else self._resolve_timeout(),
             )
         except RNotFoundError as exc:
             raise CHDAnalysisError(
@@ -1963,7 +1998,7 @@ class CHDAnalysis:
             script_params,
             self.output_dir / "chd_reinert_profiles.R",
         )
-        self._execute_script(script_path)
+        self._execute_script(script_path, timeout=self._resolve_timeout(params))
 
         # The R AFC plot guards each PlotAfc2dCoul in tryCatch and, on failure,
         # leaves a BLANK PNG plus an afc2dXl_error.txt marker. Surface that as a
@@ -2608,7 +2643,7 @@ class CHDAnalysis:
 
             script_path = self.output_dir / "chd_enhanced_dendro.R"
             script_path.write_text(script_content, encoding="utf-8")
-            self._execute_script(script_path)
+            self._execute_script(script_path, timeout=self._resolve_timeout(params))
 
             result_path = self.output_dir / graph_out
             if result_path.exists():
@@ -2805,7 +2840,9 @@ if (file.exists(matrix_file)) {{
                     'min_visible_words': int(params.get('min_visible_words', self.DEFAULT_PARAMS.get('min_visible_words', 80))),
                 }
                 
-                success, stdout, _ = viz.bridge.execute_script('afc_plot.R', args)
+                success, stdout, _ = viz.bridge.execute_script(
+                    'afc_plot.R', args, timeout=self._resolve_timeout(params)
+                )
                 if not success:
                     self._logger.warning(f"RVisualizer AFC plot failed: {stdout}")
                 else:
