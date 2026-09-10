@@ -207,20 +207,30 @@ class ReinertEngine:
         subset = matrix[np.asarray(list(row_indices), dtype=int)]
         if subset.shape[1] == 0:
             return None
-        row_coords, _col_coords, singular_values = correspondence_analysis(subset, n_components=1)
+        row_coords, _col_coords, singular_values = correspondence_analysis(
+            subset,
+            n_components=1,
+            method=self.config.ca_method,
+            max_dense_cells=self.config.ca_max_dense_cells,
+            random_state=self.config.random_state,
+        )
         if row_coords.shape[1] == 0 or singular_values.size == 0:
             return None
 
         order = np.argsort(row_coords[:, 0], kind="mergesort")
         ordered_rows = np.asarray(list(row_indices), dtype=int)[order]
-        ordered_matrix = np.asarray(subset[order].toarray(), dtype=float)
-        prefix = np.cumsum(ordered_matrix, axis=0)
-        total_counts = prefix[-1]
+        ordered_matrix = subset[order].tocsr().astype(float)
+        total_counts = np.asarray(ordered_matrix.sum(axis=0)).ravel()
 
         best_cut = None
         best_chi2 = None
-        for cut in range(self.config.min_child_size - 1, len(ordered_rows) - self.config.min_child_size):
-            left_counts = prefix[cut]
+        left_counts = np.zeros(ordered_matrix.shape[1], dtype=float)
+        for cut in range(0, len(ordered_rows) - self.config.min_child_size):
+            row = ordered_matrix.getrow(cut)
+            if row.nnz:
+                left_counts[row.indices] += row.data
+            if cut < self.config.min_child_size - 1:
+                continue
             right_counts = total_counts - left_counts
             chi2_value = self._global_split_chi2(left_counts, right_counts)
             if chi2_value is None:
@@ -239,8 +249,8 @@ class ReinertEngine:
 
         left_rows = ordered_rows[membership].tolist()
         right_rows = ordered_rows[~membership].tolist()
-        left_counts = ordered_matrix[membership].sum(axis=0)
-        right_counts = ordered_matrix[~membership].sum(axis=0)
+        left_counts = self._sum_selected_rows(ordered_matrix, membership)
+        right_counts = self._sum_selected_rows(ordered_matrix, ~membership)
         left_terms = self._characteristic_terms(terms, left_counts, int(membership.sum()), right_counts, int((~membership).sum()), sign="+")
         right_terms = self._characteristic_terms(terms, left_counts, int(membership.sum()), right_counts, int((~membership).sum()), sign="-")
         if len(left_terms) < int(self.config.min_characteristic_terms):
@@ -272,13 +282,13 @@ class ReinertEngine:
             "right_terms": right_terms[:10],
         }
 
-    def _refine_membership(self, ordered_matrix: np.ndarray, membership: np.ndarray) -> np.ndarray:
+    def _refine_membership(self, ordered_matrix: sparse.spmatrix | np.ndarray, membership: np.ndarray) -> np.ndarray:
         current = membership.copy()
         improved = True
         while improved:
             improved = False
-            left_counts = ordered_matrix[current].sum(axis=0)
-            right_counts = ordered_matrix[~current].sum(axis=0)
+            left_counts = self._sum_selected_rows(ordered_matrix, current)
+            right_counts = self._sum_selected_rows(ordered_matrix, ~current)
             current_score = self._global_split_chi2(left_counts, right_counts) or 0.0
 
             for idx in range(len(current)):
@@ -288,8 +298,8 @@ class ReinertEngine:
                     continue
                 trial = current.copy()
                 trial[idx] = not trial[idx]
-                trial_left = ordered_matrix[trial].sum(axis=0)
-                trial_right = ordered_matrix[~trial].sum(axis=0)
+                trial_left = self._sum_selected_rows(ordered_matrix, trial)
+                trial_right = self._sum_selected_rows(ordered_matrix, ~trial)
                 trial_score = self._global_split_chi2(trial_left, trial_right)
                 if trial_score is None:
                     continue
@@ -298,6 +308,12 @@ class ReinertEngine:
                     improved = True
                     break
         return current
+
+    @staticmethod
+    def _sum_selected_rows(matrix: sparse.spmatrix | np.ndarray, mask: np.ndarray) -> np.ndarray:
+        """Sum selected rows while preserving CSR sparsity for CHD splits."""
+        selected = matrix[mask]
+        return np.asarray(selected.sum(axis=0)).ravel().astype(float)
 
     @staticmethod
     def _global_split_chi2(left_counts: np.ndarray, right_counts: np.ndarray) -> Optional[float]:
@@ -539,8 +555,14 @@ class ReinertEngine:
         rows_by_class = class_row_indices(prepared, class_assignments)
         counts_by_class = class_term_counts_by_class(lexical_matrix.matrix, rows_by_class)
         class_rows = [counts_by_class.get(class_id, np.zeros(lexical_matrix.matrix.shape[1], dtype=float)) for class_id in class_ids]
-        table = np.vstack(class_rows)
-        row_coords, col_coords, singular_values = correspondence_analysis(table, n_components=2)
+        table = sparse.vstack([sparse.csr_matrix(row) for row in class_rows], format="csr")
+        row_coords, col_coords, singular_values = correspondence_analysis(
+            table,
+            n_components=2,
+            method=self.config.ca_method,
+            max_dense_cells=self.config.ca_max_dense_cells,
+            random_state=self.config.random_state,
+        )
         if row_coords.shape[1] < 2:
             row_coords = _pad_columns(row_coords, 2)
         if col_coords.shape[1] < 2:
