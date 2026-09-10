@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from ...core.corpus import Corpus
-from .models import SimilitudeConfig, SimilitudeResult
+from .models import BoundedSimilitudeMatrix, SimilitudeConfig, SimilitudeResult
 from .matrix import build_similitude_matrix
 from .graph import build_graph
 from .visualization import render_similitude

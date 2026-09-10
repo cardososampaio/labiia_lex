@@ -22,7 +22,7 @@ try:
 except ImportError:
     binomtest = None  # binomial index unavailable
 
-from .models import ContingencyTables, SimilitudeMatrix
+from .models import BoundedSimilitudeMatrix, ContingencyTables, SimilitudeMatrix
 
 import logging
 
@@ -500,7 +500,8 @@ def build_similitude_matrix(
     stopword_policy: str = "aggressive_pt",
     selected_words: Optional[List[str]] = None,
     max_terms: int = 0,
-) -> SimilitudeMatrix:
+    materialize: bool = True,
+) -> SimilitudeMatrix | BoundedSimilitudeMatrix:
     """
     Build the complete association matrix for similitude analysis.
 
@@ -611,6 +612,17 @@ def build_similitude_matrix(
 
     # Term frequencies (from binary matrix: how many UCEs each term appears in)
     term_frequencies = np.asarray(binary_matrix.sum(axis=0)).ravel().astype(np.float64)
+
+    if not materialize:
+        return BoundedSimilitudeMatrix(
+            vocabulary=vocabulary,
+            term_frequencies=term_frequencies,
+            coefficient_name=coefficient,
+            binary_matrix=binary_matrix,
+            n_uces=binary_matrix.shape[0],
+            n_terms=len(vocabulary),
+            dropped_tokens=dropped_tokens,
+        )
 
     # Compute contingency
     contingency = compute_contingency(binary_matrix)

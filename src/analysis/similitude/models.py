@@ -103,6 +103,44 @@ class SimilitudeMatrix:
     dropped_tokens: List[Dict[str, Any]] = field(default_factory=list)
 
 
+@dataclass
+class BoundedSimilitudeMatrix:
+    """Streaming matrix contract for vocabularies too large for square RAM.
+
+    The UCE x term input remains sparse.  Association rows are computed on
+    demand by :func:`iter_association_blocks`; no contingency or association
+    square is retained in this object.
+    """
+
+    vocabulary: List[str]
+    term_frequencies: np.ndarray
+    coefficient_name: str
+    binary_matrix: sparse.csr_matrix
+    n_uces: int
+    n_terms: int
+    dropped_tokens: List[Dict[str, Any]] = field(default_factory=list)
+
+    def iter_association_blocks(self, *, block_size: int = 256):
+        from .matrix import iter_association_blocks
+
+        return iter_association_blocks(
+            self.binary_matrix,
+            coefficient=self.coefficient_name,
+            block_size=block_size,
+        )
+
+    def write_association_csv(self, path: str | Path, *, block_size: int = 256) -> None:
+        from .matrix import write_association_matrix_csv
+
+        write_association_matrix_csv(
+            str(path),
+            self.vocabulary,
+            self.binary_matrix,
+            coefficient=self.coefficient_name,
+            block_size=block_size,
+        )
+
+
 # ---------------------------------------------------------------------------
 # Layer 2 outputs: Graph
 # ---------------------------------------------------------------------------

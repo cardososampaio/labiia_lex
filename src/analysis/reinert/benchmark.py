@@ -108,6 +108,40 @@ def compare_reinert_manifests(
     }
 
 
+def validate_reinert_parity(
+    reference_manifest: str | Path,
+    candidate_manifest: str | Path,
+    *,
+    min_assignment_ari: float = 0.99,
+    min_assignment_nmi: float = 0.99,
+    min_term_overlap: float = 0.90,
+    top_n_terms: int = 20,
+) -> Dict[str, Any]:
+    """Apply explicit parity gates to two canonical CHD manifests."""
+
+    comparison = compare_reinert_manifests(
+        reference_manifest,
+        candidate_manifest,
+        top_n_terms=top_n_terms,
+    )
+    gates = {
+        "assignment_ari": float(comparison["assignment_ari"]) >= float(min_assignment_ari),
+        "assignment_nmi": float(comparison["assignment_nmi"]) >= float(min_assignment_nmi),
+        "term_overlap_macro_jaccard": float(comparison["term_overlap_macro_jaccard"]) >= float(min_term_overlap),
+    }
+    return {
+        "ok": bool(all(gates.values())),
+        "gates": gates,
+        "thresholds": {
+            "min_assignment_ari": float(min_assignment_ari),
+            "min_assignment_nmi": float(min_assignment_nmi),
+            "min_term_overlap": float(min_term_overlap),
+            "top_n_terms": int(top_n_terms),
+        },
+        "comparison": comparison,
+    }
+
+
 def _load_manifest_bundle(path_like: str | Path) -> Dict[str, Any]:
     manifest_path = _resolve_manifest_path(path_like)
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -118,8 +152,8 @@ def _load_manifest_bundle(path_like: str | Path) -> Dict[str, Any]:
     if not isinstance(files, dict):
         raise ValueError(f"Manifest sem seção 'files': {manifest_path}")
 
-    assignments_path = _resolve_existing_path(files.get("class_assignments"))
-    term_profiles_path = _resolve_existing_path(files.get("profiles_terms"))
+    assignments_path = _resolve_existing_path(files.get("class_assignments"), base_dir=manifest_path.parent)
+    term_profiles_path = _resolve_existing_path(files.get("profiles_terms"), base_dir=manifest_path.parent)
     if assignments_path is None:
         raise FileNotFoundError(f"class_assignments não encontrado para {manifest_path}")
     if term_profiles_path is None:
@@ -140,13 +174,15 @@ def _resolve_manifest_path(path_like: str | Path) -> Path:
     return manifest_path
 
 
-def _resolve_existing_path(path_like: Any) -> Optional[Path]:
+def _resolve_existing_path(path_like: Any, *, base_dir: Path | None = None) -> Optional[Path]:
     if not path_like:
         return None
     try:
         path = Path(str(path_like))
     except Exception:
         return None
+    if not path.is_absolute() and base_dir is not None:
+        path = base_dir / path
     if path.exists() and path.is_file():
         return path
     return None

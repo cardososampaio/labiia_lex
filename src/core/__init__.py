@@ -88,6 +88,20 @@ from .matrix_cache import (
     MatrixCache,
     MatrixCacheEntry,
 )
+from .artifact_manifest import (
+    ArtifactSpec,
+    create_manifest,
+    recover_missing_artifacts,
+    validate_manifest,
+)
+from .pagination import Page, iter_pages, page
+from .dependency_manifest import (
+    build_dependency_snapshot,
+    compare_dependency_snapshots,
+    package_name,
+)
+from .resource_lifecycle import close_matplotlib_figure, close_quietly, managed_resource
+from .analysis_capabilities import AnalysisCapability, active_capabilities, capability_for, capability_manifest
 
 __all__ = [
     # Corpus
@@ -148,4 +162,22 @@ __all__ = [
     # Matrix cache
     'MatrixCache',
     'MatrixCacheEntry',
+    # Artifact manifests and bounded UI helpers
+    'ArtifactSpec',
+    'create_manifest',
+    'recover_missing_artifacts',
+    'validate_manifest',
+    'Page',
+    'page',
+    'iter_pages',
+    'build_dependency_snapshot',
+    'compare_dependency_snapshots',
+    'package_name',
+    'close_matplotlib_figure',
+    'close_quietly',
+    'managed_resource',
+    'AnalysisCapability',
+    'active_capabilities',
+    'capability_for',
+    'capability_manifest',
 ]
