@@ -81,4 +81,3 @@ if TYPE_CHECKING:
     from .dependency_manifest import build_dependency_snapshot, compare_dependency_snapshots, package_name
     from .resource_lifecycle import close_matplotlib_figure, close_quietly, managed_resource
     from .analysis_capabilities import AnalysisCapability, active_capabilities, capability_for, capability_manifest
-

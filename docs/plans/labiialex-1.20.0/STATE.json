@@ -2026,14 +2026,14 @@
       "status": "integrada",
       "review": {
         "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
-        "commit": "FINAL",
+        "commit": "2d92dc3",
         "evidence": [
           "reports/E091.md",
           "installer/manifests/resources_integrity.json",
           "tests/test_gephi_engine.py"
         ]
       },
-      "commit": "FINAL",
+      "commit": "2d92dc3",
       "evidence": [
         "reports/E091.md",
         "installer/manifests/resources_integrity.json",
@@ -2053,13 +2053,13 @@
       "status": "integrada",
       "review": {
         "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
-        "commit": "FINAL",
+        "commit": "2d92dc3",
         "evidence": [
           "reports/E092.md",
           "tests/test_installer_runtime_contract.py"
         ]
       },
-      "commit": "FINAL",
+      "commit": "2d92dc3",
       "evidence": [
         "reports/E092.md",
         "tests/test_installer_runtime_contract.py"
@@ -2078,13 +2078,13 @@
       "status": "integrada",
       "review": {
         "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
-        "commit": "FINAL",
+        "commit": "2d92dc3",
         "evidence": [
           "reports/E093.md",
           "tests"
         ]
       },
-      "commit": "FINAL",
+      "commit": "2d92dc3",
       "evidence": [
         "reports/E093.md",
         "tests"
@@ -2103,13 +2103,13 @@
       "status": "integrada",
       "review": {
         "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
-        "commit": "FINAL",
+        "commit": "2d92dc3",
         "evidence": [
           "reports/E094.md",
           "evidence/E094-import-release.json"
         ]
       },
-      "commit": "FINAL",
+      "commit": "2d92dc3",
       "evidence": [
         "reports/E094.md",
         "evidence/E094-import-release.json"
@@ -2128,13 +2128,13 @@
       "status": "integrada",
       "review": {
         "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
-        "commit": "FINAL",
+        "commit": "2d92dc3",
         "evidence": [
           "reports/E095.md",
           "evidence/E095-self-test.json"
         ]
       },
-      "commit": "FINAL",
+      "commit": "2d92dc3",
       "evidence": [
         "reports/E095.md",
         "evidence/E095-self-test.json"
@@ -2153,14 +2153,14 @@
       "status": "integrada",
       "review": {
         "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
-        "commit": "FINAL",
+        "commit": "2d92dc3",
         "evidence": [
           "reports/E096.md",
           "HANDOFF.md",
           "STATE.json"
         ]
       },
-      "commit": "FINAL",
+      "commit": "2d92dc3",
       "evidence": [
         "reports/E096.md",
         "HANDOFF.md",
