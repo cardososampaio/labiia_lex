@@ -140,19 +140,21 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
 ###################################################################
         if (exists(".lexi_phase_start", inherits=TRUE)) .lexi_phase_start("reallocation")
         if (!mode.patate) {
-    		malcl<-1000000000000
-    		it<-0
-    		listsub<-list()
+			malcl<-1000000000000
+			it<-0
+			listsub<-list()
     		#in boucle
             lnz <- one_positions(dtable)
     		TT<-sum(dtable)
     
-    		while (malcl!=0 & N1>=5 & N2>=5) {
-    			it<-it+1
-    			listsub[[it]]<-vector()
+			while (malcl!=0 & N1>=5 & N2>=5) {
+				it<-it+1
+				listsub[[it]]<-integer(nrow(dtable))
+				sub_n <- 0L
                 txt <- paste('nombre iteration', it)
-    			#pp('nombre iteration',it)
-    			vdelta<-vector()
+				#pp('nombre iteration',it)
+				vdelta<-integer(nrow(dtable))
+				vdelta_n <- 0L
     			#dtable[,'cl']<-cl
     			t1<-dtable[which(cl[,1]==clnb),]#[,-ncol(dtable)]
     			t2<-dtable[which(cl[,1]==clnb+1),]#[,-ncol(dtable)]
@@ -202,29 +204,29 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
     						interori<-interswitch
     						if(cl[compte]==clnb){
     							#sc1<-chtable[1,]
-    							#sc2<-chtable[2,]
-    							cl[compte]<-clnb+1
-    							listsub[[it]]<-append(listsub[[it]],compte)
-    						} else {
+							#sc2<-chtable[2,]
+							cl[compte]<-clnb+1
+							sub_n <- sub_n + 1L
+							listsub[[it]][sub_n] <- compte
+						} else {
     							#sc1<-chtable[1,]
-    							#sc2<-chtable[2,]
-    							cl[compte]<-clnb
-    							listsub[[it]]<-append(listsub[[it]],compte)
-    						}
-    						vdelta<-append(vdelta,compte)
+							#sc2<-chtable[2,]
+							cl[compte]<-clnb
+							sub_n <- sub_n + 1L
+							listsub[[it]][sub_n] <- compte
+						}
+						vdelta_n <- vdelta_n + 1L
+						vdelta[vdelta_n] <- compte
                         } else {
                             chtable<-chi.in
     					}
-                   }
-    #			for (val in vdelta) {
-    #				if (cl[val]==clnb) {
-    #					cl[val]<-clnb+1
-    #					listsub[[it]]<-append(listsub[[it]],val)
-    #					}else {
-    #					cl[val]<-clnb
-    #					listsub[[it]]<-append(listsub[[it]],val)
-    #				}
-    #			}
+				}
+				if (sub_n > 0L) {
+					listsub[[it]] <- listsub[[it]][seq_len(sub_n)]
+				} else {
+					listsub[[it]] <- logical(0)
+				}
+				if (vdelta_n > 0L) vdelta <- vdelta[seq_len(vdelta_n)] else vdelta <- integer(0)
     			print('###################################')
     			print('longueur < 0')
     			malcl<-length(vdelta)
