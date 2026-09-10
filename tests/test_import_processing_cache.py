@@ -112,3 +112,37 @@ def test_import_processing_cache_keys_include_multiword_phase2_options(tmp_path,
             stopwords=[],
             pipeline_hash="abc",
         ) != key_base
+
+
+def test_extraction_stage_key_is_independent_of_preparation_options(tmp_path, monkeypatch):
+    from src.core.import_processing_cache import ImportProcessingCache
+
+    monkeypatch.setattr(
+        "src.core.import_processing_cache.PathManager.user_data_dir",
+        lambda: tmp_path,
+    )
+
+    source = tmp_path / "sample.txt"
+    source.write_text("Texto de teste", encoding="utf-8")
+    cache = ImportProcessingCache()
+
+    extraction_a = cache.build_extraction_key(source_paths=[source], mode="traditional")
+    extraction_b = cache.build_extraction_key(source_paths=[source], mode="traditional")
+    assert extraction_a == extraction_b
+
+    preparation_a = cache.build_preparation_key(
+        source_paths=[source],
+        mode="traditional",
+        options={"lowercase": False},
+        stopwords=[],
+        pipeline_hash="pipeline-v1",
+    )
+    preparation_b = cache.build_preparation_key(
+        source_paths=[source],
+        mode="traditional",
+        options={"lowercase": True},
+        stopwords=[],
+        pipeline_hash="pipeline-v1",
+    )
+    assert preparation_a != preparation_b
+    assert extraction_a != preparation_a

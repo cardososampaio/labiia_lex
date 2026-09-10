@@ -1038,28 +1038,30 @@ class ImportDialog(ctk.CTkToplevel):
                 "detect_bigrams": False,
                 "aggressive_noise_filter": True,
             }
-            cache_key = cache.build_key(
+            pipeline_hash = (
+                pipeline.script_hash()
+                if hasattr(pipeline, "script_hash")
+                else pipeline.__class__.__name__
+            )
+            extraction_key = cache.build_extraction_key(
+                source_paths=source_paths,
+                mode=selected_mode,
+            )
+            preparation_key = cache.build_preparation_key(
                 source_paths=source_paths,
                 mode=selected_mode,
                 options=phase1_options,
                 stopwords=extra_stopwords,
-                pipeline_hash=(
-                    pipeline.script_hash()
-                    if hasattr(pipeline, "script_hash")
-                    else pipeline.__class__.__name__
-                ),
+                pipeline_hash=pipeline_hash,
             )
-            cached_payload = cache.get(cache_key)
+            extraction_payload = cache.get(extraction_key)
 
-            if cached_payload is not None:
-                _progress_callback(0.80, "Carregando importação do cache...")
-                extracted_text = str(cached_payload.get("extracted_text", "") or "")
-                source_text = str(cached_payload.get("source_text", "") or "")
-                cleaned_text = str(cached_payload.get("prepared_text", "") or "")
-                preview_full = str(cached_payload.get("preview_text", "") or cleaned_text)
-                bigram_candidates = []
-                import_metadata = dict(cached_payload.get("metadata", {}) or {})
-                import_metadata["cache_hit"] = True
+            if extraction_payload is not None:
+                _progress_callback(0.55, "Carregando extração do cache...")
+                extracted_text = str(extraction_payload.get("extracted_text", "") or "")
+                source_text = str(extraction_payload.get("source_text", "") or "")
+                import_metadata = dict(extraction_payload.get("metadata", {}) or {})
+                import_metadata["extraction_cache_hit"] = True
             else:
                 if self._source_mode == "file" and len(self._file_paths) > 1:
                     extracted_text, import_metadata, multi_warnings = self._build_multi_file_collection(
@@ -1095,6 +1097,25 @@ class ImportDialog(ctk.CTkToplevel):
                 else:
                     source_text = self._build_traditional_collection_text(extracted_text, import_metadata)
 
+                import_metadata["extraction_cache_hit"] = False
+                cache.put(
+                    extraction_key,
+                    {
+                        "extracted_text": extracted_text,
+                        "source_text": source_text,
+                        "metadata": import_metadata,
+                    },
+                )
+
+            prepared_payload = cache.get(preparation_key)
+            if prepared_payload is not None:
+                _progress_callback(0.80, "Carregando preparação do cache...")
+                cleaned_text = str(prepared_payload.get("prepared_text", "") or "")
+                preview_full = str(prepared_payload.get("preview_text", "") or cleaned_text)
+                bigram_candidates = []
+                import_metadata.update(dict(prepared_payload.get("metadata", {}) or {}))
+                import_metadata["preparation_cache_hit"] = True
+            else:
                 _progress_callback(0.93, "Executando pipeline textual em R...")
                 pipeline_result = pipeline.run(
                     text=source_text,
@@ -1113,17 +1134,22 @@ class ImportDialog(ctk.CTkToplevel):
                 cleaned_text = pipeline_result.prepared_text
                 preview_full = pipeline_result.preview_text or cleaned_text
                 bigram_candidates = []
-                import_metadata["cache_hit"] = False
+                import_metadata["preparation_cache_hit"] = False
                 cache.put(
-                    cache_key,
+                    preparation_key,
                     {
-                        "extracted_text": extracted_text,
-                        "source_text": source_text,
                         "prepared_text": cleaned_text,
                         "preview_text": preview_full,
-                        "metadata": import_metadata,
+                        "metadata": {
+                            "r_pipeline_diagnostics": dict(pipeline_result.diagnostics or {}),
+                        },
                     },
                 )
+
+            import_metadata["cache_hit"] = bool(
+                import_metadata.get("extraction_cache_hit")
+                or import_metadata.get("preparation_cache_hit")
+            )
 
             import_metadata["r_pipeline_source_text"] = source_text
             import_metadata["r_pipeline_prepared_text"] = cleaned_text

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional, Sequence
@@ -30,9 +32,19 @@ class ImportProcessingCache:
         options: Dict[str, Any],
         stopwords: Sequence[str],
         pipeline_hash: str,
+        stage: str = "preparation",
     ) -> str:
+        """Build a deterministic key for one cache stage.
+
+        Extraction and preparation deliberately use different stages.  A
+        preparation option may change without invalidating the extracted
+        source payload, while a source or mode change invalidates both.
+        ``stage`` defaults to ``preparation`` for compatibility with callers
+        from the first cache implementation.
+        """
         payload = {
             "schema": self.SCHEMA_VERSION,
+            "stage": str(stage or "preparation"),
             "sources": [self._file_signature(Path(path)) for path in source_paths],
             "mode": str(mode or ""),
             "options": self._stable(options),
@@ -41,6 +53,41 @@ class ImportProcessingCache:
         }
         raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def build_extraction_key(
+        self,
+        *,
+        source_paths: Sequence[Path],
+        mode: str,
+    ) -> str:
+        """Return a key that depends only on source identity and import mode."""
+        return self.build_key(
+            source_paths=source_paths,
+            mode=mode,
+            options={},
+            stopwords=(),
+            pipeline_hash="",
+            stage="extraction",
+        )
+
+    def build_preparation_key(
+        self,
+        *,
+        source_paths: Sequence[Path],
+        mode: str,
+        options: Dict[str, Any],
+        stopwords: Sequence[str],
+        pipeline_hash: str,
+    ) -> str:
+        """Return a key for a prepared representation of an extraction."""
+        return self.build_key(
+            source_paths=source_paths,
+            mode=mode,
+            options=options,
+            stopwords=stopwords,
+            pipeline_hash=pipeline_hash,
+            stage="preparation",
+        )
 
     def get(self, key: str) -> Optional[Dict[str, Any]]:
         path = self._entry_path(key)
@@ -57,7 +104,7 @@ class ImportProcessingCache:
             return None
         data["last_accessed_at"] = time.time()
         try:
-            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            self._write_atomic(path, data)
         except OSError:
             pass
         return payload
@@ -70,8 +117,28 @@ class ImportProcessingCache:
             "payload": payload,
         }
         path = self._entry_path(key)
-        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self._write_atomic(path, data)
         self.prune()
+
+    @staticmethod
+    def _write_atomic(path: Path, data: Dict[str, Any]) -> None:
+        """Publish one JSON entry atomically in the cache directory."""
+        encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        fd, temp_name = tempfile.mkstemp(
+            prefix=f".{path.stem}.", suffix=".tmp", dir=str(path.parent)
+        )
+        temp_path = Path(temp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+                handle.write(encoded)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_path, path)
+        finally:
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def clear(self) -> None:
         for path in self.cache_dir.glob("*.json"):
