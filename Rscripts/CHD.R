@@ -69,6 +69,7 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
 	listcol <- list()
 	listmere <- list()
 	list_fille <- list()
+	if (exists(".lexi_phase_start", inherits=TRUE)) .lexi_phase_start("division_search")
 	print('vire colonnes vides en entree')#FIXME : il ne doit pas y avoir de colonnes vides en entree !!
 	sdt<-colSums(dtable)
 	if (min(sdt)==0)
@@ -135,6 +136,7 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
 ###################################################################
 #                  reclassement des individus                     #
 ###################################################################
+        if (exists(".lexi_phase_start", inherits=TRUE)) .lexi_phase_start("reallocation")
         if (!mode.patate) {
     		malcl<-1000000000000
     		it<-0
@@ -239,6 +241,7 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
     			print('###################################')
     		}
         }
+        if (exists(".lexi_phase_end", inherits=TRUE)) .lexi_phase_end("reallocation")
 		#dtable<-cbind(dtable,'cl'=as.vector(cl))
         #dtable[,'cl'] <-as.vector(cl)
 #######################################################################
@@ -401,6 +404,7 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
 			}
 #		}
 	}
+	if (exists(".lexi_phase_end", inherits=TRUE)) .lexi_phase_end("division_search")
 #	sink()
 	res <- list(n1 = dout, list_mere = listmere, list_fille = list_fille)
 	res
