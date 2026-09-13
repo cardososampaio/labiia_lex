@@ -971,8 +971,11 @@ class Corpus:
                 clauses.append("forme_id = ?")
                 params.append(normalized_forme)
             if normalized_uce is None and normalized_forme is None:
-                clauses.append("(uce_id > ? OR (uce_id = ? AND forme_id > ?))")
-                params.extend([last_uce, last_uce, last_forme])
+                # SQLite uses a SEARCH on the (uce_id, forme_id) index for the
+                # row-value form; the expanded OR predicate only produced a
+                # full SCAN. Rows and order are identical (D4 adjudication).
+                clauses.append("(uce_id, forme_id) > (?, ?)")
+                params.extend([last_uce, last_forme])
             elif normalized_uce is None:
                 clauses.append("(uce_id > ?)")
                 params.append(last_uce)
