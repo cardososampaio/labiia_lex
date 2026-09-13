@@ -275,8 +275,30 @@ def _render_with_r(
             )
 
             if result.returncode != 0:
-                log.warning("R script failed (exit %d): %s", result.returncode, result.stderr[:500])
-                return None
+                # R/igraph can terminate with a Windows finalisation fault
+                # after the PNG was fully written; accept only when the raw
+                # artifact exists and stderr carries no real R error.
+                from ...core.r_exit_policy import classify_r_exit
+
+                accepted, reason = classify_r_exit(
+                    return_code=result.returncode,
+                    stdout=result.stdout or "",
+                    stderr=result.stderr or "",
+                    expected_artifact=lambda: (
+                        raw_output.is_file() and raw_output.stat().st_size > 0
+                    ),
+                    success_sentinel="OK",
+                    script_path=str(script_path),
+                )
+                if accepted:
+                    log.warning("Resultado R aceito com aviso: %s", reason)
+                else:
+                    log.warning(
+                        "R script failed (exit %d): %s",
+                        result.returncode,
+                        (result.stderr or "")[:500],
+                    )
+                    return None
 
             if not raw_output.is_file():
                 log.warning("R script produced no output file")

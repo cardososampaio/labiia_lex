@@ -254,13 +254,14 @@ class TestTrainLDA:
             def check_packages(self, packages):
                 return {pkg: True for pkg in packages}
 
-            def execute_with_args(self, *, script_path, args, working_dir, timeout):
+            def execute_with_args(self, *, script_path, args, working_dir, timeout, **kwargs):
                 calls.append(
                     {
                         "script_path": script_path,
                         "args": args,
                         "working_dir": working_dir,
                         "timeout": timeout,
+                        "kwargs": kwargs,
                     }
                 )
 

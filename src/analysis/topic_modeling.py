@@ -259,12 +259,37 @@ def _train_lda_with_topicmodels_r(
             how="Instale manualmente topicmodels/jsonlite/slam no R ou use fallback Python.",
         )
 
+    def _lda_outputs_complete() -> bool:
+        """Require the summary artifact to be valid before accepting a crash.
+
+        R 4.6.0 on Windows may terminate with an anomalous finalisation code
+        after the script already wrote every CSV and the summary JSON. The
+        summary must parse and declare the expected backend so a partial or
+        corrupt output is never accepted.
+        """
+        if not summary_json.is_file():
+            return False
+        try:
+            payload = json.loads(summary_json.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return (
+            isinstance(payload, dict)
+            and payload.get("backend") == "r_topicmodels"
+            and all(
+                path.is_file() and path.stat().st_size > 0
+                for path in (topics_csv, doc_topic_csv, terms_beta_csv, documents_gamma_csv)
+            )
+        )
+
     try:
         executor.execute_with_args(
             script_path=str(script_path),
             args=[str(args_json)],
             working_dir=str(output_dir),
             timeout=900,
+            expected_artifact=_lda_outputs_complete,
+            success_sentinel="OK",
         )
     except (RExecutionError, RTimeoutError, FileNotFoundError) as exc:
         raise SemanticAnalysisError(
