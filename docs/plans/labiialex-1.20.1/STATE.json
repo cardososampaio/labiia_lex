@@ -1,0 +1,98 @@
+{
+  "plan": "labiialex-1.20.1",
+  "version": "1.20.1",
+  "base_branch": "main",
+  "base_commit_1_20_0": "73613d355dfc159b01300c4ca9dd0aeadd0c2ee1",
+  "checkpoint_commit_1_20_0": "b9b28557f0ff9ea1eeda4682bc0bc5288b6254ce",
+  "working_branch": "main",
+  "current": "F5-plano",
+  "decisions": {
+    "D1": "crash do R nao reproduzido nesta maquina (topicmodels/igraph/ape rc=0); correcao deve ser generica por codigo de saida",
+    "D2": "self-test verde nesta sessao; check_packages e tudo-ou-nada por leitura -> corrigir",
+    "D3": "STATE.json 1.20.0 invalido (Extra data line 2174) -> remover apenas o texto literal final",
+    "D4": "paginação OR=SCAN vs row-value=SEARCH; 1,692s -> 0,309s; linhas identicas; consulta unica 0,298s identica",
+    "D5": "sem referencias ativas a analises aposentadas em src/tests/Rscripts"
+  },
+  "tasks": [
+    {
+      "id": "F2",
+      "title": "Plano e inventario da 1.20.1",
+      "status": "concluida"
+    },
+    {
+      "id": "P0A",
+      "title": "AFC esparsa: achatar vetores 2-D nas closures do LinearOperator",
+      "files": ["src/analysis/reinert/correspondence.py", "tests/test_reinert_sparse_ca.py"],
+      "status": "pendente"
+    },
+    {
+      "id": "P0B",
+      "title": "Politica generica de finalizacao anomala do R",
+      "files": ["src/core/r_executor.py", "src/visualization/r_integration/r_bridge.py", "tests/test_r_executor_exit_policy.py"],
+      "status": "pendente"
+    },
+    {
+      "id": "P0C",
+      "title": "check_packages por pacote com stdout parcial",
+      "files": ["src/visualization/r_integration/r_bridge.py", "tests/test_r_bridge_packages.py"],
+      "status": "pendente"
+    },
+    {
+      "id": "P0D",
+      "title": "STATE.json 1.20.0 parseavel",
+      "files": ["docs/plans/labiialex-1.20.0/STATE.json"],
+      "status": "pendente"
+    },
+    {
+      "id": "P1A",
+      "title": "Row-value keyset em iter_occurrences",
+      "files": ["src/core/corpus.py", "tests/test_dtm_occurrences.py"],
+      "status": "pendente"
+    },
+    {
+      "id": "P1B",
+      "title": "Consulta unica no consumidor DTM",
+      "files": ["src/core/text_processor.py"],
+      "status": "pendente"
+    },
+    {
+      "id": "P1C",
+      "title": "PRAGMAs SQLite em connect()",
+      "files": ["src/core/corpus.py", "tests/test_corpus_sqlite_pragmas.py"],
+      "status": "pendente"
+    },
+    {
+      "id": "P1D",
+      "title": "Imports preguicosos em src/analysis/__init__.py",
+      "files": ["src/analysis/__init__.py"],
+      "status": "pendente"
+    },
+    {
+      "id": "P1E",
+      "title": "Orientacao para arquivo bloqueado",
+      "files": ["src/importers/pdf_importer.py", "src/importers/base_importer.py"],
+      "status": "pendente"
+    },
+    {
+      "id": "P1F",
+      "title": "Marcadores de teste e conftest",
+      "files": ["pytest.ini", "tests/conftest.py"],
+      "status": "pendente"
+    },
+    {
+      "id": "F8",
+      "title": "Gates finais",
+      "status": "pendente"
+    },
+    {
+      "id": "F9",
+      "title": "Commits e merge em main",
+      "status": "pendente"
+    },
+    {
+      "id": "F10",
+      "title": "Documentacao e handoff",
+      "status": "pendente"
+    }
+  ]
+}
