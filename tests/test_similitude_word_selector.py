@@ -159,6 +159,66 @@ def test_eligible_vocabulary_honors_analysis_max_terms():
         corpus.close()
 
 
+def test_eligible_vocabulary_cap_parity_in_lemma_mode():
+    """Cap parity must hold in lemma mode too (ranking uses form frequency)."""
+    from src.analysis.similitude.matrix import STRICT_IRAMUTEQ_MAX_TERMS
+
+    def letter_name(index: int) -> str:
+        letters = "abcdefghijklmnopqrstuvwxyz"
+        name = ""
+        value = index
+        while True:
+            name = letters[value % 26] + name
+            value //= 26
+            if value == 0:
+                break
+        return f"termo{name}"
+
+    corpus = Corpus({"ucemethod": 0, "ucesize": 100})
+    corpus.add_uci("**** *doc_1")
+    for uce_id in range(40):
+        corpus.add_uce(0, uce_id, "conteudo base do segmento")
+
+    total = STRICT_IRAMUTEQ_MAX_TERMS + 60
+    for index in range(total):
+        token = letter_name(index)
+        lemma = letter_name(index // 2)  # pairs share a lemma on purpose
+        for rep in range((index % 7) + 1):
+            corpus.add_word(token, gram="noun", lem=lemma, uce_id=rep % 40)
+    for word in corpus.formes.values():
+        word.act = 1
+    for lem in corpus.lems.values():
+        lem.act = 1
+    try:
+        for use_lemmas in (False, True):
+            eligible = sorted(
+                build_eligible_vocabulary(
+                    corpus,
+                    use_lemmas=use_lemmas,
+                    active_only=True,
+                    min_freq=1,
+                    stopword_policy="aggressive_pt",
+                    language="pt",
+                    max_terms=STRICT_IRAMUTEQ_MAX_TERMS,
+                )
+            )
+            matrix = build_similitude_matrix(
+                corpus=corpus,
+                min_freq=1,
+                active_only=True,
+                use_lemmas=use_lemmas,
+                coefficient="cooccurrence",
+                stopword_policy="aggressive_pt",
+                selected_words=None,
+                max_terms=STRICT_IRAMUTEQ_MAX_TERMS,
+            )
+            assert eligible == sorted(matrix.vocabulary), (
+                f"divergencia de teto com use_lemmas={use_lemmas}"
+            )
+    finally:
+        corpus.close()
+
+
 def test_dialog_selection_never_contains_words_the_engine_drops():
     """Every word offered to the user must survive the engine pipeline."""
     corpus = Corpus({"ucemethod": 0, "ucesize": 100})

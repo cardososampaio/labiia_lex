@@ -535,17 +535,16 @@ def build_eligible_vocabulary(
 
     effective_max = int(max_terms or 0)
     if effective_max > 0 and len(vocabulary) > effective_max:
-        # Same ranking as build_similitude_matrix: stable frequency sort keeps
-        # the original vocabulary order for ties, so the same terms survive.
-        scored: List[Tuple[int, int, str]] = []
+        # Same ranking as build_similitude_matrix: the matrix always ranks by
+        # corpus.formes frequency (default 1), and a stable sort keeps the
+        # original vocabulary order for ties, so identical terms survive.
+        freq_pairs: List[Tuple[int, int]] = []
         for index, token in enumerate(vocabulary):
-            if use_lemmas:
-                freq = int(getattr(corpus.lems.get(token), "freq", 0))
-            else:
-                freq = int(getattr(corpus.formes.get(token), "freq", 0))
-            scored.append((index, freq, token))
-        scored.sort(key=lambda item: item[1], reverse=True)
-        keep_indices = sorted(item[0] for item in scored[:effective_max])
+            forme = corpus.formes.get(token)
+            freq = getattr(forme, "freq", 1) if forme else 1
+            freq_pairs.append((index, freq))
+        freq_pairs.sort(key=lambda item: item[1], reverse=True)
+        keep_indices = sorted(index for index, _freq in freq_pairs[:effective_max])
         vocabulary = [vocabulary[index] for index in keep_indices]
 
     return vocabulary
