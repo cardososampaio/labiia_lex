@@ -181,10 +181,10 @@ def test_pyinstaller_spec_embeds_current_windows_version_metadata():
     assert version_info_path.exists()
 
     version_info = version_info_path.read_text(encoding="utf-8")
-    assert "filevers=(1, 20, 0, 0)" in version_info
-    assert "prodvers=(1, 20, 0, 0)" in version_info
-    assert "StringStruct('FileVersion', '1.20.0.0')" in version_info
-    assert "StringStruct('ProductVersion', '1.20.0')" in version_info
+    assert "filevers=(1, 20, 1, 0)" in version_info
+    assert "prodvers=(1, 20, 1, 0)" in version_info
+    assert "StringStruct('FileVersion', '1.20.1.0')" in version_info
+    assert "StringStruct('ProductVersion', '1.20.1')" in version_info
     assert "StringStruct('ProductName', '<labiia_lex>')" in version_info
     assert "StringStruct('OriginalFilename', 'LabiiaLex.exe')" in version_info
 
@@ -255,7 +255,7 @@ def test_installer_documentation_uses_current_setup_name():
         encoding="utf-8"
     )
 
-    assert "labiia_lex-Setup-x64-1.20.0.exe" in readme
+    assert "labiia_lex-Setup-x64-1.20.1.exe" in readme
     assert "labiia_lex-Setup-x64-1.0.9.exe" not in readme
 
 

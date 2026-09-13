@@ -9,7 +9,7 @@ APP_NAME = "LabiiaLex"
 DISPLAY_APP_NAME = "<labiia_lex>"
 DISPLAY_APP_NAME_SAFE = "labiia_lex"
 DISPLAY_APP_TITLE = "<labiia_lex> Software de Análise Textual"
-FALLBACK_VERSION = "1.20.0"
+FALLBACK_VERSION = "1.20.1"
 
 
 def _candidate_roots() -> list[Path]:

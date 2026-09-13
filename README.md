@@ -1,12 +1,23 @@
 # labiia_lex
 
-[![Version](https://img.shields.io/badge/version-1.20.0-blue.svg)](VERSION)
+[![Version](https://img.shields.io/badge/version-1.20.1-blue.svg)](VERSION)
 [![Python](https://img.shields.io/badge/python-3.9+-green.svg)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Clone melhorado do IRaMuTeQ para análise textual.**
 
 labiia_lex é uma ferramenta de análise lexicométrica e textual, compatível com o formato IRaMuTeQ, que permite realizar análises estatísticas, classificações hierárquicas e visualizações de corpus textuais.
+
+## Novidades da 1.20.1
+
+- ⚡ **Abertura e testes mais rápidos** - Os módulos de análise agora são carregados sob demanda: a inicialização ficou cerca de 65% mais leve e a memória de pico caiu.
+- 🔎 **Corpus grandes com menos memória** - A leitura das ocorrências usa paginação por índice (SEARCH) em vez de varredura completa, reduzindo o pico de memória em ordens de grandeza.
+- 🛡️ **R mais resiliente** - Terminações anômalas do Windows só são aceitas quando os artefatos foram realmente gravados; erros reais do R continuam sendo reportados.
+- ✅ **Verificação de pacotes R por pacote** - Um pacote ausente não descarta mais o resultado dos demais.
+- 🧮 **AFC esparsa corrigida** - A análise fatorial esparsa volta a executar em tabelas grandes sem materializar a matriz.
+- 📄 **Orientação clara para arquivo bloqueado** - Importar um PDF aberto em outro programa agora explica como liberar o arquivo.
+
+Esta é a versão principal atual. As versões anteriores permanecem disponíveis no histórico de [releases](https://github.com/cardososampaio/labiia_lex/releases) e nas tags do repositório.
 
 ## Novidades da 1.20.0
 
