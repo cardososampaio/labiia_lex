@@ -491,6 +491,66 @@ def compute_association(
 # High-level function
 # ---------------------------------------------------------------------------
 
+#: Stopword policies that keep the strict IRaMuTeQ clone behavior.
+STRICT_IRAMUTEQ_POLICIES: frozenset[str] = frozenset({"legacy"})
+
+#: Vocabulary cap applied by the strict IRaMuTeQ profile. The word-selection
+#: dialog honors the same cap so it never offers a term the engine drops.
+STRICT_IRAMUTEQ_MAX_TERMS = 200
+
+
+def build_eligible_vocabulary(
+    corpus,
+    *,
+    use_lemmas: bool = True,
+    active_only: bool = True,
+    min_freq: int = 1,
+    stopword_policy: str = "aggressive_pt",
+    language: str = "pt",
+    max_terms: int = 0,
+) -> List[str]:
+    """Return the exact terms the similitude matrix would accept.
+
+    The word-selection dialog must offer the same vocabulary the analysis is
+    able to use, otherwise the user selects terms that the engine silently
+    discards. This helper shares the filtering pipeline
+    (:meth:`TextProcessor._build_vocabulary` plus the visual content gate and
+    the optional frequency cap) so both paths can never drift apart.
+    """
+    from ...core.text_processor import TextProcessor
+
+    policy = str(stopword_policy or "aggressive_pt").strip().lower()
+    is_strict = policy in STRICT_IRAMUTEQ_POLICIES
+    processor = TextProcessor(corpus)
+    processor._build_vocabulary(
+        min_freq=max(1, int(min_freq or 1)),
+        use_lemmas=bool(use_lemmas),
+        active_only=bool(active_only),
+        stopword_policy=policy,
+        strict_iramuteq_clone=is_strict,
+        prefer_portuguese_br=not is_strict,
+        language=language,
+    )
+    vocabulary = [word for word in processor.vocabulary if _is_valid_term(word)]
+
+    effective_max = int(max_terms or 0)
+    if effective_max > 0 and len(vocabulary) > effective_max:
+        # Same ranking as build_similitude_matrix: stable frequency sort keeps
+        # the original vocabulary order for ties, so the same terms survive.
+        scored: List[Tuple[int, int, str]] = []
+        for index, token in enumerate(vocabulary):
+            if use_lemmas:
+                freq = int(getattr(corpus.lems.get(token), "freq", 0))
+            else:
+                freq = int(getattr(corpus.formes.get(token), "freq", 0))
+            scored.append((index, freq, token))
+        scored.sort(key=lambda item: item[1], reverse=True)
+        keep_indices = sorted(item[0] for item in scored[:effective_max])
+        vocabulary = [vocabulary[index] for index in keep_indices]
+
+    return vocabulary
+
+
 def build_similitude_matrix(
     corpus,
     min_freq: int = 3,

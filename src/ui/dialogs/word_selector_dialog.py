@@ -9,12 +9,25 @@ from typing import Dict, List, Optional, Tuple
 import customtkinter as ctk
 
 from ...core.corpus import Corpus
+from ...core.language_profile import get_corpus_language
+from ...analysis.similitude.matrix import STRICT_IRAMUTEQ_MAX_TERMS
 from ..styles import FONTS, COLORS, get_themed_color
 from ..iconography import label_with_icon
 
 
 class WordSelectorDialog(ctk.CTkToplevel):
-    """Permite selecionar palavras ativas para a analise de similitude."""
+    """Permite selecionar palavras ativas para a analise de similitude.
+
+    The offered vocabulary is exactly the one the similitude engine accepts:
+    the same stopword policy, active-form gate and content-term validation run
+    here, so no visible word is silently discarded later.
+    """
+
+    #: Tags used to keep the selection column readable in both states. The
+    #: native ttk selection colors (``SystemHighlight*``) render light text on
+    #: light backgrounds in some Windows themes; explicit colors avoid it.
+    _TAG_SELECTED = "wsel_selected"
+    _TAG_UNSELECTED = "wsel_unselected"
 
     def __init__(
         self,
@@ -24,6 +37,8 @@ class WordSelectorDialog(ctk.CTkToplevel):
         min_freq: int = 3,
         use_lemmas: bool = False,
         chi2_scores: Optional[Dict[str, float]] = None,
+        stopword_policy: str = "aggressive_pt",
+        strict_iramuteq_style: bool = True,
     ) -> None:
         super().__init__(parent)
         self.title("Selecionar Palavras - Similitude")
@@ -34,7 +49,17 @@ class WordSelectorDialog(ctk.CTkToplevel):
 
         self._result: Optional[List[str]] = None
         self._use_lemmas = bool(use_lemmas)
+        self._stopword_policy = str(stopword_policy or "aggressive_pt")
+        self._strict_iramuteq_style = bool(strict_iramuteq_style)
         self._chi2_scores = chi2_scores or {}
+        #: Frequency floor used by the analysis itself. Words below it would be
+        #: discarded by the engine, so the dialog must not offer them.
+        self._analysis_min_freq = max(1, int(min_freq or 3))
+        #: Vocabulary cap applied by the active analysis profile (strict
+        #: IRaMuTeQ caps at 200 terms).
+        self._analysis_max_terms = (
+            STRICT_IRAMUTEQ_MAX_TERMS if self._strict_iramuteq_style else 0
+        )
         self._words: List[Tuple[str, int, float]] = self._collect_words(corpus)
         self._selected_words: set[str] = set()
         self._selection_dirty = False
@@ -132,11 +157,30 @@ class WordSelectorDialog(ctk.CTkToplevel):
         tree_frame = ctk.CTkFrame(main)
         tree_frame.pack(fill="both", expand=True, pady=(0, 8))
 
+        # Native ttk selection colors make the "Não" label unreadable in some
+        # Windows themes (light text over light background). Use explicit,
+        # theme-aware colors for both selected and unselected rows.
+        style = ttk.Style()
+        style.configure(
+            "WordSelector.Treeview",
+            font=FONTS["small"],
+            rowheight=26,
+            background=COLORS["surface"],
+            fieldbackground=COLORS["surface"],
+            foreground=COLORS["text"],
+        )
+        style.map(
+            "WordSelector.Treeview",
+            background=[("selected", COLORS["selection"])],
+            foreground=[("selected", COLORS["text"])],
+        )
+
         self.tree = ttk.Treeview(
             tree_frame,
             columns=("selected", "word", "freq", "chi2"),
             show="headings",
             selectmode="browse",
+            style="WordSelector.Treeview",
         )
         self.tree.heading("selected", text="Sel.")
         self.tree.heading("word", text="Palavra")
@@ -146,6 +190,19 @@ class WordSelectorDialog(ctk.CTkToplevel):
         self.tree.column("word", width=280, anchor="w")
         self.tree.column("freq", width=120, anchor="center")
         self.tree.column("chi2", width=120, anchor="center")
+
+        # Explicit row tags keep the selection column legible regardless of
+        # the active Windows theme or the selected/unselected state.
+        self.tree.tag_configure(
+            self._TAG_SELECTED,
+            background=COLORS["selection"],
+            foreground=COLORS["text"],
+        )
+        self.tree.tag_configure(
+            self._TAG_UNSELECTED,
+            background=COLORS["surface"],
+            foreground=COLORS["text"],
+        )
 
         y_scroll = ttk.Scrollbar(tree_frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=y_scroll.set)
@@ -187,7 +244,49 @@ class WordSelectorDialog(ctk.CTkToplevel):
         ).pack(side="right", padx=(0, 4))
 
     def _collect_words(self, corpus: Corpus) -> List[Tuple[str, int, float]]:
-        """Retorna palavras ativas com frequencia e chi2 opcional."""
+        """Retorna palavras elegiveis com frequencia e chi2 opcional.
+
+        Usa exatamente o pipeline da analise de similitude (politica de
+        stopwords + gate de conteudo visual + teto de vocabulario do perfil)
+        para que nenhuma palavra exibida seja descartada silenciosamente
+        depois. Se o pipeline falhar, cai no levantamento bruto anterior para
+        nunca deixar a tela vazia.
+        """
+        try:
+            from ...analysis.similitude.matrix import build_eligible_vocabulary
+
+            eligible = build_eligible_vocabulary(
+                corpus,
+                use_lemmas=self._use_lemmas,
+                active_only=True,
+                min_freq=self._analysis_min_freq,
+                stopword_policy=self._stopword_policy,
+                language=get_corpus_language(corpus),
+                max_terms=self._analysis_max_terms,
+            )
+        except Exception:
+            eligible = None
+
+        if eligible is not None:
+            eligible_set = {str(word).strip().lower() for word in eligible if str(word).strip()}
+            items: List[Tuple[str, int, float]] = []
+            source = corpus.lems.values() if self._use_lemmas else corpus.formes.values()
+            for entry in source:
+                token = str(
+                    getattr(entry, "lem", "") if self._use_lemmas else getattr(entry, "forme", "")
+                ).strip()
+                if not token or token.lower() not in eligible_set:
+                    continue
+                freq = int(getattr(entry, "freq", 0))
+                chi2 = float(self._chi2_scores.get(token, 0.0))
+                items.append((token, freq, chi2))
+            items.sort(key=lambda item: item[1], reverse=True)
+            return items
+
+        return self._collect_words_fallback(corpus)
+
+    def _collect_words_fallback(self, corpus: Corpus) -> List[Tuple[str, int, float]]:
+        """Levantamento bruto historico, usado apenas se o pipeline falhar."""
         items: List[Tuple[str, int, float]] = []
         if self._use_lemmas:
             for lem in corpus.lems.values():
@@ -210,7 +309,9 @@ class WordSelectorDialog(ctk.CTkToplevel):
         return items
 
     def _filtered_words(self) -> List[Tuple[str, int, float]]:
-        min_freq = max(1, int(self.min_freq_var.get() or 1))
+        # The floor can never go below the analysis minimum: a word the engine
+        # would discard must never be offered or selected by the user.
+        min_freq = max(self._analysis_min_freq, int(self.min_freq_var.get() or 1))
         limit = max(10, int(self.max_words_var.get() or 50))
         filtered = [item for item in self._words if item[1] >= min_freq]
         return filtered[:limit]
@@ -223,11 +324,13 @@ class WordSelectorDialog(ctk.CTkToplevel):
             self.tree.delete(item)
 
         for word, freq, chi2 in self._filtered_words():
-            selected = "Sim" if word in self._selected_words else ""
+            is_selected = word in self._selected_words
+            selected = "Sim" if is_selected else "Não"
             item_id = self.tree.insert(
                 "",
                 "end",
                 values=(selected, word, str(freq), f"{chi2:.3f}" if chi2 else "-"),
+                tags=(self._TAG_SELECTED if is_selected else self._TAG_UNSELECTED,),
             )
             self._item_to_word[item_id] = word
 

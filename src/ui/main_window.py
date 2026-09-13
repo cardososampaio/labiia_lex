@@ -6941,6 +6941,10 @@ Dúvidas? Consulte a documentação.
                 max_words=int(params.get("max_words", 50)),
                 min_freq=int(params.get("min_freq", 3)),
                 use_lemmas=use_lemmas,
+                stopword_policy=str(params.get("stopword_policy", "aggressive_pt")),
+                strict_iramuteq_style=bool(
+                    params.get("strict_iramuteq_style", True)
+                ),
             )
             selected_words = selector.get_result()
             if selected_words is None:
