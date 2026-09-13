@@ -315,6 +315,8 @@ class TestTrainLDA:
         ]:
             assert Path(payload[key]).is_absolute(), key
 
+    @pytest.mark.slow
+    @pytest.mark.r_required
     def test_topicmodels_r_script_writes_semicolon_outputs_and_summary(self, tmp_path):
         from src.core.r_executor import RExecutor, RExecutionError, RNotFoundError
         from src.utils.paths import PathManager

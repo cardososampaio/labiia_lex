@@ -49,6 +49,7 @@ def test_corpus_make_lexitable_and_gram_table(corpus_with_metadata):
     assert len(gram_table) > 1
 
 
+@pytest.mark.slow
 def test_specificities_chi2_python_backend(corpus_with_metadata, tmp_path):
     analysis = SpecificitiesAnalysis(corpus_with_metadata, tmp_path)
     result = analysis.run(
@@ -68,6 +69,7 @@ def test_specificities_chi2_python_backend(corpus_with_metadata, tmp_path):
     assert len(result.scores_by_variable["*grupo_a"]) > 0
 
 
+@pytest.mark.slow
 def test_specificities_hypergeo_python_backend(corpus_with_metadata, tmp_path):
     analysis = SpecificitiesAnalysis(corpus_with_metadata, tmp_path)
     result = analysis.run(
@@ -86,6 +88,7 @@ def test_specificities_hypergeo_python_backend(corpus_with_metadata, tmp_path):
     assert any(entry.frequency > 0 for entry in result.scores_by_variable["*grupo_b"])
 
 
+@pytest.mark.slow
 def test_specificities_plot_data_is_emitted(corpus_with_metadata, tmp_path):
     analysis = SpecificitiesAnalysis(corpus_with_metadata, tmp_path)
     result = analysis.run(

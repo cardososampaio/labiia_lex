@@ -136,6 +136,17 @@ class PDFImporter(BaseImporter):
         except Exception as e:
             error_msg = str(e).lower()
             
+            if isinstance(e, PermissionError) or "permission denied" in error_msg or "errno 13" in error_msg:
+                raise ImporterError(
+                    what="O arquivo PDF está bloqueado por outro programa.",
+                    why="O Windows não permite ler o arquivo enquanto outro aplicativo "
+                        "(leitor de PDF, navegador, sincronizador de nuvem) o mantém aberto.",
+                    how="Feche o programa que está usando o arquivo, aguarde a sincronização "
+                        "terminar e tente importar novamente. Se o arquivo estiver em uma "
+                        "pasta sincronizada (OneDrive, Google Drive, Dropbox), copie-o para "
+                        "uma pasta local antes de importar."
+                )
+
             if "encrypted" in error_msg or "password" in error_msg:
                 raise ImporterError(
                     what="O PDF está protegido por senha.",

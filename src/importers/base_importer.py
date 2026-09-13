@@ -148,15 +148,18 @@ class BaseImporter(ABC):
                 raw_data = f.read(sample_size)
         except PermissionError:
             raise ImporterError(
-                what="Sem permissão para ler o arquivo.",
-                why="O sistema operacional bloqueou o acesso ao arquivo.",
-                how="Verifique as permissões do arquivo ou feche outros programas que estejam usando-o."
+                what="O arquivo está bloqueado por outro programa.",
+                why="O Windows não permite ler o arquivo enquanto outro aplicativo "
+                    "(Word, leitor de PDF, navegador ou sincronizador de nuvem) o mantém aberto.",
+                how="Feche o programa que está usando o arquivo e tente novamente. "
+                    "Se o arquivo estiver em uma pasta sincronizada (OneDrive, Google Drive, "
+                    "Dropbox), aguarde a sincronização ou copie-o para uma pasta local."
             )
         except OSError as e:
             raise ImporterError(
                 what="Erro ao ler o arquivo.",
                 why=str(e),
-                how="Tente abrir o arquivo em outro programa para verificar se está corrompido."
+                how="Verifique se o arquivo não está aberto em outro programa e tente novamente."
             )
         
         if not raw_data:

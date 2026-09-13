@@ -1035,6 +1035,7 @@ class TestCHDProfiles:
             assert result.dendrogram_path is not None
             assert result.dendrogram_path.exists()
 
+    @pytest.mark.slow
     def test_build_result_contains_post_processing_outputs(self, sample_corpus):
         """CHD result includes AFC coords, antiprofiles, typical segments and exports."""
 
