@@ -101,12 +101,19 @@ def _sparse_ca(
     sqrt_cols = np.sqrt(reduced_col_mass)
 
     def matvec(vector: np.ndarray) -> np.ndarray:
-        vector = np.asarray(vector, dtype=float)
-        return row_scale * np.asarray(probability.dot(col_scale * vector)).ravel() - sqrt_rows * float(sqrt_cols.dot(vector))
+        # ``LinearOperator`` (and ``svds`` via ``_matmat``) may call us with a
+        # 1-D vector or with 2-D column vectors. Flatten for the algebra and
+        # restore the original trailing dimension on return.
+        original = np.asarray(vector, dtype=float)
+        flat = original.ravel()
+        result = row_scale * np.asarray(probability.dot(col_scale * flat)).ravel() - sqrt_rows * float(sqrt_cols.dot(flat))
+        return result.reshape(-1, 1) if original.ndim == 2 else result
 
     def rmatvec(vector: np.ndarray) -> np.ndarray:
-        vector = np.asarray(vector, dtype=float)
-        return col_scale * np.asarray(probability.T.dot(row_scale * vector)).ravel() - sqrt_cols * float(sqrt_rows.dot(vector))
+        original = np.asarray(vector, dtype=float)
+        flat = original.ravel()
+        result = col_scale * np.asarray(probability.T.dot(row_scale * flat)).ravel() - sqrt_cols * float(sqrt_rows.dot(flat))
+        return result.reshape(-1, 1) if original.ndim == 2 else result
 
     operator = LinearOperator(reduced.shape, matvec=matvec, rmatvec=rmatvec, dtype=float)
     # ``svds`` is deterministic when given a deterministic starting vector.
