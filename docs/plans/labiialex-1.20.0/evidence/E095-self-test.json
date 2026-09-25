@@ -1,0 +1,166 @@
+{
+  "timestamp_utc": "2026-09-10T13:46:52.612302+00:00",
+  "app_root": "C:\\Users\\cardo\\Desktop\\labiia_lex",
+  "python_executable": "C:\\Users\\cardo\\AppData\\Local\\Programs\\Python\\Python314\\python.exe",
+  "python_version": "3.14.7",
+  "frozen": false,
+  "self_test_profile": "full",
+  "import_ok": true,
+  "resource_ok": true,
+  "java_ok": true,
+  "gephi_ok": true,
+  "gephi_smoke_ok": true,
+  "network_text_smoke_ok": true,
+  "r_ok": true,
+  "r_missing_core": [],
+  "r_libs_user": "C:\\Users\\cardo\\AppData\\Local\\LabiiaLex\\R\\library\\4.6",
+  "r_packages_built_mismatch": [],
+  "r_text_pipeline_smoke_ok": true,
+  "importer_backends_ok": true,
+  "importer_backend_checks": {
+    "modules": {
+      "docx": {
+        "docx": "ok",
+        "lxml.etree": "ok"
+      },
+      "pdf": {
+        "pdfplumber": "ok"
+      },
+      "xlsx": {
+        "openpyxl": "ok"
+      }
+    },
+    "routing": {
+      "arquivo.txt": "TXTImporter",
+      "arquivo.pdf": "PDFImporter",
+      "arquivo.docx": "DOCXImporter",
+      "arquivo.odt": "ODTImporter",
+      "arquivo.xlsx": "XLSXImporter",
+      "arquivo.csv": "XLSXImporter",
+      "arquivo.zip": "ZipImporter"
+    },
+    "docx_smoke": "ok",
+    "xlsx_smoke": "ok",
+    "pdf_smoke": "ok"
+  },
+  "semantic_dependencies_ok": true,
+  "semantic_dependency_checks": {
+    "sklearn.feature_extraction.text": "ok",
+    "sklearn.decomposition": "ok",
+    "yake": "ok"
+  },
+  "afc_ok": true,
+  "afc_error": "",
+  "wordcloud_ok": true,
+  "wordcloud_error": "",
+  "errors": [],
+  "warnings": [],
+  "java_executable": "C:\\Users\\cardo\\Desktop\\labiia_lex\\resources\\jre17\\bin\\java.exe",
+  "java_source": "bundled_jre17",
+  "java_version": "openjdk version \"17.0.18\" 2026-01-20",
+  "gephi_runner_jar": "C:\\Users\\cardo\\Desktop\\labiia_lex\\resources\\gephi_runner\\gephi-runner.jar",
+  "gephi_smoke_elapsed_sec": 1.0453787,
+  "gephi_smoke_diag_path": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_gephi_smoke_c2eepmlg\\layout_diag.json",
+  "network_text_nodes": 11,
+  "network_text_edges": 27,
+  "network_text_backend": "spring_fallback",
+  "network_text_output_file": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_network_selftest_th1w6dr4\\network_out\\network_text.png",
+  "r_executable": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "r_version": "R 4.6.0",
+  "afc_graph_path": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_afc_selftest_4hcngmmm\\afc_selftest_out\\chd_profiles_afc.png",
+  "afc_row_shape": [
+    184,
+    3
+  ],
+  "afc_col_shape": [
+    4,
+    3
+  ],
+  "wordcloud_shape_checks": [
+    {
+      "shape_requested": "cardioid",
+      "shape_effective": "cardioid",
+      "image_path": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_wordcloud_selftest_hv80wu99\\wordcloud_out_cardioid\\wordcloud_cardioid.png",
+      "image_sha256": "b2375b0df891deb4149e3431076037cf7b6f395cc7aeb0d87645663c3cf706a9",
+      "corner_nonwhite_ratio": 0.0,
+      "shape_mask_mode": "none"
+    },
+    {
+      "shape_requested": "diamond",
+      "shape_effective": "diamond",
+      "image_path": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_wordcloud_selftest_hv80wu99\\wordcloud_out_diamond\\wordcloud_diamond.png",
+      "image_sha256": "92dd20815c0f5bf13d6889448d379787865307b4d942fa9830ceb4a224a67530",
+      "corner_nonwhite_ratio": 0.0,
+      "shape_mask_mode": "none"
+    },
+    {
+      "shape_requested": "square",
+      "shape_effective": "square",
+      "image_path": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_wordcloud_selftest_hv80wu99\\wordcloud_out_square\\wordcloud_square.png",
+      "image_sha256": "ac8ed43883f586af31dc5e6d44a83ce971ad43f9082e91dca9ac8e21d02a2666",
+      "corner_nonwhite_ratio": 0.08795841209829867,
+      "shape_mask_mode": "none"
+    },
+    {
+      "shape_requested": "triangle-forward",
+      "shape_effective": "triangle-forward",
+      "image_path": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_wordcloud_selftest_hv80wu99\\wordcloud_out_triangle_forward\\wordcloud_triangle-forward.png",
+      "image_sha256": "0c9a4fc75f1acccb8a4ad66d564910c0a696cd48c33082046777fe1ec93adc2b",
+      "corner_nonwhite_ratio": 0.07311224489795919,
+      "shape_mask_mode": "none"
+    },
+    {
+      "shape_requested": "triangle-upright",
+      "shape_effective": "triangle-upright",
+      "image_path": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_wordcloud_selftest_hv80wu99\\wordcloud_out_triangle_upright\\wordcloud_triangle-upright.png",
+      "image_sha256": "c307bd5bdd54bacf4670c90a52776f8b15e4bb2477beafbae3ecf7c3e9d45fad",
+      "corner_nonwhite_ratio": 0.0485631543773669,
+      "shape_mask_mode": "none"
+    },
+    {
+      "shape_requested": "pentagon",
+      "shape_effective": "pentagon",
+      "image_path": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_wordcloud_selftest_hv80wu99\\wordcloud_out_pentagon\\wordcloud_pentagon.png",
+      "image_sha256": "2824e29da238b557a0ea1c570f9fd92d7c98d3a3eea2f96646438f0f787a1552",
+      "corner_nonwhite_ratio": 0.0,
+      "shape_mask_mode": "none"
+    },
+    {
+      "shape_requested": "star",
+      "shape_effective": "star",
+      "image_path": "C:\\Users\\cardo\\AppData\\Local\\Temp\\lexianalyst_wordcloud_selftest_hv80wu99\\wordcloud_out_star\\wordcloud_star.png",
+      "image_sha256": "0795ae6d8038701c6db27e4bf5cb65394a9768a93bb5f9e7c08211e91cd412ad",
+      "corner_nonwhite_ratio": 0.0,
+      "shape_mask_mode": "none"
+    }
+  ],
+  "wordcloud_shape_hashes": {
+    "cardioid": "b2375b0df891deb4149e3431076037cf7b6f395cc7aeb0d87645663c3cf706a9",
+    "diamond": "92dd20815c0f5bf13d6889448d379787865307b4d942fa9830ceb4a224a67530",
+    "square": "ac8ed43883f586af31dc5e6d44a83ce971ad43f9082e91dca9ac8e21d02a2666",
+    "triangle-forward": "0c9a4fc75f1acccb8a4ad66d564910c0a696cd48c33082046777fe1ec93adc2b",
+    "triangle-upright": "c307bd5bdd54bacf4670c90a52776f8b15e4bb2477beafbae3ecf7c3e9d45fad",
+    "pentagon": "2824e29da238b557a0ea1c570f9fd92d7c98d3a3eea2f96646438f0f787a1552",
+    "star": "0795ae6d8038701c6db27e4bf5cb65394a9768a93bb5f9e7c08211e91cd412ad"
+  },
+  "wordcloud_shape_corner_ratios": {
+    "cardioid": 0.0,
+    "diamond": 0.0,
+    "square": 0.08795841209829867,
+    "triangle-forward": 0.07311224489795919,
+    "triangle-upright": 0.0485631543773669,
+    "pentagon": 0.0,
+    "star": 0.0
+  },
+  "wordcloud_shape_mask_modes": {
+    "cardioid": "none",
+    "diamond": "none",
+    "square": "none",
+    "triangle-forward": "none",
+    "triangle-upright": "none",
+    "pentagon": "none",
+    "star": "none"
+  },
+  "ok": true,
+  "exit_code": 0
+}

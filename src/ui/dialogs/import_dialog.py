@@ -26,6 +26,10 @@ from ...core.stopword_layers import parse_stopwords_file, parse_stopwords_text
 log = get_logger(__name__)
 
 
+class _PreviewCancelled(Exception):
+    """Internal cooperative signal used to stop a background preview."""
+
+
 class ImportDialog(ctk.CTkToplevel):
     # Idioma do CORPUS (texto importado). Define lexico, lematizacao e
     # stopwords das analises -- nao confundir com o idioma da interface.
@@ -69,6 +73,7 @@ class ImportDialog(ctk.CTkToplevel):
         self._import_metadata: Dict[str, Any] = {}
         self._default_uce_size = max(20, min(200, int(default_uce_size or 40)))
         self._preview_running = False
+        self._preview_cancel_event = threading.Event()
         self._bigram_candidates: List[Dict[str, Any]] = []
         self._global_stopwords: List[str] = list(
             getattr(parent, "get_global_custom_stopwords", lambda: [])()
@@ -778,7 +783,20 @@ class ImportDialog(ctk.CTkToplevel):
           warnings: avisos acumulados dos importadores
         """
         from ...importers import get_importer_for_file
+        from ...importers.file_selection import normalize_selected_files
         from ...importers.text_cleaning import limpar_texto
+
+        selection = normalize_selected_files(
+            file_paths,
+            # The multi-file chooser also accepts tabular files handled by
+            # XLSXImporter; folder/ZIP collections keep their narrower set.
+            supported_extensions={
+                ".txt", ".md", ".json", ".net", ".pdf", ".docx", ".odt",
+                ".xlsx", ".csv",
+            },
+        )
+        file_paths = list(selection.selected)
+        requested_file_count = selection.requested_count
 
         documents: List[Dict[str, Any]] = []
         warnings: List[str] = []
@@ -786,16 +804,27 @@ class ImportDialog(ctk.CTkToplevel):
         raw_parts: List[str] = []
 
         total = max(1, len(file_paths))
+        imported_file_count = 0
         for idx, path in enumerate(file_paths):
             progress_callback(0.10 + 0.70 * (idx / total), f"Importando {path.name} ({idx + 1}/{len(file_paths)})...")
-            importer = get_importer_for_file(str(path))
-            result = importer.extract(str(path))
-            file_warnings = list(result.warnings or [])
+            file_warnings: List[str] = []
+            metadata: Dict[str, Any] = {}
+            extracted = ""
+            try:
+                importer = get_importer_for_file(str(path))
+                result = importer.extract(str(path))
+                file_warnings = list(result.warnings or [])
+                metadata = dict(result.metadata or {})
+                extracted = str(result.text or "").strip()
+            except Exception as exc:
+                msg = f"Falha ao importar '{path.name}': {exc}"
+                file_warnings.append(msg)
+                log.warning(msg)
             warnings.extend(file_warnings)
-            metadata = dict(result.metadata or {})
-            extracted = str(result.text or "").strip()
             if extracted:
                 extracted = limpar_texto(extracted, min_line_chars=20)
+                if extracted:
+                    imported_file_count += 1
 
             if extracted:
                 raw_parts.append(f"===== {path.name} =====\n{extracted}")
@@ -832,6 +861,17 @@ class ImportDialog(ctk.CTkToplevel):
             "documents": documents,
             "iramuteq_text": iramuteq_text,
             "selected_files": [str(p) for p in file_paths],
+            "requested_file_count": requested_file_count,
+            "selected_file_count": len(file_paths),
+            "imported_file_count": imported_file_count,
+            "failed_file_count": len(file_paths) - imported_file_count,
+            "ignored_file_count": selection.ignored_count,
+            "selection_complete": selection.complete,
+            "truncated_file_count": 0,
+            "import_complete": (
+                selection.ignored_count == 0
+                and imported_file_count == len(file_paths)
+            ),
         }
         return extracted_text, import_metadata, warnings
 
@@ -949,6 +989,7 @@ class ImportDialog(ctk.CTkToplevel):
         if not has_source or self._preview_running:
             return
 
+        self._preview_cancel_event.clear()
         self._preview_running = True
         self.btn_import.configure(state="disabled")
         self.btn_preview.configure(state="disabled")
@@ -1003,28 +1044,30 @@ class ImportDialog(ctk.CTkToplevel):
                 "detect_bigrams": False,
                 "aggressive_noise_filter": True,
             }
-            cache_key = cache.build_key(
+            pipeline_hash = (
+                pipeline.script_hash()
+                if hasattr(pipeline, "script_hash")
+                else pipeline.__class__.__name__
+            )
+            extraction_key = cache.build_extraction_key(
+                source_paths=source_paths,
+                mode=selected_mode,
+            )
+            preparation_key = cache.build_preparation_key(
                 source_paths=source_paths,
                 mode=selected_mode,
                 options=phase1_options,
                 stopwords=extra_stopwords,
-                pipeline_hash=(
-                    pipeline.script_hash()
-                    if hasattr(pipeline, "script_hash")
-                    else pipeline.__class__.__name__
-                ),
+                pipeline_hash=pipeline_hash,
             )
-            cached_payload = cache.get(cache_key)
+            extraction_payload = cache.get(extraction_key)
 
-            if cached_payload is not None:
-                _progress_callback(0.80, "Carregando importação do cache...")
-                extracted_text = str(cached_payload.get("extracted_text", "") or "")
-                source_text = str(cached_payload.get("source_text", "") or "")
-                cleaned_text = str(cached_payload.get("prepared_text", "") or "")
-                preview_full = str(cached_payload.get("preview_text", "") or cleaned_text)
-                bigram_candidates = []
-                import_metadata = dict(cached_payload.get("metadata", {}) or {})
-                import_metadata["cache_hit"] = True
+            if extraction_payload is not None:
+                _progress_callback(0.55, "Carregando extração do cache...")
+                extracted_text = str(extraction_payload.get("extracted_text", "") or "")
+                source_text = str(extraction_payload.get("source_text", "") or "")
+                import_metadata = dict(extraction_payload.get("metadata", {}) or {})
+                import_metadata["extraction_cache_hit"] = True
             else:
                 if self._source_mode == "file" and len(self._file_paths) > 1:
                     extracted_text, import_metadata, multi_warnings = self._build_multi_file_collection(
@@ -1043,6 +1086,9 @@ class ImportDialog(ctk.CTkToplevel):
                     extracted_text = result.text
                     import_metadata = dict(result.metadata or {})
 
+                if self._preview_cancel_requested():
+                    raise _PreviewCancelled()
+
                 _progress_callback(0.82, "Aplicando limpeza estrutural...")
                 is_collection = bool(import_metadata.get("collection_mode", False))
 
@@ -1060,6 +1106,25 @@ class ImportDialog(ctk.CTkToplevel):
                 else:
                     source_text = self._build_traditional_collection_text(extracted_text, import_metadata)
 
+                import_metadata["extraction_cache_hit"] = False
+                cache.put(
+                    extraction_key,
+                    {
+                        "extracted_text": extracted_text,
+                        "source_text": source_text,
+                        "metadata": import_metadata,
+                    },
+                )
+
+            prepared_payload = cache.get(preparation_key)
+            if prepared_payload is not None:
+                _progress_callback(0.80, "Carregando preparação do cache...")
+                cleaned_text = str(prepared_payload.get("prepared_text", "") or "")
+                preview_full = str(prepared_payload.get("preview_text", "") or cleaned_text)
+                bigram_candidates = []
+                import_metadata.update(dict(prepared_payload.get("metadata", {}) or {}))
+                import_metadata["preparation_cache_hit"] = True
+            else:
                 _progress_callback(0.93, "Executando pipeline textual em R...")
                 pipeline_result = pipeline.run(
                     text=source_text,
@@ -1075,20 +1140,27 @@ class ImportDialog(ctk.CTkToplevel):
                     bigram_min_freq=2,
                     aggressive_noise_filter=True,
                 )
+                if self._preview_cancel_requested():
+                    raise _PreviewCancelled()
                 cleaned_text = pipeline_result.prepared_text
                 preview_full = pipeline_result.preview_text or cleaned_text
                 bigram_candidates = []
-                import_metadata["cache_hit"] = False
+                import_metadata["preparation_cache_hit"] = False
                 cache.put(
-                    cache_key,
+                    preparation_key,
                     {
-                        "extracted_text": extracted_text,
-                        "source_text": source_text,
                         "prepared_text": cleaned_text,
                         "preview_text": preview_full,
-                        "metadata": import_metadata,
+                        "metadata": {
+                            "r_pipeline_diagnostics": dict(pipeline_result.diagnostics or {}),
+                        },
                     },
                 )
+
+            import_metadata["cache_hit"] = bool(
+                import_metadata.get("extraction_cache_hit")
+                or import_metadata.get("preparation_cache_hit")
+            )
 
             import_metadata["r_pipeline_source_text"] = source_text
             import_metadata["r_pipeline_prepared_text"] = cleaned_text
@@ -1155,6 +1227,8 @@ class ImportDialog(ctk.CTkToplevel):
                     bigram_candidates=bigram_candidates,
                 )
             )
+        except _PreviewCancelled:
+            self._safe_after(self._finish_preview_cancelled)
         except Exception as exc:
             log.exception("Falha ao atualizar preview de importacao")
             self._safe_after(lambda err=exc: self._finish_preview_error(str(err)))
@@ -1275,6 +1349,13 @@ class ImportDialog(ctk.CTkToplevel):
         self._set_preview_progress(0.0, "Falha ao processar arquivo.")
         self._preview_running = False
 
+    def _finish_preview_cancelled(self) -> None:
+        """Return the dialog to an idle state after cooperative cancellation."""
+        self._preview_running = False
+        self.btn_import.configure(state="disabled")
+        self.btn_preview.configure(state="normal")
+        self._set_preview_progress(0.0, "Preview cancelado.")
+
     def _import(self):
         """Confirma importacao."""
         selected_bigrams = self._collect_selected_bigrams()
@@ -1303,8 +1384,17 @@ class ImportDialog(ctk.CTkToplevel):
 
     def _cancel(self):
         """Cancela importacao."""
+        event = getattr(self, "_preview_cancel_event", None)
+        if event is None:
+            event = threading.Event()
+            self._preview_cancel_event = event
+        event.set()
         self._result = None
         self.destroy()
+
+    def _preview_cancel_requested(self) -> bool:
+        event = getattr(self, "_preview_cancel_event", None)
+        return bool(event is not None and event.is_set())
 
     def get_result(self) -> Optional[Dict[str, Any]]:
         """Retorna resultado da importacao."""

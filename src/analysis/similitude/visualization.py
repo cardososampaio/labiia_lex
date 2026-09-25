@@ -275,8 +275,30 @@ def _render_with_r(
             )
 
             if result.returncode != 0:
-                log.warning("R script failed (exit %d): %s", result.returncode, result.stderr[:500])
-                return None
+                # R/igraph can terminate with a Windows finalisation fault
+                # after the PNG was fully written; accept only when the raw
+                # artifact exists and stderr carries no real R error.
+                from ...core.r_exit_policy import classify_r_exit
+
+                accepted, reason = classify_r_exit(
+                    return_code=result.returncode,
+                    stdout=result.stdout or "",
+                    stderr=result.stderr or "",
+                    expected_artifact=lambda: (
+                        raw_output.is_file() and raw_output.stat().st_size > 0
+                    ),
+                    success_sentinel="OK",
+                    script_path=str(script_path),
+                )
+                if accepted:
+                    log.warning("Resultado R aceito com aviso: %s", reason)
+                else:
+                    log.warning(
+                        "R script failed (exit %d): %s",
+                        result.returncode,
+                        (result.stderr or "")[:500],
+                    )
+                    return None
 
             if not raw_output.is_file():
                 log.warning("R script produced no output file")
@@ -352,6 +374,29 @@ def _export_matrix_csv(
     Falls back to reconstructing from graph edges (post-MST) when matrix
     is not available.
     """
+    if matrix is not None and hasattr(matrix, "binary_matrix"):
+        # Stream from the sparse source matrix.  The old path first held the
+        # complete association square and then copied it into CSV; blocks keep
+        # peak memory proportional to ``block_size * n_terms``.
+        from .matrix import iter_association_blocks
+
+        vocab = list(matrix.vocabulary)
+        n = len(vocab)
+        log.info("Exporting full association matrix in sparse blocks: %d x %d terms", n, n)
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow([""] + vocab)
+            for row_slice, block in iter_association_blocks(
+                matrix.binary_matrix,
+                coefficient=str(getattr(matrix, "coefficient_name", "cooccurrence")),
+                block_size=256,
+            ):
+                for offset, values in enumerate(block):
+                    writer.writerow([
+                        vocab[row_slice.start + offset],
+                        *[f"{float(value):.6f}" if value else "0" for value in values],
+                    ])
+        return
     if matrix is not None and hasattr(matrix, "association"):
         # Use full association matrix (pre-MST) — IRaMuTeQ approach
         vocab = list(matrix.vocabulary)

@@ -23,6 +23,9 @@ class ReinertRunConfig:
     max_plot_terms: int = 240
     max_typical_segments: int = 10
     preparation_level: str = "minimal_default"
+    ca_method: str = "auto"
+    ca_max_dense_cells: int = 250_000
+    random_state: int = 0
 
 
 @dataclass(frozen=True)
@@ -141,3 +144,4 @@ class ReinertAnalysisResult:
     profile_chi2_path: Optional[Path] = None
     class_text_paths: Dict[int, Path] = field(default_factory=dict)
     colored_corpus_path: Optional[Path] = None
+    stage_manifest_path: Optional[Path] = None

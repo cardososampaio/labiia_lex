@@ -271,6 +271,11 @@ class RBridge:
         """
         Execute R code using a temp file (Windows compatible).
 
+        ``success`` is False whenever the process does not exit with code 0.
+        ``stdout`` is preserved even on anomalous termination so callers can
+        still parse complete output the R process managed to print before the
+        Windows finalisation fault.
+
         Returns:
             Tuple of (success, stdout, stderr)
         """
@@ -292,7 +297,15 @@ class RBridge:
                 env=self._build_r_env(),
                 **no_console_kwargs(),
             )
-            return result.returncode == 0, result.stdout, result.stderr
+            stdout = result.stdout or ""
+            stderr = result.stderr or ""
+            success = result.returncode == 0
+            if not success and stdout.strip():
+                logger.warning(
+                    "R code exited with code %s but produced stdout; output preserved",
+                    result.returncode,
+                )
+            return success, stdout, stderr
         except subprocess.TimeoutExpired:
             return False, "", f"Timeout after {timeout}s"
         except Exception as e:
@@ -330,17 +343,34 @@ cat(paste(names(results), as.character(results), sep="=", collapse=","))
 
         success, stdout, stderr = self._run_r_code(r_code, timeout=30)
 
-        if success and stdout.strip():
-            # Parse simple format: pkg1=TRUE,pkg2=FALSE
-            result = {}
+        parsed: Dict[str, bool] = {}
+        if stdout.strip():
+            # Parse simple format: pkg1=TRUE,pkg2=FALSE — even when the R
+            # process exited anomalously, complete stdout is trustworthy.
             for pair in stdout.strip().split(','):
                 if '=' in pair:
                     name, value = pair.split('=', 1)
-                    result[name.strip()] = value.strip().upper() == 'TRUE'
+                    parsed[name.strip()] = value.strip().upper() == 'TRUE'
 
-            if result:
-                self._packages_status = result
-                return result
+        if parsed:
+            result = {pkg: parsed.get(pkg, False) for pkg in packages}
+            missing = [pkg for pkg, ok in result.items() if not ok]
+            if missing:
+                logger.warning(
+                    "Package check reported missing packages: %s", ", ".join(missing)
+                )
+            if not success:
+                logger.warning(
+                    "Package check exited abnormally; results kept from partial stdout"
+                )
+            self._packages_status = result
+            return result
+
+        if not stdout.strip() and not success:
+            logger.warning(
+                "Package check produced no stdout with abnormal termination: %s",
+                stderr,
+            )
         else:
             logger.warning(f"Package check failed: {stderr}")
 

@@ -11,6 +11,7 @@ Based on: iramuteq-master/corpus.py matrix building functions
 from __future__ import annotations
 
 import csv
+import json
 import logging
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
@@ -134,17 +135,22 @@ class TextProcessor:
                 how="Reduza o valor de min_freq ou adicione mais texto ao corpus."
             )
         
-        # Get all UCE texts
-        uce_texts = list(self.corpus.get_uces())
-        if not uce_texts:
-            raise TextProcessorError(
-                what="Não foi possível construir a matriz documento-termo.",
-                why="O corpus não contém segmentos de texto (UCEs).",
-                how="Adicione UCEs ao corpus antes de construir a matriz."
-            )
-        
-        # Build document index
-        self.doc_ids = [uce_id for uce_id, _ in uce_texts]
+        # Keep only identifiers in memory.  When persisted occurrences are
+        # authoritative, the DTM can be built without reading every UCE text.
+        # The text fallback below also keeps compatibility with lightweight
+        # Corpus test doubles that expose only the historical get_uces API.
+        text_fallback_rows = None
+        self.doc_ids = list(self.corpus.iter_uce_ids())
+        if not self.doc_ids:
+            text_fallback_rows = list(self.corpus.get_uces())
+            self.doc_ids = [int(uce_id) for uce_id, _text in text_fallback_rows]
+            if not self.doc_ids:
+                raise TextProcessorError(
+                    what="Não foi possível construir a matriz documento-termo.",
+                    why="O corpus não contém segmentos de texto (UCEs).",
+                    how="Adicione UCEs ao corpus antes de construir a matriz."
+                )
+
         self._doc_to_idx = {doc_id: idx for idx, doc_id in enumerate(self.doc_ids)}
         use_index_counts = self._has_reliable_uce_index(self.doc_ids)
         
@@ -153,18 +159,56 @@ class TextProcessor:
         cols = []
         data = []
         
-        for doc_idx, (uce_id, text) in enumerate(uce_texts):
-            word_counts = self._count_words_for_uce(
-                uce_id,
-                text,
-                use_lemmas,
-                prefer_index=use_index_counts,
-            )
-            for word, count in word_counts.items():
-                if word in self._word_to_idx:
-                    rows.append(doc_idx)
-                    cols.append(self._word_to_idx[word])
-                    data.append(count)
+        if use_index_counts:
+            idformes = self.corpus.make_idformes()
+            indexed_uce_ids: set[int] = set()
+            for uce_id, forme_id, count in self.corpus.iter_occurrences(page_size=2000):
+                normalized_uce_id = int(uce_id)
+                if int(count) <= 0 or normalized_uce_id not in self._doc_to_idx:
+                    continue
+                indexed_uce_ids.add(normalized_uce_id)
+                word = idformes.get(int(forme_id))
+                if word is None:
+                    continue
+                token = getattr(word, "lem", None) if use_lemmas else getattr(word, "forme", None)
+                token = str(token or "").strip().lower()
+                if token in self._word_to_idx:
+                    rows.append(self._doc_to_idx[normalized_uce_id])
+                    cols.append(self._word_to_idx[token])
+                    data.append(int(count))
+            # Preserve the old per-UCE fallback for partially indexed legacy
+            # corpora, while fetching only missing texts instead of scanning
+            # the entire corpus.
+            missing_uce_ids = [
+                uce_id for uce_id in self.doc_ids if uce_id not in indexed_uce_ids
+            ]
+            if missing_uce_ids:
+                for uce_id, text in self.corpus.getconcorde(missing_uce_ids):
+                    word_counts = self._count_words_for_uce(
+                        uce_id,
+                        text,
+                        use_lemmas,
+                        prefer_index=False,
+                    )
+                    for word, count in word_counts.items():
+                        if word in self._word_to_idx:
+                            rows.append(self._doc_to_idx[uce_id])
+                            cols.append(self._word_to_idx[word])
+                            data.append(count)
+        else:
+            text_rows = text_fallback_rows if text_fallback_rows is not None else self.corpus.iter_uces()
+            for uce_id, text in text_rows:
+                word_counts = self._count_words_for_uce(
+                    uce_id,
+                    text,
+                    use_lemmas,
+                    prefer_index=False,
+                )
+                for word, count in word_counts.items():
+                    if word in self._word_to_idx:
+                        rows.append(self._doc_to_idx[uce_id])
+                        cols.append(self._word_to_idx[word])
+                        data.append(count)
         
         n_docs = len(self.doc_ids)
         n_words = len(self.vocabulary)
@@ -387,22 +431,35 @@ class TextProcessor:
     
     def _has_reliable_uce_index(self, doc_ids: List[int]) -> bool:
         """Return True when corpus word->UCE indexes cover the current DTM rows."""
-        index = getattr(self.corpus, "idformesuces", None) or {}
-        if not index or not doc_ids:
+        if not doc_ids:
             return False
         expected = {int(doc_id) for doc_id in doc_ids}
-        indexed: set[int] = set()
-        for uce_counts in index.values():
-            for raw_uce_id, count in (uce_counts or {}).items():
-                try:
-                    if int(count or 0) > 0:
-                        indexed.add(int(raw_uce_id))
-                except Exception:
-                    continue
+        indexed = self._indexed_uce_ids()
         covered = len(expected.intersection(indexed))
         if len(expected) <= 2:
             return covered == len(expected)
         return covered / max(1, len(expected)) >= 0.8
+
+    def _indexed_uce_ids(self) -> set[int]:
+        """Return UCE IDs with positive persisted/in-memory occurrence rows."""
+        index = getattr(self.corpus, "idformesuces", None) or {}
+        indexed: set[int] = set()
+        if index:
+            for uce_counts in index.values():
+                for raw_uce_id, count in (uce_counts or {}).items():
+                    try:
+                        if int(count or 0) > 0:
+                            indexed.add(int(raw_uce_id))
+                    except Exception:
+                        continue
+        else:
+            iter_occurrences = getattr(self.corpus, "iter_occurrences", None)
+            if iter_occurrences is None:
+                return set()
+            for raw_uce_id, _forme_id, count in iter_occurrences(page_size=2000):
+                if int(count or 0) > 0:
+                    indexed.add(int(raw_uce_id))
+        return indexed
 
     def _count_words_for_uce(
         self,
@@ -777,6 +834,77 @@ class TextProcessor:
         log.info(f"Exported CHD data to {path}")
         return files
 
+    def presence_matrix(self) -> sparse.csr_matrix:
+        """Return a binary presence/absence view of the count DTM."""
+        if self.dtm is None:
+            self.build_dtm()
+        presence = self.dtm.copy().tocsr()
+        if presence.nnz:
+            presence.data = np.ones(presence.nnz, dtype=np.int32)
+        return presence
+
+    def export_sparse_for_r(self, path: Path) -> Dict[str, Path]:
+        """Export count and presence DTMs without densifying them.
+
+        MatrixMarket stores the sparse values; companion maps preserve the
+        scientific UCE IDs and vocabulary labels that R must use to interpret
+        row and column indices.  Counts and binary presence are intentionally
+        separate artifacts so downstream scripts cannot confuse their roles.
+        """
+        path = Path(path)
+        path.mkdir(parents=True, exist_ok=True)
+        if self.dtm is None:
+            self.build_dtm()
+
+        counts_path = path / "dtm_counts.mtx"
+        presence_path = path / "dtm_presence.mtx"
+        rows_path = path / "dtm_rows.csv"
+        cols_path = path / "dtm_cols.csv"
+        manifest_path = path / "dtm_sparse_manifest.json"
+
+        self._export_matrix_market(self.dtm, counts_path, binary=False)
+        presence = self.presence_matrix()
+        self._export_matrix_market(presence, presence_path, binary=True)
+
+        with rows_path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file, delimiter=";")
+            writer.writerow(["row", "uce_id"])
+            for row_index, uce_id in enumerate(self.doc_ids, start=1):
+                writer.writerow([row_index, int(uce_id)])
+        with cols_path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file, delimiter=";")
+            writer.writerow(["col", "term"])
+            for col_index, term in enumerate(self.vocabulary, start=1):
+                writer.writerow([col_index, term])
+
+        manifest = {
+            "schema": 1,
+            "shape": [int(self.dtm.shape[0]), int(self.dtm.shape[1])],
+            "counts": {
+                "path": counts_path.name,
+                "nnz": int(self.dtm.nnz),
+                "value_semantics": "integer token counts",
+            },
+            "presence": {
+                "path": presence_path.name,
+                "nnz": int(presence.nnz),
+                "value_semantics": "binary presence",
+            },
+            "row_map": rows_path.name,
+            "column_map": cols_path.name,
+        }
+        manifest_path.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+        return {
+            "counts": counts_path,
+            "presence": presence_path,
+            "rows": rows_path,
+            "columns": cols_path,
+            "manifest": manifest_path,
+        }
+
     def export_for_chd_native(
         self,
         path: Path,
@@ -967,6 +1095,27 @@ class TextProcessor:
             for i, j, v in zip(coo.row, coo.col, coo.data):
                 if v != 0:
                     writer.writerow([i + 1, j + 1, v])  # 1-indexed for R
+
+    @staticmethod
+    def _export_matrix_market(
+        matrix: sparse.csr_matrix,
+        filepath: Path,
+        *,
+        binary: bool,
+    ) -> None:
+        """Write a CSR matrix as integer MatrixMarket coordinates."""
+        compact = matrix.tocsr(copy=True)
+        compact.eliminate_zeros()
+        coo = compact.tocoo()
+        order = np.lexsort((coo.col, coo.row))
+        with Path(filepath).open("w", encoding="utf-8", newline="") as file:
+            file.write("%%MatrixMarket matrix coordinate integer general\n")
+            file.write(f"{compact.shape[0]} {compact.shape[1]} {coo.nnz}\n")
+            for index in order:
+                value = 1 if binary else int(round(float(coo.data[index])))
+                if value == 0:
+                    continue
+                file.write(f"{int(coo.row[index]) + 1} {int(coo.col[index]) + 1} {value}\n")
 
     def _build_uc_groups(self, limit_uc1: int, limit_uc2: int) -> Tuple[List[List[int]], List[List[int]]]:
         """

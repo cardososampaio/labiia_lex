@@ -57,6 +57,17 @@ from ..core.stopword_layers import (
 )
 from ..core.tableau import Tableau, TableauError
 from ..core.report_generator import ReportGenerator
+from ..core.analysis_dispatch import (
+    ANALYSIS_REGISTRY as CORE_ANALYSIS_REGISTRY,
+    AnalysisDispatchResult,
+    build_prototypical_freq_rank,
+    dispatch_analysis,
+    run_associative_heatmap as _run_heatmap,
+    run_lda as _run_lda,
+    run_thematic_chd as _run_thematic_chd,
+    run_thematic_map as _run_thematic_map,
+    run_yake as _run_yake,
+)
 from ..core.version import (
     APP_VERSION,
     DISPLAY_APP_NAME,
@@ -101,64 +112,31 @@ def _dummy_runner(*args, **kwargs):
 def _dummy_adapter(result) -> dict:
     return {}
 
-def _validate_output_dir(output_dir, analysis_name: str):
-    """Valida output_dir antes de chamar a analise."""
-    if output_dir is None:
-        raise TypeError(
-            f"output_dir e None para '{analysis_name}'. "
-            f"Isto indica que _get_analysis_output_dir nao foi chamado corretamente."
-        )
-    from pathlib import Path
-    output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    return output_dir
-
-
-def _run_yake(corpus, output_dir, **kwargs):
-    output_dir = _validate_output_dir(output_dir, "yake")
-    from ..analysis.yake_analysis import YAKEAnalysis, YAKEParams
-    return YAKEAnalysis().run(corpus, output_dir, YAKEParams(**kwargs))
-
-def _run_lda(corpus, output_dir, **kwargs):
-    output_dir = _validate_output_dir(output_dir, "lda")
-    from ..analysis.lda_analysis import LDAAnalysis, LDAParams
-    return LDAAnalysis().run(corpus, output_dir, LDAParams(**kwargs))
-
-def _run_heatmap(corpus, output_dir, **kwargs):
-    output_dir = _validate_output_dir(output_dir, "heatmap")
-    from ..analysis.associative_heatmap_analysis import AssociativeHeatmapAnalysis, AssociativeHeatmapParams
-    return AssociativeHeatmapAnalysis().run(corpus, output_dir, AssociativeHeatmapParams(**kwargs))
-
-def _run_thematic_map(corpus, output_dir, **kwargs):
-    output_dir = _validate_output_dir(output_dir, "thematic_map")
-    from ..analysis.thematic_map_analysis import ThematicMapAnalysis, ThematicMapParams
-    return ThematicMapAnalysis().run(corpus, output_dir, ThematicMapParams(**kwargs))
-
-def _run_thematic_chd(corpus, output_dir, **kwargs):
-    output_dir = _validate_output_dir(output_dir, "thematic_chd")
-    from ..analysis.thematic_chd_analysis import ThematicCHDAnalysis, ThematicCHDParams
-    return ThematicCHDAnalysis().run(corpus, output_dir, ThematicCHDParams(**kwargs))
-
 SEMANTIC_REGISTRY: Dict[str, SemanticAnalysisEntry] = {
     "yake": SemanticAnalysisEntry(
-        "yake", "Palavras-Chave (YAKE)", YAKEDialog, _run_yake,
+        "yake", "Palavras-Chave (YAKE)", YAKEDialog,
+        CORE_ANALYSIS_REGISTRY["yake"].compatibility_runner,
         "yake_ranking.png", "yake_keyphrases.csv", "yake", lambda r: r.to_history_metadata()
     ),
     "lda": SemanticAnalysisEntry(
-        "lda", "Tópicos LDA", LDADialog, _run_lda,
+        "lda", "Tópicos LDA", LDADialog,
+        CORE_ANALYSIS_REGISTRY["lda"].compatibility_runner,
         "lda_distribution.png", "lda_terms_beta.csv", "lda", lambda r: r.to_history_metadata()
     ),
     "associative_heatmap": SemanticAnalysisEntry(
-        "associative_heatmap", "Heatmap Associativo", AssociativeHeatmapDialog, _run_heatmap,
+        "associative_heatmap", "Heatmap Associativo", AssociativeHeatmapDialog,
+        CORE_ANALYSIS_REGISTRY["associative_heatmap"].compatibility_runner,
         "heatmap.png", "association_matrix.csv", "heatmap", lambda r: r.to_history_metadata(),
         legacy_fallback_analysis_type="heatmap"
     ),
     "thematic_map": SemanticAnalysisEntry(
-        "thematic_map", "Mapa Temático", ThematicMapDialog, _run_thematic_map,
+        "thematic_map", "Mapa Temático", ThematicMapDialog,
+        CORE_ANALYSIS_REGISTRY["thematic_map"].compatibility_runner,
         "strategic_map.png", "thematic_communities.csv", "thematic_map", lambda r: r.to_history_metadata()
     ),
     "thematic_chd": SemanticAnalysisEntry(
-        "thematic_chd", "CHD Temático", ThematicCHDDialog, _run_thematic_chd,
+        "thematic_chd", "CHD Temático", ThematicCHDDialog,
+        CORE_ANALYSIS_REGISTRY["thematic_chd"].compatibility_runner,
         "thematic_chd_class_topic_heatmap.png", "class_topic_mix.csv", "thematic_chd", lambda r: r.to_history_metadata()
     ),
 }
@@ -229,6 +207,7 @@ class MainWindow(ctk.CTk):
         # Estado
         self.corpus: Optional[Corpus] = None
         self._corpus_db_path: Optional[Path] = None
+        self._corpus_db_temporary = False
         self._analysis_output_root: Optional[Path] = None
         self.current_project_path: Optional[Path] = None
         self.analysis_history = AnalysisHistory()
@@ -3354,22 +3333,23 @@ Dúvidas? Consulte a documentação.
                     log.warning("Nao foi possivel persistir configuracao carregada do projeto")
 
             self._cleanup_analysis_storage()
-            snapshot_text = project.corpus_snapshot or ""
-            if snapshot_text.strip():
+            source_kind, source_path = ProjectManager.resolve_corpus_source(project)
+            if source_kind == "sqlite":
+                self._cleanup_corpus_storage()
+                loaded_corpus = Corpus(lexicon=self._load_lexicon())
+                try:
+                    loaded_corpus.load_corpus(source_path)
+                except Exception:
+                    loaded_corpus.close()
+                    raise
+                self.corpus = loaded_corpus
+                self._corpus_db_path = source_path
+                self._corpus_db_temporary = False
+            else:
+                snapshot_text = source_path.read_text(encoding="utf-8")
                 uce_size = int(self.config.get("uce_size", 40))
                 self.corpus = self._create_corpus_with_temp_db(uce_size=uce_size)
                 self._build_corpus_from_text(snapshot_text)
-            elif project.db_path and project.db_path.exists():
-                self._cleanup_corpus_storage()
-                self.corpus = Corpus(lexicon=self._load_lexicon())
-                self.corpus.load_corpus(project.db_path)
-                self._corpus_db_path = project.db_path
-            else:
-                raise ProjectError(
-                    what="Projeto sem dados de corpus restauráveis.",
-                    why="Nenhum snapshot textual ou banco de corpus válido foi encontrado.",
-                    how="Salve novamente o projeto de origem para incluir os dados completos.",
-                )
 
             history_path = project.history_path
             artifacts_dir = project.artifacts_dir
@@ -4372,6 +4352,7 @@ Dúvidas? Consulte a documentação.
             delete=False
         ) as db_file:
             self._corpus_db_path = Path(db_file.name)
+            self._corpus_db_temporary = True
 
         strict_mode = True
         prefer_portuguese_br = False
@@ -4523,7 +4504,10 @@ Dúvidas? Consulte a documentação.
             return None
 
     def _cleanup_corpus_storage(self) -> None:
-        """Fecha corpus atual e remove banco temporario associado."""
+        """Fecha o corpus e remove somente o banco temporario que ele possui."""
+        # ``MainWindow`` tests may construct the object with ``__new__``;
+        # Tk's ``__getattr__`` recurses when the lifecycle flag is absent.
+        temporary = bool(self.__dict__.get("_corpus_db_temporary", True))
         if self.corpus is not None:
             try:
                 self.corpus.close()
@@ -4532,7 +4516,7 @@ Dúvidas? Consulte a documentação.
             finally:
                 self.corpus = None
 
-        if self._corpus_db_path and self._corpus_db_path.exists():
+        if temporary and self._corpus_db_path and self._corpus_db_path.exists():
             try:
                 self._corpus_db_path.unlink()
                 log.debug("Banco temporario removido: %s", self._corpus_db_path)
@@ -4540,6 +4524,9 @@ Dúvidas? Consulte a documentação.
                 log.warning("Nao foi possivel remover banco temporario %s: %s", self._corpus_db_path, exc)
             finally:
                 self._corpus_db_path = None
+        if temporary:
+            self._corpus_db_path = None
+        self._corpus_db_temporary = False
 
     def _get_analysis_output_dir(self, analysis_type: str) -> Path:
         """Retorna pasta temporaria para saida de analises."""
@@ -6954,6 +6941,10 @@ Dúvidas? Consulte a documentação.
                 max_words=int(params.get("max_words", 50)),
                 min_freq=int(params.get("min_freq", 3)),
                 use_lemmas=use_lemmas,
+                stopword_policy=str(params.get("stopword_policy", "aggressive_pt")),
+                strict_iramuteq_style=bool(
+                    params.get("strict_iramuteq_style", True)
+                ),
             )
             selected_words = selector.get_result()
             if selected_words is None:
@@ -7300,7 +7291,7 @@ Dúvidas? Consulte a documentação.
             return False
 
     def _execute_semantic_analysis_async(self, registry_key: str, params: dict, entry: SemanticAnalysisEntry):
-        """Executa analise semantica em background usando a registry."""
+        """Executa analise semantica em background usando o dispatcher do core."""
         self._set_status(f"Executando {entry.display_name}...", 0.3)
         self._enable_analysis_buttons(False)
         self._prepare_new_analysis_run()
@@ -7319,38 +7310,42 @@ Dúvidas? Consulte a documentação.
                     list(request_params.keys()),
                 )
 
-                result = entry.runner_factory(
-                    corpus=self.corpus,
-                    output_dir=output_dir,
-                    **request_params
+                dispatch_result: AnalysisDispatchResult = dispatch_analysis(
+                    registry_key,
+                    self.corpus,
+                    output_dir,
+                    request_params,
                 )
-                
+                result = dispatch_result.result
+                context_params = dict(
+                    dispatch_result.context.get("params", request_params)
+                )
+
                 self._last_analysis_context = {
                     "name": entry.display_name,
-                    "analysis_type": registry_key,
-                    "params": request_params,
-                    "output_dir": str(output_dir),
+                    **dispatch_result.context,
                 }
                 self._last_analysis_result = result
-                
+                self._last_analysis_runner = dispatch_result.runner
+
                 # Prepara metadados pro historico via adapter
                 base_metadata = {
                     "analysis_name": entry.display_name,
-                    "has_visualization": True  # Assumimos que a suite sempre gera views
+                    "has_visualization": True,
                 }
                 if entry.history_metadata_adapter:
                     extra_meta = entry.history_metadata_adapter(result)
                     if isinstance(extra_meta, dict):
                         base_metadata.update(extra_meta)
-                        
+
                 saved_entry = self.analysis_history.save_result(
                     analysis_type=entry.report_mode,
-                    params=request_params,
+                    params=context_params,
                     result_path=str(output_dir),
                     metadata=base_metadata,
                 )
                 self._last_saved_history_entry_id = saved_entry.entry_id
-                
+
                 self.after(0, lambda: self._on_analysis_complete(
                     entry.report_mode, str(output_dir)
                 ))
@@ -7360,494 +7355,57 @@ Dúvidas? Consulte a documentação.
                 err_msg = str(e)
                 if isinstance(e, SemanticAnalysisError):
                     err_msg = f"{e.what}\n{e.why}\n\n{e.how}"
-                self.after(0, lambda: self._on_analysis_error(entry.display_name, Exception(err_msg)))
+                self.after(0, lambda: self._on_analysis_error(
+                    entry.display_name, Exception(err_msg)
+                ))
 
         threading.Thread(target=run, daemon=True).start()
 
     def _execute_analysis_async(self, name: str, params: dict):
-        """Executa analise em thread separada."""
+        """Executa analise em thread separada usando o dispatcher do core."""
         self._set_status(f"Executando {name}...", 0.3)
         self._enable_analysis_buttons(False)
         self._prepare_new_analysis_run()
         request_params = dict(params or {})
         analysis_type_key = str(request_params.get("analysis_type", "")).lower()
-        
+
         def run():
             try:
-                def include_if_present(target: Dict[str, Any], *keys: str) -> Dict[str, Any]:
-                    for key in keys:
-                        if key in request_params and request_params.get(key) is not None:
-                            target[key] = request_params.get(key)
-                    return target
+                output_dir = (
+                    self._get_analysis_output_dir(analysis_type_key)
+                    if analysis_type_key in CORE_ANALYSIS_REGISTRY
+                    else None
+                )
+                dispatch_result: AnalysisDispatchResult = dispatch_analysis(
+                    analysis_type_key,
+                    self.corpus,
+                    output_dir,
+                    request_params,
+                    r_executor_factory=self._create_r_executor,
+                )
 
-                analysis_type = analysis_type_key
-                requested_typegraph = request_params.get("typegraph", "png")
-                display_typegraph = self._normalize_display_typegraph(requested_typegraph)
-                request_params["typegraph"] = display_typegraph
-                context_params = dict(request_params)
-                result_path = None
-                output_dir = None
-                runner = None
-                
-                if analysis_type == 'chd':
-                    from ..analysis import CHDAnalysis
-                    output_dir = self._get_analysis_output_dir('chd')
-                    analysis = self._build_analysis_runner(
-                        CHDAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    strict_flag = bool(request_params.get('strict_iramuteq_clone', True))
-                    analysis_mode = str(request_params.get('analysis_mode', 'strict' if strict_flag else 'legacy')).strip().lower()
-                    if analysis_mode not in {'strict', 'legacy'}:
-                        analysis_mode = 'strict' if strict_flag else 'legacy'
-                    target_classes = int(request_params.get('n_classes', 5) or 5)
-                    chd_params = {
-                        'analysis_mode': analysis_mode,
-                        'nb_classes': target_classes,
-                        # Floor guard, not the target: default 2 so a legitimate
-                        # native run with fewer-than-target classes is not rejected.
-                        'min_classes': request_params.get('min_classes', 2),
-                        'min_freq': request_params.get('min_freq', 2),
-                        'min_uce': request_params.get('min_uce', 0),
-                        'method': request_params.get('method', 'ward.D2'),
-                        'classif_mode': request_params.get('classif_mode', 1),
-                        'tailleuc1': request_params.get('tailleuc1', 12),
-                        'tailleuc2': request_params.get('tailleuc2', 14),
-                        'max_actives': request_params.get('max_actives', 20000),
-                        'stopword_policy': request_params.get('stopword_policy', 'aggressive_pt'),
-                        'strict_stopword_filter': request_params.get('strict_stopword_filter', True),
-                        'prefer_portuguese_br': request_params.get('prefer_portuguese_br', False),
-                        'strict_iramuteq_clone': analysis_mode == 'strict',
-                        'use_native_chd': request_params.get('use_native_chd', True),
-                        'native_fallback_legacy': request_params.get('native_fallback_legacy', True),
-                        # Phase-1 over-segmentation DECOUPLED from the desired count.
-                        # Coupling nbcl_p1 to n_classes starved the split tree and
-                        # produced too few final classes. Default max(10, 2*target).
-                        'nbcl_p1': int(request_params.get('nbcl_p1', max(10, 2 * target_classes))),
-                        'svd_method': request_params.get('svd_method', 'irlba'),
-                        'prefer_readable_afc_profiles': request_params.get('prefer_readable_afc_profiles', False),
-                        'nb_per_class': request_params.get('nb_per_class', 80),
-                        'max_words': request_params.get('max_words', 600),
-                        'min_visible_words': request_params.get('min_visible_words', 120),
-                        'typegraph': request_params.get('typegraph', 'png'),
-                        'width': request_params.get('width', 1400),
-                        'height': request_params.get('height', 1000),
-                        'dendro_type': request_params.get('dendro_type', 'profile'),
-                        'type_dendro': request_params.get('type_dendro', 'phylogram'),
-                        'nb_words': request_params.get('nb_words', 60),
-                        'bw': request_params.get('bw', False),
-                        'lab': request_params.get('lab'),
-                        'direction': request_params.get('direction', 'downwards'),
-                    }
-                    include_if_present(chd_params, 'width', 'height')
-                    result = analysis.run(chd_params)
-                    context_params = dict(chd_params)
-                    result_path = (
-                        getattr(result, 'dendrogram_path', None)
-                        or getattr(result, 'afc_graph_path', None)
-                        or getattr(result, 'profile_afc_path', None)
-                    )
-                elif analysis_type == 'similarity':
-                    from ..analysis import SimilarityAnalysis
-
-                    coefficient = request_params.get('coefficient', 0)
-                    if isinstance(coefficient, str):
-                        coefficient = coefficient.strip()
-
-                    output_dir = self._get_analysis_output_dir('similarity')
-                    analysis = self._build_analysis_runner(
-                        SimilarityAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    similarity_params_raw = {
-                        'analysis_mode': request_params.get('analysis_mode', 'strict' if request_params.get('strict_iramuteq_style', True) else 'legacy'),
-                        'min_freq': request_params.get('min_freq', 3),
-                        'coefficient': coefficient,
-                        'layout': request_params.get('layout', 'frutch'),
-                        'parity_profile': request_params.get('parity_profile'),
-                        'render_profile': request_params.get('render_profile'),
-                        'use_lemmas': request_params.get('use_lemmas', True),
-                        'active_only': request_params.get('active_only', True),
-                        'vertex_scaling': request_params.get('vertex_scaling', 'frequency'),
-                        'grayscale': request_params.get('grayscale', False),
-                        'min_edge': request_params.get('min_edge', 0),
-                        'arbremax': request_params.get('arbremax', True),
-                        'detect_communities': request_params.get('detect_communities', False),
-                        'community_method': request_params.get('community_method', 'edge_betweenness'),
-                        'show_halo': request_params.get('show_halo', False),
-                        'show_edge_labels': request_params.get('show_edge_labels', False),
-                        'cexalpha': request_params.get('cexalpha', False),
-                        'strict_iramuteq_style': request_params.get('strict_iramuteq_style', True),
-                        'graph_word': request_params.get('graph_word'),
-                        'gexf_output': request_params.get('gexf_output', ''),
-                        'renderer_backend': request_params.get('renderer_backend', 'iramuteq_r'),
-                        'stopword_policy': request_params.get('stopword_policy', 'aggressive_pt'),
-                        'typegraph': request_params.get('typegraph', 'png'),
-                        'selected_words': request_params.get('selected_words'),
-                        'selected_words_explicit': request_params.get('selected_words_explicit', False),
-                    }
-                    include_if_present(similarity_params_raw, 'width', 'height')
-                    similarity_params = SimilarityAnalysis.sanitize_params(similarity_params_raw)
-                    result = analysis.run(similarity_params)
-                    context_params = dict(similarity_params)
-                    result_path = getattr(result, 'graph_path', None)
-                    
-                elif analysis_type == 'wordcloud':
-                    from ..analysis import WordCloudAnalysis
-                    output_dir = self._get_analysis_output_dir('wordcloud')
-                    analysis = self._build_analysis_runner(
-                        WordCloudAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run(request_params)
-                    result_path = getattr(result, 'image_path', None)
-                elif analysis_type == 'specificities':
-                    from ..analysis import SpecificitiesAnalysis
-                    output_dir = self._get_analysis_output_dir('specificities')
-                    analysis = self._build_analysis_runner(
-                        SpecificitiesAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'index_type': request_params.get('index_type', 'chi2'),
-                        'min_freq': request_params.get('min_freq', 3),
-                        'gram_type': request_params.get('gram_type', 0),
-                        'metadata_tokens': request_params.get('metadata_tokens', []),
-                        'run_afc': request_params.get('run_afc', False),
-                        'backend': request_params.get('backend', 'python'),
-                        'allow_python_fallback': request_params.get('allow_python_fallback', True),
-                        'generate_plot': request_params.get('generate_plot', True),
-                        'plot_top_n': request_params.get('plot_top_n', 30),
-                        'plot_bw': request_params.get('plot_bw', False),
-                        'plot_width': request_params.get('plot_width', 1200),
-                        'plot_height': request_params.get('plot_height', 800),
-                        'plot_typegraph': request_params.get(
-                            'plot_typegraph',
-                            request_params.get('typegraph', 'png'),
-                        ),
-                    })
-                    result_path = (
-                        getattr(result, 'specificities_plot_path', None)
-                        or getattr(result, 'afc_graph_path', None)
-                        or getattr(result, 'scores_csv_path', None)
-                    )
-                elif analysis_type == 'prototypical':
-                    from ..analysis import PrototypicalAnalysis
-                    output_dir = self._get_analysis_output_dir('prototypical')
-                    analysis = self._build_analysis_runner(
-                        PrototypicalAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'freq_rank': self._build_prototypical_freq_rank(),
-                        'mfreq': request_params.get('freq_threshold'),
-                        'mrank': request_params.get('rank_threshold'),
-                    })
-                    result_path = getattr(result, 'graph_path', None)
-                elif analysis_type == 'labbe':
-                    from ..analysis import LabbeAnalysis
-                    output_dir = self._get_analysis_output_dir('labbe')
-                    analysis = self._build_analysis_runner(
-                        LabbeAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'min_freq': request_params.get('min_freq', 3),
-                    })
-                    result_path = (
-                        getattr(result, 'dendrogram_path', None)
-                        or getattr(result, 'heatmap_path', None)
-                    )
-                elif analysis_type == 'keyness_extra':
-                    from ..analysis import KeynessExtraAnalysis
-                    output_dir = self._get_analysis_output_dir('keyness_extra')
-                    analysis = self._build_analysis_runner(
-                        KeynessExtraAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'variable': request_params.get('variable', ''),
-                        'target_value': request_params.get('target_value', ''),
-                        'min_freq': request_params.get('min_freq', 3),
-                        'top_n': request_params.get('top_n', 20),
-                        'measure': request_params.get('measure', 'lr'),
-                        'remove_stopwords': request_params.get('remove_stopwords', True),
-                    })
-                    result_path = (
-                        getattr(result, 'graph_path', None)
-                        or getattr(result, 'table_path', None)
-                    )
-                elif analysis_type == 'bigram_network_extra':
-                    from ..analysis import BigramNetworkExtraAnalysis
-                    output_dir = self._get_analysis_output_dir('bigram_network_extra')
-                    analysis = self._build_analysis_runner(
-                        BigramNetworkExtraAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'min_bigram_freq': request_params.get('min_bigram_freq', 2),
-                        'top_edges': request_params.get('top_edges', 120),
-                    })
-                    result_path = (
-                        getattr(result, 'graph_path', None)
-                        or getattr(result, 'edges_path', None)
-                    )
-                elif analysis_type == 'trigram_network_extra':
-                    from ..analysis import TrigramNetworkExtraAnalysis
-                    output_dir = self._get_analysis_output_dir('trigram_network_extra')
-                    analysis = self._build_analysis_runner(
-                        TrigramNetworkExtraAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'min_trigram_freq': request_params.get('min_trigram_freq', 2),
-                        'top_edges': request_params.get('top_edges', 120),
-                    })
-                    result_path = (
-                        getattr(result, 'graph_path', None)
-                        or getattr(result, 'edges_path', None)
-                    )
-                elif analysis_type == 'word_tree_extra':
-                    from ..analysis import WordTreeExtraAnalysis
-                    output_dir = self._get_analysis_output_dir('word_tree_extra')
-                    analysis = self._build_analysis_runner(
-                        WordTreeExtraAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'keyword': request_params.get('keyword', ''),
-                        'min_freq': request_params.get('min_freq', 3),
-                        'max_depth': request_params.get('max_depth', 4),
-                        'min_branch_freq': request_params.get('min_branch_freq', 2),
-                        'top_branches': request_params.get('top_branches', 120),
-                        'use_lemmas': request_params.get('use_lemmas', True),
-                        'active_only': request_params.get('active_only', True),
-                    })
-                    result_path = (
-                        getattr(result, 'graph_path', None)
-                        or getattr(result, 'table_path', None)
-                    )
-                elif analysis_type == 'network_text':
-                    from ..analysis import NetworkTextAnalysis
-
-                    output_dir = self._get_analysis_output_dir('network_text')
-                    analysis = self._build_analysis_runner(
-                        NetworkTextAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    network_params = dict(request_params)
-                    network_params["typegraph"] = str(requested_typegraph or "png").strip().lower()
-                    result = analysis.run(network_params)
-                    effective_params = dict(getattr(result, "layout_params", {}) or {})
-                    if effective_params:
-                        # Persist only stable config keys; runtime internals start with "_".
-                        effective_params = {
-                            str(key): value
-                            for key, value in effective_params.items()
-                            if str(key) and not str(key).startswith("_")
-                        }
-                        effective_params["analysis_type"] = "network_text"
-                        request_params.clear()
-                        request_params.update(effective_params)
-                    else:
-                        request_params["typegraph"] = network_params["typegraph"]
-                    result_path = (
-                        getattr(result, 'graph_image_path', None)
-                        or getattr(result, 'graph_svg_path', None)
-                        or getattr(result, 'nodes_csv_path', None)
-                    )
-                elif analysis_type == 'voyant_suite':
-                    from ..analysis import VoyantSuiteAnalysis
-
-                    output_dir = self._get_analysis_output_dir('voyant_suite')
-                    analysis = self._build_analysis_runner(
-                        VoyantSuiteAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'query': request_params.get('query', ''),
-                        'num_initial_terms': request_params.get('num_initial_terms', 20),
-                        'context': request_params.get('context', 5),
-                        'bins': request_params.get('bins', 10),
-                        'max_docs': request_params.get('max_docs', 50),
-                        'min_freq': request_params.get('min_freq', 2),
-                        'use_lemmas': request_params.get('use_lemmas', True),
-                        'active_only': request_params.get('active_only', True),
-                        'remove_stopwords': request_params.get('remove_stopwords', True),
-                        'max_context_rows': request_params.get('max_context_rows', 800),
-                        'mode': request_params.get('mode', 'top'),
-                        'width': request_params.get('width', 1400),
-                        'height': request_params.get('height', 900),
-                    })
-                    result_path = (
-                        getattr(result, 'graph_path', None)
-                        or getattr(result, 'table_path', None)
-                        or getattr(result, 'summary_json_path', None)
-                    )
-                elif analysis_type == 'wordfish_extra':
-                    from ..analysis import WordfishExtraAnalysis
-                    output_dir = self._get_analysis_output_dir('wordfish_extra')
-                    analysis = self._build_analysis_runner(
-                        WordfishExtraAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'group_variable': request_params.get('group_variable', ''),
-                        'min_freq': request_params.get('min_freq', 3),
-                        'max_features': request_params.get('max_features', 1200),
-                    })
-                    result_path = (
-                        getattr(result, 'graph_path', None)
-                        or getattr(result, 'scores_path', None)
-                    )
-                elif analysis_type == 'xray_extra':
-                    from ..analysis import XRayExtraAnalysis
-                    output_dir = self._get_analysis_output_dir('xray_extra')
-                    analysis = self._build_analysis_runner(
-                        XRayExtraAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'patterns': request_params.get('patterns', ''),
-                        'max_docs': request_params.get('max_docs', 200),
-                    })
-                    result_path = (
-                        getattr(result, 'graph_path', None)
-                        or getattr(result, 'points_path', None)
-                    )
-                elif analysis_type == 'sentiment_extra':
-                    from ..analysis import SentimentExtraAnalysis
-                    output_dir = self._get_analysis_output_dir('sentiment_extra')
-                    analysis = self._build_analysis_runner(
-                        SentimentExtraAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'with_timeline': request_params.get('with_timeline', True),
-                        'top_words': request_params.get('top_words', 25),
-                    })
-                    result_path = (
-                        getattr(result, 'distribution_graph_path', None)
-                        or getattr(result, 'distribution_csv_path', None)
-                    )
-                elif analysis_type == 'emotions':
-                    from ..analysis import EmotionsAnalysis
-                    output_dir = self._get_analysis_output_dir('emotions')
-                    analysis = self._build_analysis_runner(
-                        EmotionsAnalysis,
-                        self.corpus,
-                        output_dir,
-                    )
-                    runner = analysis
-                    result = analysis.run({
-                        'width':  request_params.get('width',  1200),
-                        'height': request_params.get('height',  900),
-                        # Define o lexico NRC do syuzhet e os rotulos das
-                        # emocoes nos graficos conforme o idioma do corpus.
-                        'corpus_language': get_corpus_language(self.corpus),
-                    })
-                    result_path = (
-                        getattr(result, 'bar_graph_path', None)
-                        or getattr(result, 'stats_csv_path', None)
-                    )
-                else:
-                    raise ValueError(f"Tipo de analise desconhecido: {analysis_type}")
-
-                self._last_analysis_result = result
-                self._last_analysis_runner = runner
+                self._last_analysis_result = dispatch_result.result
+                self._last_analysis_runner = dispatch_result.runner
                 self._last_analysis_context = {
                     "name": name,
-                    "analysis_type": analysis_type,
-                    "params": context_params,
-                    "result_path": str(result_path) if result_path else "",
-                    "output_dir": str(output_dir) if output_dir else "",
+                    **dispatch_result.context,
                 }
-                
+
                 # Atualizar UI na thread principal
-                self.after(0, lambda path=result_path: self._on_analysis_complete(name, path))
-                
+                self.after(
+                    0,
+                    lambda path=dispatch_result.result_path:
+                    self._on_analysis_complete(name, path),
+                )
             except Exception as e:
                 log.exception(f"Erro na análise {name}")
                 self.after(0, lambda err=e: self._on_analysis_error(name, err))
-        
+
         thread = threading.Thread(target=run, daemon=True)
         thread.start()
-
     def _build_prototypical_freq_rank(self) -> list:
         """Monta lista (palavra, frequencia, rank) para analise prototipica."""
-        if not self.corpus:
-            return []
-        import re
-
-        items = [
-            (word.forme, int(word.freq))
-            for word in self.corpus.formes.values()
-            if getattr(word, "act", 1) == 1 and int(getattr(word, "freq", 0)) > 0
-        ]
-        items.sort(key=lambda item: (-item[1], item[0]))
-        if not items:
-            return []
-
-        token_pattern = re.compile(r"\b[a-zA-ZÀ-ÿ]+\b")
-        tracked_words = {word for word, _ in items}
-        position_sum: Dict[str, float] = {}
-        occurrence_count: Dict[str, int] = {}
-
-        # Rank médio de evocação: posição média da palavra dentro das UCEs.
-        for _uce_id, uce_text in self.corpus.get_uces():
-            position = 0
-            for token in token_pattern.findall((uce_text or "").lower()):
-                if len(token) <= 2:
-                    continue
-                position += 1
-                if token not in tracked_words:
-                    continue
-                position_sum[token] = position_sum.get(token, 0.0) + float(position)
-                occurrence_count[token] = occurrence_count.get(token, 0) + 1
-
-        fallback_rank = {
-            word: float(idx + 1)
-            for idx, (word, _freq) in enumerate(items)
-        }
-        rows = []
-        for word, freq in items:
-            occ = occurrence_count.get(word, 0)
-            if occ > 0:
-                rank = position_sum[word] / occ
-            else:
-                rank = fallback_rank[word]
-            rows.append((word, freq, float(rank)))
-        return rows
+        return build_prototypical_freq_rank(self.corpus)
 
     @staticmethod
     def _format_prototypical_summary(result: Any) -> str:
@@ -8730,8 +8288,10 @@ Dúvidas? Consulte a documentação.
                 messagebox.showwarning("Sub-corpus", "Nenhuma UCI encontrada com os filtros.")
                 return
 
+            self._cleanup_corpus_storage()
             self.corpus = subcorpus
             self._corpus_db_path = None
+            self._corpus_db_temporary = False
             self._last_analysis_result = None
             self._last_analysis_runner = None
             self._last_saved_history_entry_id = None

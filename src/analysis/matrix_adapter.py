@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
+from scipy import sparse
 
 from ..core.r_executor import RExecutor, RExecutionError, RNotFoundError, RTimeoutError
 from ..core.r_script_generator import RScriptGenerator
@@ -178,10 +179,12 @@ class MatrixAnalysisAdapter:
         run_dir = self._ensure_dir("similarity")
         numeric = self._prepare_numeric_matrix(tableau, min_rows=2, min_cols=2)
 
-        cooc = numeric.transpose().dot(numeric)
-        np.fill_diagonal(cooc.values, 0.0)
         cooc_path = run_dir / "contingency.csv"
-        cooc.to_csv(cooc_path, sep=";", encoding="utf-8")
+        self._write_sparse_cooccurrence_csv(
+            numeric,
+            cooc_path,
+            block_size=int(config.get("block_size", 256) or 256),
+        )
 
         typegraph = self._normalize_typegraph(config.get("typegraph"))
         graph_out = config.get("graph_out") or f"matrix_similarity.{typegraph}"
@@ -270,6 +273,34 @@ class MatrixAnalysisAdapter:
         folder = self.output_dir / name
         folder.mkdir(parents=True, exist_ok=True)
         return folder
+
+    @staticmethod
+    def _write_sparse_cooccurrence_csv(
+        numeric: pd.DataFrame,
+        path: Path,
+        *,
+        block_size: int = 256,
+    ) -> None:
+        """Write ``X.T @ X`` in row blocks without a dense square DataFrame."""
+        values = np.nan_to_num(numeric.to_numpy(dtype=np.float64, copy=False), nan=0.0)
+        matrix = sparse.csr_matrix(values)
+        terms = [str(col) for col in numeric.columns]
+        product = matrix.T @ matrix
+        size = max(1, int(block_size))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle, delimiter=";")
+            writer.writerow([""] + terms)
+            for start in range(0, product.shape[0], size):
+                block = product[start : start + size].tocsr()
+                for offset in range(block.shape[0]):
+                    row_index = start + offset
+                    dense_row = block.getrow(offset).toarray().ravel()
+                    dense_row[row_index] = 0.0
+                    writer.writerow(
+                        [terms[row_index]]
+                        + [f"{float(value):.12g}" if value else "0" for value in dense_row]
+                    )
 
     @staticmethod
     def _normalize_typegraph(value: Any) -> str:

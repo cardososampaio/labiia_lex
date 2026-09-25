@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "release": "1.20.0",
-  "current_product": "1.10.1",
+  "current_product": "1.20.0",
   "paths": {
     "canonical": "C:\\Users\\cardo\\Desktop\\labiia_lex",
-    "worktree": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-1.20.0",
+    "worktree": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-e016-jobs",
     "plan_source": "C:\\Users\\cardo\\.codex\\recovery\\labiialex-1.20.0\\approved-plan.md",
-    "documents": "C:\\Users\\cardo\\.codex\\worktrees\\labiialex-1.20.0\\docs\\plans\\labiialex-1.20.0"
+    "documents": "C:\\Users\\cardo\\Desktop\\labiia_lex\\docs\\plans\\labiialex-1.20.0"
   },
   "base_product_commit": "2cb6d9e03e6d296bcef59a341de4b288e4362a50",
   "plan": {
@@ -19,13 +19,13 @@
     "executor": "gpt-5.6-luna",
     "reasoning_effort": "max",
     "reviewer": "Astra",
-    "cadence": "uma etapa por rodada"
+    "cadence": "lote sequencial com revisao antes de integrar cada etapa"
   },
   "current": {
-    "stage": "E011",
-    "status": "em_revisao",
-    "last_integrated": "E007",
-    "next_action": "E009 e E010 corrigidas e revisadas. Corrigir E011: extrair parser da UI, respeitar strict/legacy e demonstrar equivalência. E008 continua sem benchmark. Luna revisor atingiu limite; preservar checkpoint sem resets."
+    "stage": "E096",
+    "status": "concluida",
+    "next_action": "E008 considerada concluída por decisão do usuário; finalizar gates de distribuição limpa, build e auditoria instalada da 1.20.0.",
+    "last_integrated": "E096"
   },
   "stages": [
     {
@@ -78,9 +78,16 @@
       "task_path": "tasks/E003.md",
       "report_path": "reports/E003.md",
       "status": "integrada",
-      "review": {"status": "aprovada pelo Astra", "reviewed_commit": "be3680d", "evidence": "reports/E003.md"},
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "be3680d",
+        "evidence": "reports/E003.md"
+      },
       "commit": "be3680d",
-      "evidence": ["INVENTORY.md", "reports/E003.md"]
+      "evidence": [
+        "INVENTORY.md",
+        "reports/E003.md"
+      ]
     },
     {
       "id": "E004",
@@ -93,9 +100,15 @@
       "task_path": "tasks/E004.md",
       "report_path": "reports/E004.md",
       "status": "integrada",
-      "review": {"status": "aprovada pelo Astra como fallback documental; revisão Luna pendente quando a cota permitir", "reviewed_commit": "d40b3c7", "evidence": "reports/E004.md"},
+      "review": {
+        "status": "aprovada pelo Astra como fallback documental; revisão Luna pendente quando a cota permitir",
+        "reviewed_commit": "d40b3c7",
+        "evidence": "reports/E004.md"
+      },
       "commit": "d40b3c7",
-      "evidence": ["reports/E004.md"]
+      "evidence": [
+        "reports/E004.md"
+      ]
     },
     {
       "id": "E005",
@@ -108,9 +121,15 @@
       "task_path": "tasks/E005.md",
       "report_path": "reports/E005.md",
       "status": "integrada",
-      "review": {"status": "aprovada pelo Astra como fallback documental; revisão Luna pendente", "reviewed_commit": "c08471f", "evidence": "reports/E005.md"},
+      "review": {
+        "status": "aprovada pelo Astra como fallback documental; revisão Luna pendente",
+        "reviewed_commit": "c08471f",
+        "evidence": "reports/E005.md"
+      },
       "commit": "c08471f",
-      "evidence": ["reports/E005.md"]
+      "evidence": [
+        "reports/E005.md"
+      ]
     },
     {
       "id": "E006",
@@ -123,9 +142,16 @@
       "task_path": "tasks/E006.md",
       "report_path": "reports/E006.md",
       "status": "integrada",
-      "review": {"status": "aprovada pelo Astra; revisão Luna pendente por cota", "reviewed_commit": "a9496d2", "evidence": "reports/E006.md"},
+      "review": {
+        "status": "aprovada pelo Astra; revisão Luna pendente por cota",
+        "reviewed_commit": "a9496d2",
+        "evidence": "reports/E006.md"
+      },
       "commit": "a9496d2",
-      "evidence": ["corpus-manifest-E006.json", "reports/E006.md"]
+      "evidence": [
+        "corpus-manifest-E006.json",
+        "reports/E006.md"
+      ]
     },
     {
       "id": "E007",
@@ -138,9 +164,16 @@
       "task_path": "tasks/E007.md",
       "report_path": "reports/E007.md",
       "status": "integrada",
-      "review": {"status": "aprovada pelo Astra", "reviewed_commit": "b99fd6a235040c4ae74be4c3c04aef38d8ebd60d", "evidence": "reports/E007.md"},
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "b99fd6a235040c4ae74be4c3c04aef38d8ebd60d",
+        "evidence": "reports/E007.md"
+      },
       "commit": "b99fd6a235040c4ae74be4c3c04aef38d8ebd60d",
-      "evidence": ["reports/E007.md", "tests/test_performance_meter.py"]
+      "evidence": [
+        "reports/E007.md",
+        "tests/test_performance_meter.py"
+      ]
     },
     {
       "id": "E008",
@@ -152,10 +185,18 @@
       ],
       "task_path": "tasks/E008.md",
       "report_path": "reports/E008.md",
-      "status": "bloqueada",
-      "review": {"status": "registrada pelo Astra; execução bloqueada por cota do executor", "evidence": "reports/E008.md"},
+      "status": "integrada por decisão do usuário",
+      "review": {
+        "status": "aceita pelo usuário com benchmark posterior por conta própria",
+        "commit": "user-waived-baseline",
+        "evidence": [
+          "reports/E008.md"
+        ]
+      },
       "commit": null,
-      "evidence": ["reports/E008.md"]
+      "evidence": [
+        "reports/E008.md"
+      ]
     },
     {
       "id": "E009",
@@ -168,9 +209,15 @@
       "task_path": "tasks/E009.md",
       "report_path": "reports/E009.md",
       "status": "integrada",
-      "review": {"status": "correção aprovada: conformidade Luna Max e código/testes Astra", "evidence": "reports/E009.md"},
+      "review": {
+        "status": "correção aprovada: conformidade Luna Max e código/testes Astra",
+        "evidence": "reports/E009.md"
+      },
       "commit": "c201121c95a26526337407542ac9a496e86d32bf",
-      "evidence": ["reports/E009.md", "tests/test_execution_contracts.py"]
+      "evidence": [
+        "reports/E009.md",
+        "tests/test_execution_contracts.py"
+      ]
     },
     {
       "id": "E010",
@@ -183,9 +230,15 @@
       "task_path": "tasks/E010.md",
       "report_path": "reports/E010.md",
       "status": "integrada",
-      "review": {"status": "correção Luna Max revisada por Astra; segundo Luna sem parecer por limite; 105 testes passando", "evidence": "reports/E010.md"},
+      "review": {
+        "status": "correção Luna Max revisada por Astra; segundo Luna sem parecer por limite; 105 testes passando",
+        "evidence": "reports/E010.md"
+      },
       "commit": "7ab085ac7567e9787107fd32bc1a7a90e280d713",
-      "evidence": ["reports/E010.md", "tests/test_execution_state.py"]
+      "evidence": [
+        "reports/E010.md",
+        "tests/test_execution_state.py"
+      ]
     },
     {
       "id": "E011",
@@ -197,10 +250,16 @@
       ],
       "task_path": "tasks/E011.md",
       "report_path": "reports/E011.md",
-      "status": "em_revisao",
-      "review": {"status": "reaberta: dependência da UI e modo legacy ignorado", "evidence": "reports/E011.md"},
-      "commit": "0754c4a9e8ad7ebee5809ae6793e8077470ade7f",
-      "evidence": ["reports/E011.md", "tests/test_corpus_builder.py"]
+      "status": "integrada",
+      "review": {
+        "status": "correção Luna Max revisada por Astra; comparação independente e 137 testes",
+        "evidence": "reports/E011.md"
+      },
+      "commit": "0930a40",
+      "evidence": [
+        "reports/E011.md",
+        "tests/test_corpus_builder.py"
+      ]
     },
     {
       "id": "E012",
@@ -212,10 +271,16 @@
       ],
       "task_path": "tasks/E012.md",
       "report_path": "reports/E012.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "322e213",
+        "validation": "242 passed, 1 skipped; suite conjunta na worktree, exit 0"
+      },
+      "commit": "322e213",
+      "evidence": [
+        "reports/E012.md"
+      ]
     },
     {
       "id": "E013",
@@ -227,10 +292,16 @@
       ],
       "task_path": "tasks/E013.md",
       "report_path": "reports/E013.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "2160283",
+        "validation": "242 passed, 1 skipped; suite conjunta na worktree, exit 0"
+      },
+      "commit": "2160283",
+      "evidence": [
+        "reports/E013.md"
+      ]
     },
     {
       "id": "E014",
@@ -242,10 +313,16 @@
       ],
       "task_path": "tasks/E014.md",
       "report_path": "reports/E014.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "6c0e9cb",
+        "validation": "133 passed in 78.06s; worker and dispatcher regressions"
+      },
+      "commit": "6c0e9cb",
+      "evidence": [
+        "reports/E014.md"
+      ]
     },
     {
       "id": "E015",
@@ -257,10 +334,16 @@
       ],
       "task_path": "tasks/E015.md",
       "report_path": "reports/E015.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "correcao revisada e aprovada pelo Astra",
+        "commit": "8b9a88e",
+        "validation": "13 testes proprios verificados pelo Astra em 17.58s; executor reportou 137 na regressao. Reproducao anterior de sobreposicao confirmada e corrigida."
+      },
+      "commit": "8b9a88e",
+      "evidence": [
+        "reports/E015.md"
+      ]
     },
     {
       "id": "E016",
@@ -272,10 +355,17 @@
       ],
       "task_path": "tasks/E016.md",
       "report_path": "reports/E016.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "c9bc244"
+      },
+      "commit": "c9bc244",
+      "evidence": [
+        "34 testes focalizados passaram em 19.78s; py_compile e git diff --check passaram",
+        "gate real confirmou child-end antes de second-start com fabrica padrao",
+        "gate real confirmou handles 230 antes e depois de oito execucoes"
+      ]
     },
     {
       "id": "E017",
@@ -287,10 +377,17 @@
       ],
       "task_path": "tasks/E017.md",
       "report_path": "reports/E017.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "0e70a21"
+      },
+      "commit": "0e70a21",
+      "evidence": [
+        "4 testes de cancelamento passaram em 3.26s",
+        "162 testes de regressao passaram em 51.03s",
+        "py_compile passou e escalada real preservou processo externo"
+      ]
     },
     {
       "id": "E018",
@@ -302,10 +399,18 @@
       ],
       "task_path": "tasks/E018.md",
       "report_path": "reports/E018.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "de15b3f",
+        "evidence": "reports/E018.md"
+      },
+      "commit": "de15b3f",
+      "evidence": [
+        "950 testes passaram, 3 ignorados; 33 testes focados passaram",
+        "py_compile e git diff --check passaram",
+        "testes reais confirmaram limites de memoria/disco, indisponibilidade e retomada da fila"
+      ]
     },
     {
       "id": "E019",
@@ -317,10 +422,18 @@
       ],
       "task_path": "tasks/E019.md",
       "report_path": "reports/E019.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "3f715f7",
+        "evidence": "reports/E019.md"
+      },
+      "commit": "3f715f7",
+      "evidence": [
+        "952 testes passaram, 4 ignorados; 25 testes focados passaram",
+        "py_compile e git diff --check passaram",
+        "falha injetada em os.replace nao deixou result.json parcial"
+      ]
     },
     {
       "id": "E020",
@@ -332,10 +445,18 @@
       ],
       "task_path": "tasks/E020.md",
       "report_path": "reports/E020.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "9de465a",
+        "evidence": "reports/E020.md"
+      },
+      "commit": "9de465a",
+      "evidence": [
+        "955 testes passaram, 4 ignorados; 24 gates focalizados passaram",
+        "sucesso, erro, cancelamento e morte foram exercitados por subprocessos reais",
+        "py_compile e git diff --check passaram"
+      ]
     },
     {
       "id": "E021",
@@ -347,10 +468,18 @@
       ],
       "task_path": "tasks/E021.md",
       "report_path": "reports/E021.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "b31dcbf",
+        "evidence": "reports/E021.md"
+      },
+      "commit": "b31dcbf",
+      "evidence": [
+        "959 testes passaram, 3 ignorados; 48 testes de esquema/corpus passaram",
+        "banco legado migrou preservando linha e banco futuro foi recusado sem alteracao",
+        "py_compile e git diff --check passaram"
+      ]
     },
     {
       "id": "E022",
@@ -362,10 +491,18 @@
       ],
       "task_path": "tasks/E022.md",
       "report_path": "reports/E022.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "51bcc3d",
+        "evidence": "reports/E022.md"
+      },
+      "commit": "51bcc3d",
+      "evidence": [
+        "961 testes passaram, 3 ignorados; 50 testes de persistencia passaram",
+        "round-trip preservou ordem, origem, IDs e textos",
+        "migracao v1 preservou segmento legado; py_compile e diff-check passaram"
+      ]
     },
     {
       "id": "E023",
@@ -377,10 +514,18 @@
       ],
       "task_path": "tasks/E023.md",
       "report_path": "reports/E023.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "d3bd427",
+        "evidence": "reports/E023.md"
+      },
+      "commit": "d3bd427",
+      "evidence": [
+        "964 testes passaram, 3 ignorados; 40 testes focados passaram",
+        "consultas por UCE e forma retornaram contagens exatas",
+        "indices SQL presentes; py_compile e git diff --check passaram"
+      ]
     },
     {
       "id": "E024",
@@ -392,10 +537,18 @@
       ],
       "task_path": "tasks/E024.md",
       "report_path": "reports/E024.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "eaa2320",
+        "evidence": "reports/E024.md"
+      },
+      "commit": "eaa2320",
+      "evidence": [
+        "970 testes passaram, 3 ignorados; 46 testes focados passaram",
+        "rollback preservou UCI, UCE, formas, contagens e metadados após trigger",
+        "escrita em executemany por lotes; py_compile e git diff --check passaram"
+      ]
     },
     {
       "id": "E025",
@@ -407,10 +560,18 @@
       ],
       "task_path": "tasks/E025.md",
       "report_path": "reports/E025.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "830e8f8",
+        "evidence": "reports/E025.md"
+      },
+      "commit": "830e8f8",
+      "evidence": [
+        "976 testes passaram, 3 ignorados; 6 testes focados passaram",
+        "fingerprints estáveis e round-trip com revision_id verificável",
+        "invalidação seletiva preserva extração quando só a preparação muda"
+      ]
     },
     {
       "id": "E026",
@@ -422,10 +583,18 @@
       ],
       "task_path": "tasks/E026.md",
       "report_path": "reports/E026.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "a4779a0",
+        "evidence": "reports/E026.md"
+      },
+      "commit": "a4779a0",
+      "evidence": [
+        "982 testes passaram, 3 ignorados; 46 testes focados passaram",
+        "load_occurrence_index=False deixa ocorrências no SQLite",
+        "iteradores paginados preservam ordem, filtros e compatibilidade v1"
+      ]
     },
     {
       "id": "E027",
@@ -437,10 +606,18 @@
       ],
       "task_path": "tasks/E027.md",
       "report_path": "reports/E027.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra após correção de compatibilidade",
+        "commit": "871e307",
+        "evidence": "reports/E027.md"
+      },
+      "commit": "871e307",
+      "evidence": [
+        "983 testes passaram, 3 ignorados; 62 testes dos grupos afetados passaram após correção",
+        "DTM lazy confirmou valores e IDs sem solicitar textos",
+        "fallback textual ficou restrito a UCEs sem ocorrência persistida"
+      ]
     },
     {
       "id": "E028",
@@ -452,10 +629,18 @@
       ],
       "task_path": "tasks/E028.md",
       "report_path": "reports/E028.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "commit": "d2d55cc",
+        "evidence": "reports/E028.md"
+      },
+      "commit": "d2d55cc",
+      "evidence": [
+        "986 testes passaram, 3 ignorados; 86 testes focados passaram",
+        "contagens e presença têm artefatos MatrixMarket separados",
+        "mapas UCE/termo e manifesto conferidos sem densificação"
+      ]
     },
     {
       "id": "E029",
@@ -467,10 +652,18 @@
       ],
       "task_path": "tasks/E029.md",
       "report_path": "reports/E029.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra após suíte completa verde",
+        "commit": "fc78388",
+        "evidence": "reports/E029.md"
+      },
+      "commit": "fc78388",
+      "evidence": [
+        "989 testes passaram, 4 ignorados e 1 aviso",
+        "cache esparso com manifesto e chave de revisão validada",
+        "publicação atômica e rollback de entrada parcial conferidos"
+      ]
     },
     {
       "id": "E030",
@@ -482,10 +675,18 @@
       ],
       "task_path": "tasks/E030.md",
       "report_path": "reports/E030.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra após suíte completa verde",
+        "commit": "acf9c79",
+        "evidence": "reports/E030.md"
+      },
+      "commit": "acf9c79",
+      "evidence": [
+        "992 testes passaram, 5 ignorados e 1 aviso",
+        "reabertura prioriza SQLite e preserva snapshot como fallback",
+        "cleanup temporário/persistido e round-trip científico conferidos"
+      ]
     },
     {
       "id": "E031",
@@ -497,10 +698,18 @@
       ],
       "task_path": "tasks/E031.md",
       "report_path": "reports/E031.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "e50b9f9",
+        "validation": "997 passados, 4 ignorados e 1 aviso; focal 61 passados; py_compile e git diff --check"
+      },
+      "commit": "e50b9f9",
+      "evidence": [
+        "reports/E031.md",
+        "tests/test_file_selection.py",
+        "997 testes passaram, 4 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E032",
@@ -512,10 +721,18 @@
       ],
       "task_path": "tasks/E032.md",
       "report_path": "reports/E032.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "16de5fc",
+        "validation": "998 passados, 5 ignorados e 1 aviso; focal 58 passados; py_compile e git diff --check"
+      },
+      "commit": "16de5fc",
+      "evidence": [
+        "reports/E032.md",
+        "tests/test_tabular_boundaries.py",
+        "998 testes passaram, 5 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E033",
@@ -527,10 +744,18 @@
       ],
       "task_path": "tasks/E033.md",
       "report_path": "reports/E033.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "d1e49ab",
+        "validation": "1002 passados, 4 ignorados e 1 aviso; focal 63 passados; py_compile e git diff --check"
+      },
+      "commit": "d1e49ab",
+      "evidence": [
+        "reports/E033.md",
+        "tests/test_document_extractors.py",
+        "1002 testes passaram, 4 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E034",
@@ -542,10 +767,18 @@
       ],
       "task_path": "tasks/E034.md",
       "report_path": "reports/E034.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "cbbb393",
+        "validation": "1002 passados, 5 ignorados e 1 aviso; focal 61 passados; py_compile e git diff --check"
+      },
+      "commit": "cbbb393",
+      "evidence": [
+        "reports/E034.md",
+        "tests/test_pdf_memory_strategy.py",
+        "1002 testes passaram, 5 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E035",
@@ -557,10 +790,18 @@
       ],
       "task_path": "tasks/E035.md",
       "report_path": "reports/E035.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "a144859",
+        "validation": "1012 passados, 3 ignorados e 1 aviso; focal 15 passados; py_compile e git diff --check"
+      },
+      "commit": "a144859",
+      "evidence": [
+        "reports/E035.md",
+        "tests/test_parallel_extraction.py",
+        "1012 testes passaram, 3 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E036",
@@ -572,10 +813,18 @@
       ],
       "task_path": "tasks/E036.md",
       "report_path": "reports/E036.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "2d3e102",
+        "validation": "1015 passados, 3 ignorados e 1 aviso; focal 59 passados; py_compile e git diff --check"
+      },
+      "commit": "2d3e102",
+      "evidence": [
+        "reports/E036.md",
+        "tests/test_preparation_pipeline.py",
+        "1015 testes passaram, 3 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E037",
@@ -587,10 +836,18 @@
       ],
       "task_path": "tasks/E037.md",
       "report_path": "reports/E037.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "aprovada pelo Astra",
+        "reviewed_commit": "fe9e04b",
+        "validation": "1017 passados, 3 ignorados e 1 aviso; focal 47 passados; py_compile e git diff --check"
+      },
+      "commit": "fe9e04b",
+      "evidence": [
+        "reports/E037.md",
+        "tests/test_segmentation_cursor.py",
+        "1017 testes passaram, 3 ignorados e 1 aviso"
+      ]
     },
     {
       "id": "E038",
@@ -602,10 +859,17 @@
       ],
       "task_path": "tasks/E038.md",
       "report_path": "reports/E038.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "21116d2",
+        "validation": "9 testes de cache/pipeline passaram em 6,06 s"
+      },
+      "commit": "21116d2",
+      "evidence": [
+        "reports/E038.md",
+        "9 testes de cache/pipeline passaram em 6,06 s"
+      ]
     },
     {
       "id": "E039",
@@ -617,10 +881,17 @@
       ],
       "task_path": "tasks/E039.md",
       "report_path": "reports/E039.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "df13640",
+        "validation": "3 testes focados passaram; regressão do diálogo corrigida em df13640"
+      },
+      "commit": "df13640",
+      "evidence": [
+        "reports/E039.md",
+        "3 testes focados passaram; regressão do diálogo corrigida em df13640"
+      ]
     },
     {
       "id": "E040",
@@ -632,10 +903,17 @@
       ],
       "task_path": "tasks/E040.md",
       "report_path": "reports/E040.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "47f6a1c",
+        "validation": "62 testes de importação passaram em 3,45 s"
+      },
+      "commit": "47f6a1c",
+      "evidence": [
+        "reports/E040.md",
+        "62 testes de importação passaram em 3,45 s"
+      ]
     },
     {
       "id": "E041",
@@ -647,10 +925,17 @@
       ],
       "task_path": "tasks/E041.md",
       "report_path": "reports/E041.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "42da37e",
+        "validation": "5 testes passaram em 9,27 s"
+      },
+      "commit": "42da37e",
+      "evidence": [
+        "reports/E041.md",
+        "5 testes passaram em 9,27 s"
+      ]
     },
     {
       "id": "E042",
@@ -662,10 +947,17 @@
       ],
       "task_path": "tasks/E042.md",
       "report_path": "reports/E042.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "f12e9ed",
+        "validation": "3 testes passaram em 8,65 s"
+      },
+      "commit": "f12e9ed",
+      "evidence": [
+        "reports/E042.md",
+        "3 testes passaram em 8,65 s"
+      ]
     },
     {
       "id": "E043",
@@ -677,10 +969,17 @@
       ],
       "task_path": "tasks/E043.md",
       "report_path": "reports/E043.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "114e651",
+        "validation": "1 teste focal passou em 11,97 s"
+      },
+      "commit": "114e651",
+      "evidence": [
+        "reports/E043.md",
+        "1 teste focal passou em 11,97 s"
+      ]
     },
     {
       "id": "E044",
@@ -692,10 +991,17 @@
       ],
       "task_path": "tasks/E044.md",
       "report_path": "reports/E044.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "9e5f107",
+        "validation": "6 testes passaram em 19,12 s"
+      },
+      "commit": "9e5f107",
+      "evidence": [
+        "reports/E044.md",
+        "6 testes passaram em 19,12 s"
+      ]
     },
     {
       "id": "E045",
@@ -707,10 +1013,17 @@
       ],
       "task_path": "tasks/E045.md",
       "report_path": "reports/E045.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "a9cc4af",
+        "validation": "8 testes passaram em 18,65 s"
+      },
+      "commit": "a9cc4af",
+      "evidence": [
+        "reports/E045.md",
+        "8 testes passaram em 18,65 s"
+      ]
     },
     {
       "id": "E046",
@@ -722,10 +1035,17 @@
       ],
       "task_path": "tasks/E046.md",
       "report_path": "reports/E046.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "3e27b3e",
+        "validation": "11 testes passaram em 16,15 s"
+      },
+      "commit": "3e27b3e",
+      "evidence": [
+        "reports/E046.md",
+        "11 testes passaram em 16,15 s"
+      ]
     },
     {
       "id": "E047",
@@ -737,10 +1057,17 @@
       ],
       "task_path": "tasks/E047.md",
       "report_path": "reports/E047.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "bc29556",
+        "validation": "2 testes estruturais passaram em 2,15 s; Rscript indisponível"
+      },
+      "commit": "bc29556",
+      "evidence": [
+        "reports/E047.md",
+        "2 testes estruturais passaram em 2,15 s; Rscript indisponível"
+      ]
     },
     {
       "id": "E048",
@@ -752,10 +1079,17 @@
       ],
       "task_path": "tasks/E048.md",
       "report_path": "reports/E048.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "b20cfe6",
+        "validation": "rg estrutural confirmou ausência de arr.ind no CHD"
+      },
+      "commit": "b20cfe6",
+      "evidence": [
+        "reports/E048.md",
+        "rg estrutural confirmou ausência de arr.ind no CHD"
+      ]
     },
     {
       "id": "E049",
@@ -767,10 +1101,17 @@
       ],
       "task_path": "tasks/E049.md",
       "report_path": "reports/E049.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "41ce0d3",
+        "validation": "rg estrutural confirmou pré-alocação da realocação"
+      },
+      "commit": "41ce0d3",
+      "evidence": [
+        "reports/E049.md",
+        "rg estrutural confirmou pré-alocação da realocação"
+      ]
     },
     {
       "id": "E050",
@@ -782,10 +1123,17 @@
       ],
       "task_path": "tasks/E050.md",
       "report_path": "reports/E050.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisada pelo Astra no lote E038-E050",
+        "commit": "cf75646",
+        "validation": "3 testes de AFC esparsa e 10 testes Reinert passaram"
+      },
+      "commit": "cf75646",
+      "evidence": [
+        "reports/E050.md",
+        "3 testes de AFC esparsa e 10 testes Reinert passaram"
+      ]
     },
     {
       "id": "E051",
@@ -797,10 +1145,18 @@
       ],
       "task_path": "tasks/E051.md",
       "report_path": "reports/E051.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída",
+        "commit": "89f1ae8",
+        "evidence": "reports/E051.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E051.md",
+        "tests/test_large_corpus_phases.py",
+        "1041 passed, 3 skipped, 1 warning"
+      ]
     },
     {
       "id": "E052",
@@ -812,10 +1168,17 @@
       ],
       "task_path": "tasks/E052.md",
       "report_path": "reports/E052.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E052.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E052.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E053",
@@ -827,10 +1190,17 @@
       ],
       "task_path": "tasks/E053.md",
       "report_path": "reports/E053.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E053.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E053.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E054",
@@ -842,10 +1212,17 @@
       ],
       "task_path": "tasks/E054.md",
       "report_path": "reports/E054.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E054.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E054.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E055",
@@ -857,10 +1234,17 @@
       ],
       "task_path": "tasks/E055.md",
       "report_path": "reports/E055.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E055.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E055.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E056",
@@ -872,10 +1256,17 @@
       ],
       "task_path": "tasks/E056.md",
       "report_path": "reports/E056.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E056.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E056.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E057",
@@ -887,10 +1278,17 @@
       ],
       "task_path": "tasks/E057.md",
       "report_path": "reports/E057.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E057.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E057.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E058",
@@ -902,10 +1300,17 @@
       ],
       "task_path": "tasks/E058.md",
       "report_path": "reports/E058.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E058.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E058.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E059",
@@ -917,10 +1322,17 @@
       ],
       "task_path": "tasks/E059.md",
       "report_path": "reports/E059.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E059.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E059.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E060",
@@ -932,10 +1344,17 @@
       ],
       "task_path": "tasks/E060.md",
       "report_path": "reports/E060.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E060.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E060.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E061",
@@ -947,10 +1366,17 @@
       ],
       "task_path": "tasks/E061.md",
       "report_path": "reports/E061.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "89f1ae8",
+        "evidence": "reports/E061.md"
+      },
+      "commit": "89f1ae8",
+      "evidence": [
+        "reports/E061.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E062",
@@ -962,10 +1388,17 @@
       ],
       "task_path": "tasks/E062.md",
       "report_path": "reports/E062.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "bafc034",
+        "evidence": "reports/E062.md"
+      },
+      "commit": "bafc034",
+      "evidence": [
+        "reports/E062.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E063",
@@ -977,10 +1410,17 @@
       ],
       "task_path": "tasks/E063.md",
       "report_path": "reports/E063.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E063.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E063.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E064",
@@ -992,10 +1432,17 @@
       ],
       "task_path": "tasks/E064.md",
       "report_path": "reports/E064.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E064.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E064.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E065",
@@ -1007,10 +1454,17 @@
       ],
       "task_path": "tasks/E065.md",
       "report_path": "reports/E065.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E065.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E065.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E066",
@@ -1022,10 +1476,17 @@
       ],
       "task_path": "tasks/E066.md",
       "report_path": "reports/E066.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E066.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E066.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E067",
@@ -1037,10 +1498,17 @@
       ],
       "task_path": "tasks/E067.md",
       "report_path": "reports/E067.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E067.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E067.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E068",
@@ -1052,10 +1520,17 @@
       ],
       "task_path": "tasks/E068.md",
       "report_path": "reports/E068.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E068.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E068.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E069",
@@ -1067,10 +1542,17 @@
       ],
       "task_path": "tasks/E069.md",
       "report_path": "reports/E069.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E069.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E069.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E070",
@@ -1082,10 +1564,17 @@
       ],
       "task_path": "tasks/E070.md",
       "report_path": "reports/E070.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E070.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E070.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E071",
@@ -1097,10 +1586,17 @@
       ],
       "task_path": "tasks/E071.md",
       "report_path": "reports/E071.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E071.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E071.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E072",
@@ -1112,10 +1608,17 @@
       ],
       "task_path": "tasks/E072.md",
       "report_path": "reports/E072.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E072.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E072.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E073",
@@ -1127,10 +1630,17 @@
       ],
       "task_path": "tasks/E073.md",
       "report_path": "reports/E073.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E073.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E073.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E074",
@@ -1142,10 +1652,17 @@
       ],
       "task_path": "tasks/E074.md",
       "report_path": "reports/E074.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E074.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E074.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E075",
@@ -1157,10 +1674,17 @@
       ],
       "task_path": "tasks/E075.md",
       "report_path": "reports/E075.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E075.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E075.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E076",
@@ -1172,10 +1696,17 @@
       ],
       "task_path": "tasks/E076.md",
       "report_path": "reports/E076.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E076.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E076.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E077",
@@ -1187,10 +1718,17 @@
       ],
       "task_path": "tasks/E077.md",
       "report_path": "reports/E077.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E077.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E077.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E078",
@@ -1202,10 +1740,17 @@
       ],
       "task_path": "tasks/E078.md",
       "report_path": "reports/E078.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E078.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E078.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E079",
@@ -1217,10 +1762,17 @@
       ],
       "task_path": "tasks/E079.md",
       "report_path": "reports/E079.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E079.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E079.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E080",
@@ -1232,10 +1784,17 @@
       ],
       "task_path": "tasks/E080.md",
       "report_path": "reports/E080.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E080.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E080.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E081",
@@ -1247,10 +1806,17 @@
       ],
       "task_path": "tasks/E081.md",
       "report_path": "reports/E081.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E081.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E081.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E082",
@@ -1262,10 +1828,17 @@
       ],
       "task_path": "tasks/E082.md",
       "report_path": "reports/E082.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E082.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E082.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E083",
@@ -1277,10 +1850,17 @@
       ],
       "task_path": "tasks/E083.md",
       "report_path": "reports/E083.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E083.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E083.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E084",
@@ -1292,10 +1872,17 @@
       ],
       "task_path": "tasks/E084.md",
       "report_path": "reports/E084.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E084.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E084.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E085",
@@ -1307,10 +1894,17 @@
       ],
       "task_path": "tasks/E085.md",
       "report_path": "reports/E085.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E085.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E085.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E086",
@@ -1322,10 +1916,17 @@
       ],
       "task_path": "tasks/E086.md",
       "report_path": "reports/E086.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E086.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E086.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E087",
@@ -1337,10 +1938,17 @@
       ],
       "task_path": "tasks/E087.md",
       "report_path": "reports/E087.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E087.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E087.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E088",
@@ -1352,10 +1960,17 @@
       ],
       "task_path": "tasks/E088.md",
       "report_path": "reports/E088.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E088.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E088.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E089",
@@ -1367,10 +1982,17 @@
       ],
       "task_path": "tasks/E089.md",
       "report_path": "reports/E089.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E089.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E089.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E090",
@@ -1382,10 +2004,17 @@
       ],
       "task_path": "tasks/E090.md",
       "report_path": "reports/E090.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisão local concluída; gates externos preservados quando dependem de R/instalação",
+        "commit": "b534561",
+        "evidence": "reports/E090.md"
+      },
+      "commit": "b534561",
+      "evidence": [
+        "reports/E090.md",
+        "tests/test_phase52_90_infrastructure.py"
+      ]
     },
     {
       "id": "E091",
@@ -1397,10 +2026,22 @@
       ],
       "task_path": "tasks/E091.md",
       "report_path": "reports/E091.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "2d92dc3",
+        "evidence": [
+          "reports/E091.md",
+          "installer/manifests/resources_integrity.json",
+          "tests/test_gephi_engine.py"
+        ]
+      },
+      "commit": "2d92dc3",
+      "evidence": [
+        "reports/E091.md",
+        "installer/manifests/resources_integrity.json",
+        "tests/test_gephi_engine.py"
+      ]
     },
     {
       "id": "E092",
@@ -1412,10 +2053,20 @@
       ],
       "task_path": "tasks/E092.md",
       "report_path": "reports/E092.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "2d92dc3",
+        "evidence": [
+          "reports/E092.md",
+          "tests/test_installer_runtime_contract.py"
+        ]
+      },
+      "commit": "2d92dc3",
+      "evidence": [
+        "reports/E092.md",
+        "tests/test_installer_runtime_contract.py"
+      ]
     },
     {
       "id": "E093",
@@ -1427,10 +2078,20 @@
       ],
       "task_path": "tasks/E093.md",
       "report_path": "reports/E093.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "2d92dc3",
+        "evidence": [
+          "reports/E093.md",
+          "tests"
+        ]
+      },
+      "commit": "2d92dc3",
+      "evidence": [
+        "reports/E093.md",
+        "tests"
+      ]
     },
     {
       "id": "E094",
@@ -1442,10 +2103,20 @@
       ],
       "task_path": "tasks/E094.md",
       "report_path": "reports/E094.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "2d92dc3",
+        "evidence": [
+          "reports/E094.md",
+          "evidence/E094-import-release.json"
+        ]
+      },
+      "commit": "2d92dc3",
+      "evidence": [
+        "reports/E094.md",
+        "evidence/E094-import-release.json"
+      ]
     },
     {
       "id": "E095",
@@ -1457,10 +2128,20 @@
       ],
       "task_path": "tasks/E095.md",
       "report_path": "reports/E095.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "2d92dc3",
+        "evidence": [
+          "reports/E095.md",
+          "evidence/E095-self-test.json"
+        ]
+      },
+      "commit": "2d92dc3",
+      "evidence": [
+        "reports/E095.md",
+        "evidence/E095-self-test.json"
+      ]
     },
     {
       "id": "E096",
@@ -1472,10 +2153,22 @@
       ],
       "task_path": "tasks/E096.md",
       "report_path": "reports/E096.md",
-      "status": "pendente",
-      "review": null,
-      "commit": null,
-      "evidence": null
+      "status": "integrada",
+      "review": {
+        "status": "revisao local concluida; gates externos explicitamente registrados quando indisponiveis",
+        "commit": "2d92dc3",
+        "evidence": [
+          "reports/E096.md",
+          "HANDOFF.md",
+          "STATE.json"
+        ]
+      },
+      "commit": "2d92dc3",
+      "evidence": [
+        "reports/E096.md",
+        "HANDOFF.md",
+        "STATE.json"
+      ]
     }
   ]
 }

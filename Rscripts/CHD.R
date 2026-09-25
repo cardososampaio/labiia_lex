@@ -20,12 +20,14 @@ MySpeedChi <- function(x,sc) {
 	STAT
 }
 
+# Build sparse row memberships without materialising an (nrow x ncol x 2)
+# arr.ind matrix. The returned list has the same row order as which(...).
+one_positions <- function(dtable) {
+    lapply(seq_len(nrow(dtable)), function(i) which(dtable[i, ] == 1))
+}
+
 find.max <- function(dtable, chitable, compte, rmax, maxinter, sc, TT) {
-    ln <- which(dtable==1, arr.ind=TRUE)
-    lo <- list()
-    lo[1:nrow(dtable)] <- 0
-    for (k in 1:nrow(ln)) {lo[[ln[k,1]]]<-append(lo[[ln[k,1]]],ln[k,2])}
-    for (k in 1:nrow(dtable)) {lo[[k]] <- lo[[k]][-1]}
+    lo <- one_positions(dtable)
 	## lo<-lo[-c(1,length(lo))]
 	## for (l in lo) {
 	##     compte <- compte + 1 
@@ -69,6 +71,7 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
 	listcol <- list()
 	listmere <- list()
 	list_fille <- list()
+	if (exists(".lexi_phase_start", inherits=TRUE)) .lexi_phase_start("division_search")
 	print('vire colonnes vides en entree')#FIXME : il ne doit pas y avoir de colonnes vides en entree !!
 	sdt<-colSums(dtable)
 	if (min(sdt)==0)
@@ -135,25 +138,23 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
 ###################################################################
 #                  reclassement des individus                     #
 ###################################################################
+        if (exists(".lexi_phase_start", inherits=TRUE)) .lexi_phase_start("reallocation")
         if (!mode.patate) {
-    		malcl<-1000000000000
-    		it<-0
-    		listsub<-list()
+			malcl<-1000000000000
+			it<-0
+			listsub<-list()
     		#in boucle
-            ln <- which(dtable==1, arr.ind=TRUE)
-            lnz <- list()
-            lnz[1:nrow(dtable)] <- 0
-    
-            for (k in 1:nrow(ln)) {lnz[[ln[k,1]]]<-append(lnz[[ln[k,1]]],ln[k,2])}
-            for (k in 1:nrow(dtable)) {lnz[[k]] <- lnz[[k]][-1]}
+            lnz <- one_positions(dtable)
     		TT<-sum(dtable)
     
-    		while (malcl!=0 & N1>=5 & N2>=5) {
-    			it<-it+1
-    			listsub[[it]]<-vector()
+			while (malcl!=0 & N1>=5 & N2>=5) {
+				it<-it+1
+				listsub[[it]]<-integer(nrow(dtable))
+				sub_n <- 0L
                 txt <- paste('nombre iteration', it)
-    			#pp('nombre iteration',it)
-    			vdelta<-vector()
+				#pp('nombre iteration',it)
+				vdelta<-integer(nrow(dtable))
+				vdelta_n <- 0L
     			#dtable[,'cl']<-cl
     			t1<-dtable[which(cl[,1]==clnb),]#[,-ncol(dtable)]
     			t2<-dtable[which(cl[,1]==clnb+1),]#[,-ncol(dtable)]
@@ -203,29 +204,29 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
     						interori<-interswitch
     						if(cl[compte]==clnb){
     							#sc1<-chtable[1,]
-    							#sc2<-chtable[2,]
-    							cl[compte]<-clnb+1
-    							listsub[[it]]<-append(listsub[[it]],compte)
-    						} else {
+							#sc2<-chtable[2,]
+							cl[compte]<-clnb+1
+							sub_n <- sub_n + 1L
+							listsub[[it]][sub_n] <- compte
+						} else {
     							#sc1<-chtable[1,]
-    							#sc2<-chtable[2,]
-    							cl[compte]<-clnb
-    							listsub[[it]]<-append(listsub[[it]],compte)
-    						}
-    						vdelta<-append(vdelta,compte)
+							#sc2<-chtable[2,]
+							cl[compte]<-clnb
+							sub_n <- sub_n + 1L
+							listsub[[it]][sub_n] <- compte
+						}
+						vdelta_n <- vdelta_n + 1L
+						vdelta[vdelta_n] <- compte
                         } else {
                             chtable<-chi.in
     					}
-                   }
-    #			for (val in vdelta) {
-    #				if (cl[val]==clnb) {
-    #					cl[val]<-clnb+1
-    #					listsub[[it]]<-append(listsub[[it]],val)
-    #					}else {
-    #					cl[val]<-clnb
-    #					listsub[[it]]<-append(listsub[[it]],val)
-    #				}
-    #			}
+				}
+				if (sub_n > 0L) {
+					listsub[[it]] <- listsub[[it]][seq_len(sub_n)]
+				} else {
+					listsub[[it]] <- logical(0)
+				}
+				if (vdelta_n > 0L) vdelta <- vdelta[seq_len(vdelta_n)] else vdelta <- integer(0)
     			print('###################################')
     			print('longueur < 0')
     			malcl<-length(vdelta)
@@ -239,6 +240,7 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
     			print('###################################')
     		}
         }
+        if (exists(".lexi_phase_end", inherits=TRUE)) .lexi_phase_end("reallocation")
 		#dtable<-cbind(dtable,'cl'=as.vector(cl))
         #dtable[,'cl'] <-as.vector(cl)
 #######################################################################
@@ -401,6 +403,7 @@ CHD<-function(data.in, x=9, mode.patate = FALSE, svd.method, libsvdc.path=NULL){
 			}
 #		}
 	}
+	if (exists(".lexi_phase_end", inherits=TRUE)) .lexi_phase_end("division_search")
 #	sink()
 	res <- list(n1 = dout, list_mere = listmere, list_fille = list_fille)
 	res

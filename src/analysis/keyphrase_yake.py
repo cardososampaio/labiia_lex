@@ -175,10 +175,6 @@ def extract_ranked_keyphrases(
         log.warning("YAKE nao extraiu nenhuma keyword do corpus.")
         return []
 
-    # Pre-computar para contagem de frequencia
-    texts_lower = [t.lower() for t in texts]
-    all_lower = " ".join(texts_lower)
-
     candidates: List[KeyphraseCandidate] = []
     seen: set = set()
 
@@ -198,12 +194,14 @@ def extract_ranked_keyphrases(
             continue
 
         # Frequencia da frase no corpus
-        freq = _count_phrase(all_lower, norm)
+        # Count directly over the existing segments.  Joining a second copy
+        # of a large corpus can consume hundreds of MB and is unnecessary.
+        freq = _count_phrase_in_texts(texts, norm)
         if freq < min_freq:
             continue
 
         # Doc count
-        doc_count = sum(1 for t in texts_lower if norm in t)
+        doc_count = sum(1 for t in texts if norm in str(t or "").lower())
 
         # YAKE normalmente retorna score positivo menor=melhor. Em alguns
         # corpora grandes vimos valores <= 0; use magnitude para manter a
@@ -238,6 +236,15 @@ def _count_phrase(haystack: str, needle: str) -> int:
         count += 1
         start = pos + len(needle)
     return max(count, 1)  # pelo menos 1 (foi extraido pelo YAKE)
+
+
+def _count_phrase_in_texts(texts: Sequence[str], needle: str) -> int:
+    """Count phrase occurrences across segments without joining the corpus."""
+    total = 0
+    normalized = str(needle or "").lower()
+    for text in texts:
+        total += _count_phrase(str(text or "").lower(), normalized)
+    return max(total, 1)
 
 
 def _is_noise_keyphrase(phrase: str, *, language: str = "pt") -> bool:

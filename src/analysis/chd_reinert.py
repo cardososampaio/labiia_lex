@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from collections import Counter
@@ -30,6 +31,8 @@ from ..visualization.r_integration import RVisualizer
 from .reinert import ReinertEngine, ReinertRunConfig, ReinertAnalysisResult
 from ..core.language_profile import get_corpus_language
 from ..core.stopword_policy import corpus_language_scope
+from .reinert.recovery import recover_presentation_artifacts
+from .reinert.benchmark import benchmark_callable
 
 
 # Colorblind-safe publication palette (CBFriend/ColorBrewer 10-color).
@@ -72,10 +75,11 @@ class CHDAnalysisError(Exception):
     Segue o padrao: o que aconteceu, por que aconteceu, como resolver.
     """
 
-    def __init__(self, what: str, why: str, how: str):
+    def __init__(self, what: str, why: str, how: str, *, category: str = "scientific"):
         self.what = what
         self.why = why
         self.how = how
+        self.category = str(category or "scientific")
         message = f"O que aconteceu: {what}\nPor que aconteceu: {why}\nComo resolver: {how}"
         super().__init__(message)
 
@@ -127,9 +131,16 @@ class CHDAnalysis:
         "nb_per_class": 80,
         "max_words": 600,
         "use_ported_reinert": True,
+        "timeout_seconds": 600,
     }
 
-    def __init__(self, corpus: Corpus, output_dir: Path, r_executor: Optional[RExecutor] = None):
+    def __init__(
+        self,
+        corpus: Corpus,
+        output_dir: Path,
+        r_executor: Optional[RExecutor] = None,
+        progress_callback: Optional[Any] = None,
+    ):
         self.corpus = corpus
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -137,6 +148,7 @@ class CHDAnalysis:
         self.processor = TextProcessor(corpus)
         self.script_generator = RScriptGenerator()
         self.r_executor = r_executor or RExecutor()
+        self.progress_callback = progress_callback
         self._logger = get_logger(__name__)
 
         self._last_result: Optional[CHDResult] = None
@@ -148,6 +160,25 @@ class CHDAnalysis:
         # True when the result came from the ported Reinert engine because the
         # native R pipeline failed — surfaced in the manifest for transparency.
         self._fallback_via_ported: bool = False
+
+    def _emit_progress(self, value: int, message: str) -> None:
+        callback = self.progress_callback
+        if callback is None:
+            return
+        try:
+            callback(max(0, min(100, int(value))), str(message))
+        except Exception:
+            self._logger.debug("CHD progress callback failed", exc_info=True)
+
+    def _resolve_timeout(self, params: Dict[str, Any] | None = None) -> float:
+        raw = (params or {}).get("timeout_seconds", self.DEFAULT_PARAMS["timeout_seconds"])
+        try:
+            timeout = float(raw)
+        except (TypeError, ValueError):
+            timeout = float(self.DEFAULT_PARAMS["timeout_seconds"])
+        if not math.isfinite(timeout) or timeout <= 0:
+            timeout = float(self.DEFAULT_PARAMS["timeout_seconds"])
+        return timeout
 
     def _apply_adaptive_active_terms(self, config: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -213,6 +244,35 @@ class CHDAnalysis:
         with corpus_language_scope(get_corpus_language(self.corpus)):
             return self._run_inner(params)
 
+    @staticmethod
+    def recover_presentation(
+        output_dir: str | Path,
+        *,
+        writer: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """Validate/recover CHD graphics from a completed output directory.
+
+        The optional writer is called only for missing presentation paths.  A
+        caller that has a cached classification can therefore repair a deleted
+        PNG/SVG without invoking ``run`` or recalculating classes.
+        """
+        report = recover_presentation_artifacts(output_dir, writer=writer)
+        return report.to_dict()
+
+    def benchmark(
+        self,
+        params: Optional[Dict[str, Any]] = None,
+        *,
+        output_path: str | Path | None = None,
+    ) -> Dict[str, Any]:
+        """Run the configured CHD once and persist comparable timing evidence."""
+        return benchmark_callable(
+            lambda: self.run(params),
+            label="chd",
+            output_path=output_path,
+            params=dict(params or {}),
+        )
+
     def _run_inner(self, params: Optional[Dict[str, Any]] = None) -> CHDResult:
         """
         Executa analise CHD completa.
@@ -273,6 +333,8 @@ class CHDAnalysis:
                     self._last_result = result
                     return result
                 except Exception as exc:
+                    if self._is_non_fallback_error(exc):
+                        raise
                     # A missing lexicon makes the aggressive (strict) stopword
                     # filter fail. That is NOT a reason to abandon native Reinert:
                     # retry once with the filter relaxed (still native Reinert,
@@ -379,6 +441,11 @@ class CHDAnalysis:
                 n,
                 target,
             )
+
+    @staticmethod
+    def _is_non_fallback_error(exc: BaseException) -> bool:
+        """Resource/environment/cancellation errors must reach the caller."""
+        return str(getattr(exc, "category", "")) in {"resources", "environment", "cancelled"}
 
     def _can_use_ported_reinert(self, config: Dict[str, Any]) -> bool:
         """Return True when the ported Reinert engine has enough real UCEs to run."""
@@ -537,13 +604,17 @@ class CHDAnalysis:
 
     def _run_single_pipeline(self, config: Dict[str, Any]) -> CHDResult:
         """Run one CHD script execution (native or legacy depending on config)."""
+        self._emit_progress(10, "Preparando dados CHD")
         # Drop any IRaMuTeQ artifacts from a previous attempt so this run's
         # freshly written n1/Contout/AFC cannot be mixed with stale files.
         self._clear_stale_iramuteq_artifacts()
         files = self._prepare_data(config)
+        self._emit_progress(30, "Validando matriz CHD")
         self._validate_native_chd_inputs(files, config)
         script_path = self._generate_script(files, config)
-        self._execute_script(script_path)
+        self._emit_progress(45, "Executando CHD no R")
+        self._execute_script(script_path, timeout=self._resolve_timeout(config))
+        self._emit_progress(80, "Lendo resultados CHD")
         return self._parse_results(config)
 
     def _run_native_chd(self, config: Dict[str, Any], classif_mode: int) -> CHDResult:
@@ -584,6 +655,7 @@ class CHDAnalysis:
         # Double mode runs R in double_a/ and double_b/ subdirs; n1/Contout are
         # rebuilt in the main output_dir. Clear stale family artifacts first.
         self._clear_stale_iramuteq_artifacts()
+        self._emit_progress(10, "Preparando classificação dupla")
         strict_mode = bool(params.get("strict_iramuteq_clone", True))
         min_freq = int(params.get("min_freq", 2))
         active_only = bool(params.get("active_only", True))
@@ -653,12 +725,14 @@ class CHDAnalysis:
             params=params,
             graph_name="dendrogramme_a.png",
         )
+        self._emit_progress(55, "Primeira classificação dupla concluída")
         self._execute_chd_for_processor(
             processor=processor_b,
             run_dir=run_b_dir,
             params=params,
             graph_name="dendrogramme_b.png",
         )
+        self._emit_progress(75, "Segunda classificação dupla concluída")
 
         assignment_a = self._read_assignment_map(
             run_dir=run_a_dir,
@@ -807,7 +881,7 @@ class CHDAnalysis:
             script_params,
             run_dir / "chd_script.R",
         )
-        self._execute_script(script_path)
+        self._execute_script(script_path, timeout=self._resolve_timeout(params))
 
     @staticmethod
     def _read_assignment_map(run_dir: Path, doc_ids: List[int]) -> Dict[int, int]:
@@ -1095,25 +1169,27 @@ class CHDAnalysis:
             self.output_dir / "chd_script.R",
         )
 
-    def _execute_script(self, script_path: Path) -> None:
+    def _execute_script(self, script_path: Path, *, timeout: float | None = None) -> None:
         """Executa script R de analise CHD."""
         try:
             self.r_executor.execute(
                 script_path=str(script_path),
                 working_dir=str(self.output_dir),
-                timeout=600,
+                timeout=self._resolve_timeout({"timeout_seconds": timeout}) if timeout is not None else self._resolve_timeout(),
             )
         except RNotFoundError as exc:
             raise CHDAnalysisError(
                 what="R nao encontrado no sistema.",
                 why=str(exc),
                 how="Instale o R (4.0+) e verifique se o Rscript esta disponivel no PATH.",
+                category="environment",
             ) from exc
         except RTimeoutError as exc:
             raise CHDAnalysisError(
                 what="Tempo limite excedido na analise CHD.",
                 why=str(exc),
                 how="Tente reduzir o corpus ou aumente o tempo limite.",
+                category="resources",
             ) from exc
         except RExecutionError as exc:
             raise CHDAnalysisError(
@@ -1469,8 +1545,16 @@ class CHDAnalysis:
         if not metadata_profiles_path.exists():
             metadata_profiles_path = None
 
-        # Default lexical profiles from local matrix (fallback path).
-        profiles = self._compute_chi2_profiles(class_sizes)
+        # Compute local profiles only if the native profile tables are missing
+        # or a readable fallback graph is explicitly requested. This avoids a
+        # second full class-by-term aggregation on the normal native path.
+        profiles: Optional[Dict[int, List[Tuple[str, float, int, float, str]]]] = None
+
+        def ensure_local_profiles() -> Dict[int, List[Tuple[str, float, int, float, str]]]:
+            nonlocal profiles
+            if profiles is None:
+                profiles = self._compute_chi2_profiles(class_sizes)
+            return profiles
 
         afc_graph_path: Optional[Path] = None
         profile_afc_path: Optional[Path] = None
@@ -1563,7 +1647,9 @@ class CHDAnalysis:
             )
             if should_render_fallback:
                 try:
-                    fallback_graph, fallback_row, fallback_col = self._run_post_chd_afc(profiles, params)
+                    fallback_graph, fallback_row, fallback_col = self._run_post_chd_afc(
+                        ensure_local_profiles(), params
+                    )
                 except Exception as exc:
                     self._logger.warning(
                         "Falha ao gerar AFC Perfis legivel; mantendo grafico clone: %s",
@@ -1599,7 +1685,9 @@ class CHDAnalysis:
                         "sem fallback legado."
                     ),
                 )
-            afc_graph_path, afc_row_coords, afc_col_coords = self._run_post_chd_afc(profiles, params)
+            afc_graph_path, afc_row_coords, afc_col_coords = self._run_post_chd_afc(
+                ensure_local_profiles(), params
+            )
             profile_afc_path = afc_graph_path
 
         if not self._is_valid_graph_file(profile_afc_path):
@@ -1615,7 +1703,8 @@ class CHDAnalysis:
             )
 
         profiles = self._filter_profiles_for_visual_output(
-            profiles, lexicon=getattr(self.corpus, "lexicon", None)
+            ensure_local_profiles(),
+            lexicon=getattr(self.corpus, "lexicon", None),
         )
         antiprofiles = self._compute_antiprofiles(profiles)
         typical_segments = self._compute_typical_segments(effective_uce_map, profiles, top_n=10)
@@ -1944,7 +2033,7 @@ class CHDAnalysis:
             script_params,
             self.output_dir / "chd_reinert_profiles.R",
         )
-        self._execute_script(script_path)
+        self._execute_script(script_path, timeout=self._resolve_timeout(params))
 
         # The R AFC plot guards each PlotAfc2dCoul in tryCatch and, on failure,
         # leaves a BLANK PNG plus an afc2dXl_error.txt marker. Surface that as a
@@ -2591,7 +2680,7 @@ class CHDAnalysis:
 
             script_path = self.output_dir / "chd_enhanced_dendro.R"
             script_path.write_text(script_content, encoding="utf-8")
-            self._execute_script(script_path)
+            self._execute_script(script_path, timeout=self._resolve_timeout(params))
 
             result_path = self.output_dir / graph_out
             if result_path.exists():
@@ -2788,7 +2877,9 @@ if (file.exists(matrix_file)) {{
                     'min_visible_words': int(params.get('min_visible_words', self.DEFAULT_PARAMS.get('min_visible_words', 80))),
                 }
                 
-                success, stdout, _ = viz.bridge.execute_script('afc_plot.R', args)
+                success, stdout, _ = viz.bridge.execute_script(
+                    'afc_plot.R', args, timeout=self._resolve_timeout(params)
+                )
                 if not success:
                     self._logger.warning(f"RVisualizer AFC plot failed: {stdout}")
                 else:

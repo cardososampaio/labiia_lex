@@ -9,17 +9,17 @@ def test_app_version_matches_version_file() -> None:
     assert APP_VERSION == version_file.read_text(encoding="utf-8").strip()
 
 
-def test_release_line_is_1_10_1() -> None:
-    assert APP_VERSION == "1.10.1"
+def test_release_line_is_1_20_1() -> None:
+    assert APP_VERSION == "1.20.1"
     assert FALLBACK_VERSION == APP_VERSION
 
 
-def test_readme_announces_1_10_1() -> None:
+def test_readme_announces_1_20_1() -> None:
     readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(
         encoding="utf-8"
     )
-    assert "version-1.10.1-blue" in readme
-    assert "## Novidades da 1.10.1" in readme
+    assert "version-1.20.1-blue" in readme
+    assert "## Novidades da 1.20.1" in readme
 
 
 def test_startup_about_and_help_pages_announce_current_version() -> None:
@@ -31,11 +31,10 @@ def test_startup_about_and_help_pages_announce_current_version() -> None:
     help_dir = root / "docs" / "help"
     for page in help_dir.glob("*.html"):
         text = page.read_text(encoding="utf-8")
-        assert "v1.10.1" in text, page.name
+        assert "v1.20.1" in text, page.name
 
     license_text = (root / "license.txt").read_text(encoding="utf-8")
-    assert "<labiia_lex> 1.10.1" in license_text
+    assert "<labiia_lex> 1.20.1" in license_text
 
     installer_script = (root / "installer" / "inno" / "LabiiaLex.iss").read_text(encoding="utf-8")
-    assert '/DAppVersion="1.10.1"' in installer_script
-
+    assert '/DAppVersion="1.20.1"' in installer_script

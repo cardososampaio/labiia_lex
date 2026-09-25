@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Pattern
+from typing import Dict, Iterator, List, Pattern
 
 from ..core.corpus import Corpus
 
@@ -29,6 +29,13 @@ class ConcordanceResult:
     query: str
     occurrences: int
     contexts: List[ConcordanceContext] = field(default_factory=list)
+    offset: int = 0
+    limit: int | None = None
+
+    @property
+    def has_more(self) -> bool:
+        """Whether another page exists after ``contexts``."""
+        return self.limit is not None and self.offset + len(self.contexts) < self.occurrences
 
 
 class ConcordancerError(Exception):
@@ -48,7 +55,14 @@ class Concordancer:
     def __init__(self, corpus: Corpus):
         self.corpus = corpus
 
-    def search(self, word: str, context_size: int = 50) -> ConcordanceResult:
+    def search(
+        self,
+        word: str,
+        context_size: int = 50,
+        *,
+        offset: int = 0,
+        limit: int | None = None,
+    ) -> ConcordanceResult:
         """Search exact word (case-insensitive) with KWIC context."""
         query = (word or "").strip()
         if not query:
@@ -65,9 +79,16 @@ class Concordancer:
             )
 
         pattern = re.compile(rf"\b{re.escape(query)}\b", flags=re.IGNORECASE | re.UNICODE)
-        return self._search_pattern(pattern, query, context_size)
+        return self._search_pattern(pattern, query, context_size, offset=offset, limit=limit)
 
-    def search_regex(self, pattern: str, context_size: int = 50) -> ConcordanceResult:
+    def search_regex(
+        self,
+        pattern: str,
+        context_size: int = 50,
+        *,
+        offset: int = 0,
+        limit: int | None = None,
+    ) -> ConcordanceResult:
         """Search regex pattern (case-insensitive) with KWIC context."""
         query = (pattern or "").strip()
         if not query:
@@ -92,7 +113,29 @@ class Concordancer:
                 how="Corrija o padrao regex (ex.: fechar parenteses e colchetes) e tente novamente.",
             ) from exc
 
-        return self._search_pattern(compiled, query, context_size)
+        return self._search_pattern(compiled, query, context_size, offset=offset, limit=limit)
+
+    def iter_search(
+        self,
+        word: str,
+        *,
+        context_size: int = 50,
+        page_size: int = 100,
+        regex: bool = False,
+    ) -> Iterator[ConcordanceResult]:
+        """Yield KWIC pages, keeping the UI bounded for large corpora."""
+        size = max(1, int(page_size))
+        offset = 0
+        while True:
+            page = (
+                self.search_regex(word, context_size=context_size, offset=offset, limit=size)
+                if regex
+                else self.search(word, context_size=context_size, offset=offset, limit=size)
+            )
+            yield page
+            if not page.has_more:
+                break
+            offset += len(page.contexts)
 
     def get_word_distribution(self, word: str) -> Dict[str, int]:
         """
@@ -134,8 +177,14 @@ class Concordancer:
         pattern: Pattern[str],
         query_label: str,
         context_size: int,
+        *,
+        offset: int = 0,
+        limit: int | None = None,
     ) -> ConcordanceResult:
+        page_offset = max(0, int(offset))
+        page_limit = None if limit is None else max(0, int(limit))
         contexts: List[ConcordanceContext] = []
+        total = 0
         iduces = self.corpus.make_iduces()
 
         for uce_id, text in self.corpus.get_uces():
@@ -150,6 +199,10 @@ class Concordancer:
             metadata = self._metadata_from_uci(uci.etoiles if uci else [])
 
             for match in pattern.finditer(text):
+                current = total
+                total += 1
+                if current < page_offset or (page_limit is not None and len(contexts) >= page_limit):
+                    continue
                 start, end = match.span()
                 left_raw = text[max(0, start - context_size) : start]
                 right_raw = text[end : min(len(text), end + context_size)]
@@ -171,8 +224,10 @@ class Concordancer:
 
         return ConcordanceResult(
             query=query_label,
-            occurrences=len(contexts),
+            occurrences=total,
             contexts=contexts,
+            offset=page_offset,
+            limit=page_limit,
         )
 
     @staticmethod

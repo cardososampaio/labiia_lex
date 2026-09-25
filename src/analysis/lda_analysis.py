@@ -82,6 +82,7 @@ class LDAParams(BaseSemanticParams):
     stability_n_seeds: int = 3
     diagnostic_k_min: Optional[int] = None
     diagnostic_k_max: Optional[int] = None
+    dense_memory_limit_mb: Optional[float] = 256.0
 
     def __post_init__(self) -> None:
         if self.n_topics is not None:
@@ -110,6 +111,11 @@ class LDAParams(BaseSemanticParams):
             self.diagnostic_k_min = max(2, int(self.diagnostic_k_min))
         if self.diagnostic_k_max is not None:
             self.diagnostic_k_max = max(2, int(self.diagnostic_k_max))
+        if self.dense_memory_limit_mb is not None:
+            try:
+                self.dense_memory_limit_mb = max(1.0, float(self.dense_memory_limit_mb))
+            except (TypeError, ValueError):
+                self.dense_memory_limit_mb = 256.0
 
 
 @dataclass(slots=True, kw_only=True)
@@ -133,6 +139,7 @@ class LDAResult(BaseSemanticResult):
     k_quality_csv_path: Optional[Path] = None
     stability_csv_path: Optional[Path] = None
     stability_summary_json_path: Optional[Path] = None
+    diagnostics_manifest_path: Optional[Path] = None
     representative_sentences_csv_path: Optional[Path] = None
     summary_json_path: Optional[Path] = None
     method: str = "VEM"
@@ -175,6 +182,8 @@ class LDAResult(BaseSemanticResult):
             extra_files.append(self.summary_json_path)
         if self.stability_summary_json_path is not None and self.stability_summary_json_path.exists():
             extra_files.append(self.stability_summary_json_path)
+        if self.diagnostics_manifest_path is not None and self.diagnostics_manifest_path.exists():
+            extra_files.append(self.diagnostics_manifest_path)
 
         return ArtifactManifest(
             primary_image=self.primary_image_path(),
@@ -241,6 +250,8 @@ class LDAResult(BaseSemanticResult):
             meta["diagnostics_image_path"] = str(self.diagnostics_image_path)
         if self.representative_sentences_csv_path is not None:
             meta["representative_sentences_csv_path"] = str(self.representative_sentences_csv_path)
+        if self.diagnostics_manifest_path is not None:
+            meta["diagnostics_manifest_path"] = str(self.diagnostics_manifest_path)
         return meta
 
 
@@ -294,6 +305,7 @@ class LDAAnalysis:
             k_min=diag_k_min if params.enable_advanced_diagnostics else params.k_min,
             k_max=diag_k_max if params.enable_advanced_diagnostics else params.k_max,
             fallback_to_python=True,
+            dense_memory_limit_mb=params.dense_memory_limit_mb,
         )
         output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -424,6 +436,7 @@ class LDAAnalysis:
             k_quality_csv_path=advanced_paths.get("k_quality_csv"),
             stability_csv_path=advanced_paths.get("stability_csv"),
             stability_summary_json_path=advanced_paths.get("stability_summary_json"),
+            diagnostics_manifest_path=advanced_paths.get("diagnostics_manifest_json"),
             representative_sentences_csv_path=representative_sentences_csv,
             summary_json_path=summary_json,
             method=getattr(model_result, "method", params.method),

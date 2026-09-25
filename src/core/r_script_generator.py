@@ -651,6 +651,24 @@ height <- ${height}
 svd.method <- "${svd_method}"
 mode.patate <- ${mode_patate}
 
+# Lightweight, append-only phase timings used by the desktop progress/QA view.
+.lexi_phase_file <- file.path("${pathout}", "phase_timings.csv")
+.lexi_phase_rows <- data.frame(phase=character(), elapsed_seconds=numeric(), stringsAsFactors=FALSE)
+.lexi_phase_clock <- list()
+.lexi_phase_start <- function(name) .lexi_phase_clock[[name]] <<- proc.time()[["elapsed"]]
+.lexi_phase_end <- function(name) {
+    started <- .lexi_phase_clock[[name]]
+    if (is.null(started)) return(invisible(NULL))
+    .lexi_phase_rows <<- rbind(.lexi_phase_rows, data.frame(
+        phase=as.character(name),
+        elapsed_seconds=max(0, proc.time()[["elapsed"]] - started),
+        stringsAsFactors=FALSE
+    ))
+    .lexi_phase_clock[[name]] <<- NULL
+    invisible(NULL)
+}
+.lexi_phase_start("classification")
+
 source("${script_chd}", encoding = "utf8")
 source("${script_chdtxt}", encoding = "utf8")
 source("${script_anacor}", encoding = "utf8")
@@ -746,6 +764,8 @@ if (!exists("chd1")) {
     }
     stop("Falha ao executar CHD nativo")
 }
+.lexi_phase_end("classification")
+.lexi_phase_start("postprocessing")
 
 listuce1 <- read.csv2("${listuce1_file}")
 if (classif_mode == 0) {
@@ -811,10 +831,21 @@ clusters <- data.frame(class = as.integer(classes))
 write.csv(clusters, file = "${clusters_file}")
 
 save(tree.cut1, file = "${rdendro_file}")
+.lexi_phase_end("postprocessing")
+.lexi_phase_start("presentation")
 
 open_file_graph("${graph_out}", width = width, height = height, svg = (typegraph == "svg"))
 plot.dendropr(tree.cut1$tree.cl, classes, type.dendro = "cladogram", histo = TRUE, from.cmd = TRUE)
 dev.off()
+.lexi_phase_end("presentation")
+for (.lexi_phase_name in c("classification", "division_search", "reallocation", "postprocessing", "afc", "presentation")) {
+    if (!any(.lexi_phase_rows$phase == .lexi_phase_name)) {
+        .lexi_phase_rows <- rbind(.lexi_phase_rows, data.frame(
+            phase=.lexi_phase_name, elapsed_seconds=0, stringsAsFactors=FALSE
+        ))
+    }
+}
+write.csv(.lexi_phase_rows, file=.lexi_phase_file, row.names=FALSE)
 
 cat("CHD native analysis complete (IRaMuTeQ scripts)\\n")
 '''
@@ -829,6 +860,22 @@ ${header}
 clnb <- ${clnb}
 taillecar <- ${taillecar}
 typegraph <- "${typegraph}"
+
+.lexi_phase_file <- file.path("${pathout}", "phase_timings.csv")
+.lexi_phase_rows <- data.frame(phase=character(), elapsed_seconds=numeric(), stringsAsFactors=FALSE)
+.lexi_phase_clock <- list()
+.lexi_phase_start <- function(name) .lexi_phase_clock[[name]] <<- proc.time()[["elapsed"]]
+.lexi_phase_end <- function(name) {
+    started <- .lexi_phase_clock[[name]]
+    if (is.null(started)) return(invisible(NULL))
+    .lexi_phase_rows <<- rbind(.lexi_phase_rows, data.frame(
+        phase=as.character(name), elapsed_seconds=max(0, proc.time()[["elapsed"]] - started),
+        stringsAsFactors=FALSE
+    ))
+    .lexi_phase_clock[[name]] <<- NULL
+    invisible(NULL)
+}
+.lexi_phase_start("postprocessing")
 
 source("${script_chdfunct}", encoding = "utf8")
 n1 <- read.csv2("${n1_file}")
@@ -922,6 +969,7 @@ tablesqrpet[[1]] <- ensure_prof_matrix(tablesqrpet[[1]], clnb)
 chistabletot <- rbind(tablesqrpact[2][[1]], tablesqrpsup[2][[1]])
 chistabletot <- rbind(chistabletot, tablesqrpet[2][[1]])
 ptabletot <- rbind(tablesqrpact[1][[1]], tablesqrpet[1][[1]])
+.lexi_phase_end("postprocessing")
 
 # Sanitize chi-square table: a class with zero UCEs makes the expected count 0
 # and the signed chi-square Inf/NaN. PlotAfc2dCoul then aborts mid-draw and
@@ -946,6 +994,7 @@ ensure_package <- function(pkg) {
 }
 
 if (clnb >= 2) {
+    .lexi_phase_start("afc")
     ensure_package("ca")
     ensure_package("wordcloud")
     source("${script_rgraph}", encoding = "utf8")
@@ -1053,6 +1102,15 @@ if (clnb >= 2) {
         }, error = function(e) { cat("AFC2DCL skipped:", e$message, "\\n"); writeLines(as.character(e$message), "afc2dcl_error.txt") })
     }
 }
+.lexi_phase_end("afc")
+for (.lexi_phase_name in c("classification", "division_search", "reallocation", "postprocessing", "afc", "presentation")) {
+    if (!any(.lexi_phase_rows$phase == .lexi_phase_name)) {
+        .lexi_phase_rows <- rbind(.lexi_phase_rows, data.frame(
+            phase=.lexi_phase_name, elapsed_seconds=0, stringsAsFactors=FALSE
+        ))
+    }
+}
+write.csv(.lexi_phase_rows, file=.lexi_phase_file, row.names=FALSE)
 
 save.image(file = "${rdata_file}")
 cat("CHD Reinert post-processing complete\\n")
@@ -3515,6 +3573,7 @@ class RScriptGenerator:
 
         defaults = {
             "header": self._make_header("CHD_Native", pathout),
+            "pathout": pathout.replace("\\", "/"),
             "nbt": params.get("nbt", nbt_default),
             "min_uce": params.get("min_uce", 0),
             "classif_mode": params.get("classif_mode", 1),
@@ -3582,6 +3641,7 @@ class RScriptGenerator:
         pathout = str(params.get("pathout", "."))
         defaults = {
             "header": self._make_header("CHD_ReinertProfiles", pathout),
+            "pathout": pathout.replace("\\", "/"),
             "clnb": params.get("clnb", 2),
             "taillecar": params.get("taillecar", 0.9),
             "typegraph": params.get("typegraph", "png"),
@@ -4065,4 +4125,3 @@ class RScriptGenerator:
         }
 
         return Template(TEMPLATE_EMOTIONS).safe_substitute(**defaults)
-

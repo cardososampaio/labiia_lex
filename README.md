@@ -1,6 +1,6 @@
 # labiia_lex
 
-[![Version](https://img.shields.io/badge/version-1.10.1-blue.svg)](VERSION)
+[![Version](https://img.shields.io/badge/version-1.20.1-blue.svg)](VERSION)
 [![Python](https://img.shields.io/badge/python-3.9+-green.svg)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -8,11 +8,25 @@
 
 labiia_lex é uma ferramenta de análise lexicométrica e textual, compatível com o formato IRaMuTeQ, que permite realizar análises estatísticas, classificações hierárquicas e visualizações de corpus textuais.
 
-## Novidades da 1.10.1
+## Novidades da 1.20.1
+
+- ⚡ **Abertura e testes mais rápidos** - Os módulos de análise agora são carregados sob demanda: a inicialização ficou cerca de 65% mais leve e a memória de pico caiu.
+- 🔎 **Corpus grandes com menos memória** - A leitura das ocorrências usa paginação por índice (SEARCH) em vez de varredura completa, reduzindo o pico de memória em ordens de grandeza.
+- 🛡️ **R mais resiliente** - Terminações anômalas do Windows só são aceitas quando os artefatos foram realmente gravados; erros reais do R continuam sendo reportados.
+- ✅ **Verificação de pacotes R por pacote** - Um pacote ausente não descarta mais o resultado dos demais.
+- 🧮 **AFC esparsa corrigida** - A análise fatorial esparsa volta a executar em tabelas grandes sem materializar a matriz.
+- 📄 **Orientação clara para arquivo bloqueado** - Importar um PDF aberto em outro programa agora explica como liberar o arquivo.
+
+Esta é a versão principal atual. As versões anteriores permanecem disponíveis no histórico de [releases](https://github.com/cardososampaio/labiia_lex/releases) e nas tags do repositório.
+
+## Novidades da 1.20.0
 
 - ✅ **Normalização mais confiável** - A escolha Sim/Não responde a um único clique e permanece legível quando a linha está selecionada.
 - 🧹 **Controle de variantes** - Um duplo clique permite retirar variantes individuais antes de aplicar a normalização ortográfica.
 - 🧭 **Fluxo preservado** - Ao fechar a normalização, as opções Normalizar formas e Preparar corpus continuam disponíveis.
+- ⚡ **Corpus maiores** - Matrizes e exportações extensas usam armazenamento esparso e processamento por blocos.
+- ♻️ **Retomada segura** - Artefatos, downloads e apresentações podem ser validados e recuperados sem refazer análises válidas.
+- 📦 **Python + R preservados** - Os motores e visualizações R continuam disponíveis no novo fluxo de execução.
 
 Esta é a versão principal atual. As versões anteriores permanecem disponíveis no histórico de [releases](https://github.com/cardososampaio/labiia_lex/releases) e nas tags do repositório.
 

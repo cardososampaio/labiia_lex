@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -209,6 +210,8 @@ def run_layout(
     graph: nx.Graph,
     params: Dict[str, Any],
     output_dir: Path,
+    *,
+    cancel_event: threading.Event | None = None,
 ) -> GephiJavaBackendResult:
     """Compute layout via Gephi Toolkit Java runner."""
 
@@ -271,20 +274,47 @@ def run_layout(
 
         timeout_sec = int(params.get("layout_timeout_sec", 180) or 180)
         started = time.perf_counter()
+        if cancel_event is not None and cancel_event.is_set():
+            raise GephiJavaBackendError("Layout Gephi cancelado antes do início.")
         try:
-            proc = subprocess.run(
+            proc = subprocess.Popen(
                 cmd,
-                capture_output=True,
+                # ``capture_output`` is supported by ``subprocess.run`` but
+                # not by ``Popen`` on the Python versions supported by the
+                # Windows build.  Keep both streams available for diagnostics
+                # and for the existing cancellation/timeout supervision.
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
-                timeout=timeout_sec,
-                check=False,
                 env=java_env,
                 **no_console_kwargs(),
             )
-        except subprocess.TimeoutExpired as exc:
-            raise GephiJavaBackendError(
-                f"Runner Gephi excedeu timeout de {timeout_sec}s."
-            ) from exc
+            deadline = started + timeout_sec
+            while proc.poll() is None:
+                if cancel_event is not None and cancel_event.is_set():
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=2.0)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=2.0)
+                    raise GephiJavaBackendError("Layout Gephi cancelado pelo supervisor.")
+                if time.perf_counter() >= deadline:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=2.0)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=2.0)
+                    raise GephiJavaBackendError(
+                        f"Runner Gephi excedeu timeout de {timeout_sec}s."
+                    )
+                time.sleep(0.05)
+            stdout, stderr = proc.communicate()
+        except GephiJavaBackendError:
+            raise
+        except OSError as exc:
+            raise GephiJavaBackendError(f"Falha ao iniciar runner Gephi: {exc}") from exc
         elapsed = time.perf_counter() - started
 
         if proc.returncode != 0:

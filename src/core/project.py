@@ -71,7 +71,10 @@ class ProjectManager:
 
         source_db = Path(project.db_path) if project.db_path else None
         if source_db and source_db.exists() and source_db.is_file():
-            shutil.copy2(source_db, db_path)
+            # Saving a project loaded from disk can target the same project
+            # directory.  ``copy2`` rejects that no-op on Windows.
+            if source_db.resolve() != db_path.resolve():
+                shutil.copy2(source_db, db_path)
         else:
             db_path = None
 
@@ -178,6 +181,30 @@ class ProjectManager:
             corpus_snapshot_path=snapshot_path,
             corpus_snapshot=snapshot_path.read_text(encoding="utf-8") if snapshot_path and snapshot_path.exists() else None,
             metadata=project_payload.get("metadata", {}) if isinstance(project_payload.get("metadata"), dict) else {},
+        )
+
+    @staticmethod
+    def resolve_corpus_source(project: Project) -> tuple[str, Path]:
+        """Select the persisted database before the textual recovery snapshot.
+
+        The SQLite copy contains the scientific rows and identifiers already
+        prepared by the application.  A snapshot is a recovery path for
+        projects saved without a database and may require rebuilding those
+        rows, so it is intentionally considered only when the database is
+        absent.
+        """
+        if project.db_path:
+            db_path = Path(project.db_path)
+            if db_path.is_file():
+                return "sqlite", db_path
+        if project.corpus_snapshot_path:
+            snapshot_path = Path(project.corpus_snapshot_path)
+            if snapshot_path.is_file():
+                return "snapshot", snapshot_path
+        raise ProjectError(
+            what="Projeto sem dados de corpus restauráveis.",
+            why="Nenhum banco SQLite ou snapshot textual válido foi encontrado.",
+            how="Salve novamente o projeto de origem para incluir os dados completos.",
         )
 
     def export_portable(self, project: Project, zip_path: Path) -> Path:

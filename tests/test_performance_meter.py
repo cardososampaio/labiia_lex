@@ -155,6 +155,27 @@ def test_finish_records_unavailable_configured_limit_without_explicit_poll() -> 
     assert report["measurement_unavailable"] == ["memory"]
 
 
+def test_finished_process_keeps_last_observed_budget_measurement() -> None:
+    provider = FakeProcessProvider(
+        [ProcessInfo(222, None, "worker", rss_bytes=200, peak_rss_bytes=240)]
+    )
+    meter = PerformanceMeter(
+        task_id="finished-process",
+        root_pid=222,
+        process_provider=provider,
+        limits=MeterLimits(max_memory_bytes=500),
+    )
+    assert meter.check_limits().should_stop is False
+
+    provider.processes = []
+    report = meter.finish()
+
+    assert report["measurement_unavailable"] == []
+    assert report["rss_bytes"] is None
+    assert report["rss_peak_bytes"] == 200
+    assert report["status"] == "completed"
+
+
 def test_limits_are_reported_without_killing_processes(tmp_path: Path) -> None:
     clock = FakeClock()
     provider = FakeProcessProvider(

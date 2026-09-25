@@ -1,0 +1,373 @@
+{
+  "schema": 1,
+  "benchmark": "import_release",
+  "timestamp_utc": "2026-09-10T13:07:38Z",
+  "corpus_root_name": "Corpus para testes",
+  "corpus_file_count": 66,
+  "corpus_total_bytes": 2930407,
+  "corpus_extensions": {
+    ".md": 32,
+    ".txt": 34
+  },
+  "corpus_supported_suffixes": [
+    ".csv",
+    ".doc",
+    ".docx",
+    ".md",
+    ".odt",
+    ".pdf",
+    ".rtf",
+    ".txt",
+    ".xlsx"
+  ],
+  "repetitions": 3,
+  "runs": [
+    {
+      "character_count": 2803873,
+      "document_count": 66,
+      "errors": [],
+      "failed_count": 0,
+      "imported_count": 66,
+      "performance": {
+        "capabilities": {
+          "disk": false,
+          "process_provider": "windows-toolhelp",
+          "psutil": false,
+          "rss": true,
+          "rss_peak": true,
+          "wmi": false
+        },
+        "cancelled": false,
+        "cpu_seconds": 0.859375,
+        "disk_bytes": null,
+        "disk_peak_bytes": null,
+        "limit_checks": [],
+        "limit_violations": [],
+        "limits": {
+          "max_disk_bytes": null,
+          "max_memory_bytes": null,
+          "max_wall_seconds": null
+        },
+        "measurement_unavailable": [],
+        "process_cpu_seconds": 9.5,
+        "process_cpu_seconds_source": "retained_max_observed",
+        "process_tree": {
+          "nodes": [
+            {
+              "cpu_system_seconds": 4.640625,
+              "cpu_user_seconds": 4.859375,
+              "create_time_ns": 13433519241982798100,
+              "name": "python.exe",
+              "parent_pid": 25536,
+              "peak_rss_bytes": 231866368,
+              "pid": 31312,
+              "rss_bytes": 230883328
+            }
+          ],
+          "root_identity": "matched",
+          "root_pid": 31312,
+          "tree": {
+            "cpu_system_seconds": 4.640625,
+            "cpu_user_seconds": 4.859375,
+            "create_time_ns": 13433519241982798100,
+            "name": "python.exe",
+            "parent_pid": 25536,
+            "peak_rss_bytes": 231866368,
+            "pid": 31312,
+            "rss_bytes": 230883328,
+            "children": []
+          }
+        },
+        "root_pid": 31312,
+        "rss_bytes": 230883328,
+        "rss_os_peak_bytes": 231866368,
+        "rss_peak_bytes": 230883328,
+        "stages": [
+          {
+            "cpu_seconds": 0.703125,
+            "disk_bytes": null,
+            "disk_peak_bytes": null,
+            "error": null,
+            "name": "extraction",
+            "process_cpu_seconds": 0.71875,
+            "process_tree": {
+              "nodes": [
+                {
+                  "cpu_system_seconds": 4.609375,
+                  "cpu_user_seconds": 4.84375,
+                  "create_time_ns": 13433519241982798100,
+                  "name": "python.exe",
+                  "parent_pid": 25536,
+                  "peak_rss_bytes": 231862272,
+                  "pid": 31312,
+                  "rss_bytes": 230883328
+                }
+              ],
+              "root_identity": "matched",
+              "root_pid": 31312,
+              "tree": {
+                "cpu_system_seconds": 4.609375,
+                "cpu_user_seconds": 4.84375,
+                "create_time_ns": 13433519241982798100,
+                "name": "python.exe",
+                "parent_pid": 25536,
+                "peak_rss_bytes": 231862272,
+                "pid": 31312,
+                "rss_bytes": 230883328,
+                "children": []
+              }
+            },
+            "rss_bytes": 230883328,
+            "rss_peak_bytes": 230883328,
+            "status": "completed",
+            "wall_seconds": 0.8011550000082934
+          }
+        ],
+        "status": "completed",
+        "stop_requested": false,
+        "task_id": "import-benchmark",
+        "wall_seconds": 0.9602320999983931,
+        "schema_version": 1
+      },
+      "requested_count": 66,
+      "rss_bytes": 230883328,
+      "rss_peak_bytes": 230883328,
+      "status": "completed",
+      "wall_seconds": 0.8806823000049917,
+      "word_count": 488425
+    },
+    {
+      "character_count": 2803873,
+      "document_count": 66,
+      "errors": [],
+      "failed_count": 0,
+      "imported_count": 66,
+      "performance": {
+        "capabilities": {
+          "disk": false,
+          "process_provider": "windows-toolhelp",
+          "psutil": false,
+          "rss": true,
+          "rss_peak": true,
+          "wmi": false
+        },
+        "cancelled": false,
+        "cpu_seconds": 0.78125,
+        "disk_bytes": null,
+        "disk_peak_bytes": null,
+        "limit_checks": [],
+        "limit_violations": [],
+        "limits": {
+          "max_disk_bytes": null,
+          "max_memory_bytes": null,
+          "max_wall_seconds": null
+        },
+        "measurement_unavailable": [],
+        "process_cpu_seconds": 10.546875,
+        "process_cpu_seconds_source": "retained_max_observed",
+        "process_tree": {
+          "nodes": [
+            {
+              "cpu_system_seconds": 4.890625,
+              "cpu_user_seconds": 5.65625,
+              "create_time_ns": 13433519241982798100,
+              "name": "python.exe",
+              "parent_pid": 25536,
+              "peak_rss_bytes": 231911424,
+              "pid": 31312,
+              "rss_bytes": 230928384
+            }
+          ],
+          "root_identity": "matched",
+          "root_pid": 31312,
+          "tree": {
+            "cpu_system_seconds": 4.890625,
+            "cpu_user_seconds": 5.65625,
+            "create_time_ns": 13433519241982798100,
+            "name": "python.exe",
+            "parent_pid": 25536,
+            "peak_rss_bytes": 231911424,
+            "pid": 31312,
+            "rss_bytes": 230928384,
+            "children": []
+          }
+        },
+        "root_pid": 31312,
+        "rss_bytes": 230928384,
+        "rss_os_peak_bytes": 231911424,
+        "rss_peak_bytes": 230928384,
+        "stages": [
+          {
+            "cpu_seconds": 0.640625,
+            "disk_bytes": null,
+            "disk_peak_bytes": null,
+            "error": null,
+            "name": "extraction",
+            "process_cpu_seconds": 0.625,
+            "process_tree": {
+              "nodes": [
+                {
+                  "cpu_system_seconds": 4.859375,
+                  "cpu_user_seconds": 5.640625,
+                  "create_time_ns": 13433519241982798100,
+                  "name": "python.exe",
+                  "parent_pid": 25536,
+                  "peak_rss_bytes": 231911424,
+                  "pid": 31312,
+                  "rss_bytes": 230928384
+                }
+              ],
+              "root_identity": "matched",
+              "root_pid": 31312,
+              "tree": {
+                "cpu_system_seconds": 4.859375,
+                "cpu_user_seconds": 5.640625,
+                "create_time_ns": 13433519241982798100,
+                "name": "python.exe",
+                "parent_pid": 25536,
+                "peak_rss_bytes": 231911424,
+                "pid": 31312,
+                "rss_bytes": 230928384,
+                "children": []
+              }
+            },
+            "rss_bytes": 230928384,
+            "rss_peak_bytes": 230928384,
+            "status": "completed",
+            "wall_seconds": 0.6623530999931972
+          }
+        ],
+        "status": "completed",
+        "stop_requested": false,
+        "task_id": "import-benchmark",
+        "wall_seconds": 0.8071820999903139,
+        "schema_version": 1
+      },
+      "requested_count": 66,
+      "rss_bytes": 230928384,
+      "rss_peak_bytes": 230928384,
+      "status": "completed",
+      "wall_seconds": 0.7258723999984795,
+      "word_count": 488425
+    },
+    {
+      "character_count": 2803873,
+      "document_count": 66,
+      "errors": [],
+      "failed_count": 0,
+      "imported_count": 66,
+      "performance": {
+        "capabilities": {
+          "disk": false,
+          "process_provider": "windows-toolhelp",
+          "psutil": false,
+          "rss": true,
+          "rss_peak": true,
+          "wmi": false
+        },
+        "cancelled": false,
+        "cpu_seconds": 0.796875,
+        "disk_bytes": null,
+        "disk_peak_bytes": null,
+        "limit_checks": [],
+        "limit_violations": [],
+        "limits": {
+          "max_disk_bytes": null,
+          "max_memory_bytes": null,
+          "max_wall_seconds": null
+        },
+        "measurement_unavailable": [],
+        "process_cpu_seconds": 11.59375,
+        "process_cpu_seconds_source": "retained_max_observed",
+        "process_tree": {
+          "nodes": [
+            {
+              "cpu_system_seconds": 5.359375,
+              "cpu_user_seconds": 6.234375,
+              "create_time_ns": 13433519241982798100,
+              "name": "python.exe",
+              "parent_pid": 25536,
+              "peak_rss_bytes": 232071168,
+              "pid": 31312,
+              "rss_bytes": 231088128
+            }
+          ],
+          "root_identity": "matched",
+          "root_pid": 31312,
+          "tree": {
+            "cpu_system_seconds": 5.359375,
+            "cpu_user_seconds": 6.234375,
+            "create_time_ns": 13433519241982798100,
+            "name": "python.exe",
+            "parent_pid": 25536,
+            "peak_rss_bytes": 232071168,
+            "pid": 31312,
+            "rss_bytes": 231088128,
+            "children": []
+          }
+        },
+        "root_pid": 31312,
+        "rss_bytes": 231088128,
+        "rss_os_peak_bytes": 232071168,
+        "rss_peak_bytes": 231088128,
+        "stages": [
+          {
+            "cpu_seconds": 0.625,
+            "disk_bytes": null,
+            "disk_peak_bytes": null,
+            "error": null,
+            "name": "extraction",
+            "process_cpu_seconds": 0.640625,
+            "process_tree": {
+              "nodes": [
+                {
+                  "cpu_system_seconds": 5.3125,
+                  "cpu_user_seconds": 6.234375,
+                  "create_time_ns": 13433519241982798100,
+                  "name": "python.exe",
+                  "parent_pid": 25536,
+                  "peak_rss_bytes": 232071168,
+                  "pid": 31312,
+                  "rss_bytes": 231088128
+                }
+              ],
+              "root_identity": "matched",
+              "root_pid": 31312,
+              "tree": {
+                "cpu_system_seconds": 5.3125,
+                "cpu_user_seconds": 6.234375,
+                "create_time_ns": 13433519241982798100,
+                "name": "python.exe",
+                "parent_pid": 25536,
+                "peak_rss_bytes": 232071168,
+                "pid": 31312,
+                "rss_bytes": 231088128,
+                "children": []
+              }
+            },
+            "rss_bytes": 231088128,
+            "rss_peak_bytes": 231088128,
+            "status": "completed",
+            "wall_seconds": 0.7348440000059782
+          }
+        ],
+        "status": "completed",
+        "stop_requested": false,
+        "task_id": "import-benchmark",
+        "wall_seconds": 0.9294113000069046,
+        "schema_version": 1
+      },
+      "requested_count": 66,
+      "rss_bytes": 231088128,
+      "rss_peak_bytes": 231088128,
+      "status": "completed",
+      "wall_seconds": 0.834623200003989,
+      "word_count": 488425
+    }
+  ],
+  "environment": {
+    "python": "3.14.7",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "elapsed_wall_seconds": 4.001368600002024
+  }
+}

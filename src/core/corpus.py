@@ -10,6 +10,7 @@ Based on: iramuteq-master/corpus.py
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import logging
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from typing import Optional, Dict, List, Tuple, Any, Iterator
 from collections import defaultdict
 
 from .lexicon import Lexicon, resolve_lexicon_path
+from .sqlite_schema import SchemaCompatibilityError, ensure_schema
 
 log = logging.getLogger(__name__)
 
@@ -269,6 +271,101 @@ def decoupercharact(chaine: str, longueur: int, longueur_optimale: int) -> Tuple
     return False, chaine, ''
 
 
+def _find_list_cut_cursor(
+    chaine: List[str],
+    start: int,
+    longueur: int,
+    longueur_optimale: int,
+) -> Tuple[bool, int]:
+    """Find a word-list cut and return only its absolute end index.
+
+    This is the same separator scoring used by :func:`decouperlist`, but it
+    never materializes the working window or the remainder.  Callers can keep
+    ``start`` as a cursor and create text only for the segment being emitted.
+    """
+    if start >= len(chaine):
+        return False, start
+
+    longueur = min(longueur, len(chaine) - start - 1)
+    window_end = start + longueur + 1
+    trouve = False
+    i_decoupe = 0
+
+    for absolute in range(start, window_end):
+        if chaine[absolute] == '$':
+            trouve = True
+            i_decoupe = absolute - start - 1
+            break
+
+    if not trouve:
+        nb_car = longueur
+        meilleur = ['', 0.0, 0]
+        while nb_car >= 0:
+            mot = chaine[start + nb_car]
+            distance = abs(longueur_optimale - nb_car) + 1
+            meilleure_distance = abs(longueur_optimale - meilleur[2]) + 1
+
+            if mot in SEPARATOR_DICT:
+                peso = SEPARATOR_DICT[mot]
+                if (peso / distance) > (meilleur[1] / meilleure_distance):
+                    meilleur = [mot, peso, nb_car]
+                    trouve = True
+                    i_decoupe = nb_car
+            elif (SEPARATOR_DICT[' '] / distance) > (meilleur[1] / meilleure_distance):
+                meilleur = [' ', SEPARATOR_DICT[' '], nb_car]
+                trouve = True
+                i_decoupe = nb_car
+            nb_car -= 1
+
+    if not trouve:
+        return False, start
+    end = start + i_decoupe + 1
+    return end > start, end
+
+
+def _find_char_cut_cursor(
+    chaine: str,
+    start: int,
+    longueur: int,
+    longueur_optimale: int,
+) -> Tuple[bool, int]:
+    """Find a character cut and return only its absolute end index."""
+    if start >= len(chaine):
+        return False, start
+
+    longueur = min(longueur, len(chaine) - start - 1)
+    window_end = start + longueur + 1
+    marker = chaine.find('$', start, window_end)
+    if marker >= 0:
+        end = marker
+        return end > start, end
+
+    trouve = False
+    i_decoupe = 0
+    nb_car = longueur
+    meilleur = ['', 0.0, 0]
+    while nb_car >= 0:
+        caractere = chaine[start + nb_car]
+        distance = abs(longueur_optimale - nb_car) + 1
+        meilleure_distance = abs(longueur_optimale - meilleur[2]) + 1
+        if caractere in SEPARATOR_DICT:
+            peso = SEPARATOR_DICT[caractere]
+            if (peso / distance) > (meilleur[1] / meilleure_distance):
+                meilleur = [caractere, peso, nb_car]
+                trouve = True
+                i_decoupe = nb_car
+        elif (SEPARATOR_DICT[' '] / distance) > (meilleur[1] / meilleure_distance):
+            meilleur = [' ', SEPARATOR_DICT[' '], nb_car]
+            trouve = True
+            i_decoupe = nb_car
+        nb_car -= 1
+
+    if not trouve:
+        return False, start
+    end = start + i_decoupe + 1
+    return end > start, end
+
+
 def testetoile(line: str) -> bool:
     """Check if line is a UCI marker (starts with ****)."""
     return line.startswith('****')
@@ -334,6 +431,7 @@ class Corpus:
         self._idformes: Optional[Dict[int, Word]] = None
         self._iduces: Optional[Dict[int, Uce]] = None
         self._uce_texts: Dict[int, str] = {}
+        self._occurrence_index_loaded = True
         self.lexicon = lexicon
         
         # Counters for generating IDs
@@ -599,6 +697,19 @@ class Corpus:
         """
         uci = Uci.from_line(self._next_uci_id, line, paraset)
         self.ucis.append(uci)
+        if self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO ucis (id, metadata_json, paras_json, ordinal)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    uci.ident,
+                    json.dumps(uci.etoiles, ensure_ascii=False, separators=(",", ":")),
+                    json.dumps(uci.paras, ensure_ascii=False, separators=(",", ":")),
+                    uci.ident,
+                ),
+            )
         self._next_uci_id += 1
         return uci
     
@@ -614,16 +725,20 @@ class Corpus:
         Returns:
             The created UCE object
         """
+        ordinal = len(self.ucis[uci_id].uces) if 0 <= uci_id < len(self.ucis) else 0
         uce = Uce(ident=self._next_uce_id, para=para_id, uci=uci_id)
-        
+
         if uci_id < len(self.ucis):
             self.ucis[uci_id].uces.append(uce)
         
         # Store text in database if connected
         if self._conn:
             self._conn.execute(
-                'INSERT INTO uces (id, content) VALUES (?, ?)',
-                (uce.ident, text)
+                """
+                INSERT INTO uces (id, content, uci_id, para_id, ordinal)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (uce.ident, text, uci_id, para_id, ordinal),
             )
         else:
             self._uce_texts[uce.ident] = text
@@ -643,20 +758,23 @@ class Corpus:
     
     def get_uci(self, uci_id: int) -> Optional[Uci]:
         """Get UCI by identifier."""
+        for uci in self.ucis:
+            if uci.ident == uci_id:
+                return uci
         if 0 <= uci_id < len(self.ucis):
             return self.ucis[uci_id]
         return None
     
-    def get_uces(self, uci_ids: Optional[List[int]] = None) -> Iterator[Tuple[int, str]]:
-        """
-        Get UCE texts for specified UCIs.
-        
-        Args:
-            uci_ids: List of UCI IDs to retrieve (None for all)
-            
-        Yields:
-            Tuples of (uce_id, text_content)
-        """
+    def iter_uces(
+        self,
+        uci_ids: Optional[List[int]] = None,
+        *,
+        page_size: int = 1000,
+    ) -> Iterator[Tuple[int, str]]:
+        """Stream UCE texts without retaining a page after it is yielded."""
+        if isinstance(page_size, bool) or not isinstance(page_size, int) or page_size <= 0:
+            raise ValueError("page_size deve ser um inteiro positivo")
+
         if not self._conn:
             selected_ids = None
             if uci_ids is not None:
@@ -667,25 +785,98 @@ class Corpus:
                 for uce in uci.uces:
                     yield uce.ident, self._uce_texts.get(uce.ident, "")
             return
-        
-        if uci_ids is None:
-            cursor = self._conn.execute('SELECT id, content FROM uces ORDER BY id')
-        else:
-            uce_ids = []
-            self.make_iduces()
-            for uci_id in uci_ids:
-                if uci_id < len(self.ucis):
-                    uce_ids.extend(u.ident for u in self.ucis[uci_id].uces)
-            if not uce_ids:
+
+        selected = None if uci_ids is None else sorted({int(uci_id) for uci_id in uci_ids})
+        if selected == []:
+            return
+        if selected is not None:
+            # Version 1 databases have nullable ``uci_id`` values. Preserve
+            # the old filtered behavior for those files without putting every
+            # occurrence into a new in-memory map.
+            has_linked_rows = self._conn.execute(
+                "SELECT 1 FROM uces WHERE uci_id IS NOT NULL LIMIT 1"
+            ).fetchone()
+            if has_linked_rows is None:
+                selected_ids = {
+                    int(uce.ident)
+                    for index, uci in enumerate(self.ucis)
+                    if index in selected or int(uci.ident) in selected
+                    for uce in uci.uces
+                }
+                ordered_ids = sorted(selected_ids)
+                for start in range(0, len(ordered_ids), page_size):
+                    page_ids = ordered_ids[start:start + page_size]
+                    if not page_ids:
+                        continue
+                    placeholders = ",".join("?" for _ in page_ids)
+                    rows = self._conn.execute(
+                        f"SELECT id, content FROM uces WHERE id IN ({placeholders}) ORDER BY id",
+                        page_ids,
+                    )
+                    for row in rows:
+                        yield int(row[0]), str(row[1])
                 return
-            placeholders = ','.join('?' * len(uce_ids))
-            cursor = self._conn.execute(
-                f'SELECT id, content FROM uces WHERE id IN ({placeholders}) ORDER BY id',
-                uce_ids
-            )
+        last_id = -1
+        while True:
+            if selected is None:
+                rows = list(
+                    self._conn.execute(
+                        "SELECT id, content FROM uces "
+                        "WHERE id > ? ORDER BY id LIMIT ?",
+                        (last_id, page_size),
+                    )
+                )
+            else:
+                placeholders = ",".join("?" for _ in selected)
+                rows = list(
+                    self._conn.execute(
+                        f"SELECT id, content FROM uces "
+                        f"WHERE uci_id IN ({placeholders}) AND id > ? "
+                        "ORDER BY id LIMIT ?",
+                        (*selected, last_id, page_size),
+                    )
+                )
+            if not rows:
+                return
+            for row in rows:
+                yield int(row[0]), str(row[1])
+            last_id = int(rows[-1][0])
+
+    def get_uces(self, uci_ids: Optional[List[int]] = None) -> Iterator[Tuple[int, str]]:
+        """
+        Get UCE texts for specified UCIs.
         
-        for row in cursor:
-            yield row[0], row[1]
+        Args:
+            uci_ids: List of UCI IDs to retrieve (None for all)
+
+        Yields:
+            Tuples of (uce_id, text_content)
+        """
+        yield from self.iter_uces(uci_ids)
+
+    def iter_uce_ids(self, *, page_size: int = 1000) -> Iterator[int]:
+        """Stream UCE identifiers without reading their text contents."""
+        if isinstance(page_size, bool) or not isinstance(page_size, int) or page_size <= 0:
+            raise ValueError("page_size deve ser um inteiro positivo")
+        if not self._conn:
+            for uci in self.ucis:
+                for uce in uci.uces:
+                    yield int(uce.ident)
+            return
+
+        last_id = -1
+        while True:
+            rows = list(
+                self._conn.execute(
+                    "SELECT id FROM uces WHERE id > ? ORDER BY id LIMIT ?",
+                    (last_id, page_size),
+                )
+            )
+            if not rows:
+                return
+            for row in rows:
+                yield int(row[0])
+            last_id = int(rows[-1][0])
     
     def getalluces(self) -> List[Tuple[int, str]]:
         """Get all UCE texts as list of (id, content) tuples."""
@@ -706,6 +897,109 @@ class Corpus:
         )
         return list(cursor)
 
+    def get_uce_form_counts(self, uce_id: int) -> Dict[int, int]:
+        """Return exact ``forme_id -> count`` values for one UCE."""
+
+        normalized = int(uce_id)
+        if self._conn:
+            rows = self._conn.execute(
+                "SELECT forme_id, count FROM uce_formes WHERE uce_id = ? ORDER BY forme_id",
+                (normalized,),
+            )
+            return {int(forme_id): int(count) for forme_id, count in rows}
+        return {
+            int(forme_id): int(occurrences.get(normalized, 0))
+            for forme_id, occurrences in self.idformesuces.items()
+            if normalized in occurrences and int(occurrences[normalized]) > 0
+        }
+
+    def get_form_uce_counts(self, forme_id: int) -> Dict[int, int]:
+        """Return exact ``uce_id -> count`` values for one word form."""
+
+        normalized = int(forme_id)
+        if self._conn:
+            rows = self._conn.execute(
+                "SELECT uce_id, count FROM uce_formes WHERE forme_id = ? ORDER BY uce_id",
+                (normalized,),
+            )
+            return {int(uce_id): int(count) for uce_id, count in rows}
+        return {
+            int(uce_id): int(count)
+            for uce_id, count in self.idformesuces.get(normalized, {}).items()
+            if int(count) > 0
+        }
+
+    @property
+    def occurrence_index_loaded(self) -> bool:
+        """Whether the complete word-to-UCE map was loaded into memory."""
+        return bool(self._occurrence_index_loaded)
+
+    def iter_occurrences(
+        self,
+        *,
+        uce_id: Optional[int] = None,
+        forme_id: Optional[int] = None,
+        page_size: int = 1000,
+    ) -> Iterator[Tuple[int, int, int]]:
+        """Stream ``(uce_id, forme_id, count)`` rows in bounded pages."""
+        if isinstance(page_size, bool) or not isinstance(page_size, int) or page_size <= 0:
+            raise ValueError("page_size deve ser um inteiro positivo")
+        normalized_uce = None if uce_id is None else int(uce_id)
+        normalized_forme = None if forme_id is None else int(forme_id)
+
+        if not self._conn:
+            rows = [
+                (int(current_uce), int(current_forme), int(count))
+                for current_forme, occurrences in self.idformesuces.items()
+                for current_uce, count in occurrences.items()
+                if int(count) > 0
+                and (normalized_uce is None or int(current_uce) == normalized_uce)
+                and (normalized_forme is None or int(current_forme) == normalized_forme)
+            ]
+            for row in sorted(rows, key=lambda item: (item[0], item[1])):
+                yield row
+            return
+
+        last_uce, last_forme = -1, -1
+        while True:
+            clauses = []
+            params: List[Any] = []
+            if normalized_uce is not None:
+                clauses.append("uce_id = ?")
+                params.append(normalized_uce)
+            if normalized_forme is not None:
+                clauses.append("forme_id = ?")
+                params.append(normalized_forme)
+            if normalized_uce is None and normalized_forme is None:
+                # SQLite uses a SEARCH on the (uce_id, forme_id) index for the
+                # row-value form; the expanded OR predicate only produced a
+                # full SCAN. Rows and order are identical (D4 adjudication).
+                clauses.append("(uce_id, forme_id) > (?, ?)")
+                params.extend([last_uce, last_forme])
+            elif normalized_uce is None:
+                clauses.append("(uce_id > ?)")
+                params.append(last_uce)
+            elif normalized_forme is None:
+                clauses.append("(forme_id > ?)")
+                params.append(last_forme)
+            rows = list(
+                self._conn.execute(
+                    "SELECT uce_id, forme_id, count FROM uce_formes "
+                    f"WHERE {' AND '.join(clauses)} "
+                    "ORDER BY uce_id, forme_id LIMIT ?",
+                    (*params, page_size),
+                )
+            )
+            if not rows:
+                return
+            if normalized_uce is not None and normalized_forme is not None:
+                for row in rows:
+                    yield int(row[0]), int(row[1]), int(row[2])
+                return
+            for row in rows:
+                yield int(row[0]), int(row[1]), int(row[2])
+            last_uce, last_forme = int(rows[-1][0]), int(rows[-1][1])
+
     def getlemuces(self, lem: str) -> List[int]:
         """Return sorted UCE ids where lemma appears."""
         lemma = self.lems.get(lem)
@@ -714,7 +1008,8 @@ class Corpus:
 
         uce_ids = set()
         for forme_id in lemma.formes:
-            for uce_id in self.idformesuces.get(forme_id, {}):
+            occurrences = self.get_form_uce_counts(forme_id)
+            for uce_id in occurrences:
                 uce_ids.add(uce_id)
         return sorted(uce_ids)
 
@@ -726,7 +1021,7 @@ class Corpus:
 
         frequencies: Dict[int, int] = {}
         for forme_id in lemma.formes:
-            for uce_id, count in self.idformesuces.get(forme_id, {}).items():
+            for uce_id, count in self.get_form_uce_counts(forme_id).items():
                 frequencies[uce_id] = frequencies.get(uce_id, 0) + count
         return frequencies
 
@@ -939,53 +1234,71 @@ class Corpus:
             max_len = int(self._uce_size) + 15
             opt_len = int(self._uce_size)
 
-            found, texte_uce, suite = self._decouper(prepared, max_len, opt_len)
-            while found:
-                uce = " ".join([val for val in texte_uce if val not in ponctuation_espace]).strip()
+            cursor = 0
+            while cursor < len(prepared):
+                # The synthetic terminal marker is a boundary sentinel, not
+                # an analyzable UCE.  The legacy decouper returned an empty
+                # final slice when the cursor reached it.
+                if prepared[cursor] == '$':
+                    break
+                found, split_end = _find_list_cut_cursor(
+                    prepared, cursor, max_len, opt_len
+                )
+                end = split_end if found else len(prepared)
+                uce = " ".join(
+                    prepared[index]
+                    for index in range(cursor, end)
+                    if prepared[index] not in ponctuation_espace
+                ).strip()
                 if uce:
                     out.append(uce)
-                found, texte_uce, suite = self._decouper(suite, max_len, opt_len)
-
-            uce = " ".join([val for val in texte_uce if val not in ponctuation_espace]).strip()
-            if uce:
-                out.append(uce)
+                if not found:
+                    break
+                cursor = split_end
             return out
 
         segments: List[str] = []
         prepared = self._prep_txt(text)
         longueur_max = int(self._uce_size * 1.5)
         longueur_optimale = self._uce_size
+        cursor = 0
 
-        while prepared:
+        while cursor < len(prepared):
+            remaining_length = len(prepared) - cursor
             if self._uce_method == 0:
-                if len(prepared) <= longueur_max:
-                    segments.append(prepared.rstrip('$').strip())
+                if remaining_length <= longueur_max:
+                    segments.append(prepared[cursor:].rstrip('$').strip())
                     break
             else:
-                if len(prepared) <= longueur_max:
-                    segment = ' '.join(prepared).rstrip('$').strip()
+                if remaining_length <= longueur_max:
+                    segment = ' '.join(prepared[cursor:]).rstrip('$').strip()
                     if segment:
                         segments.append(segment)
                     break
 
-            found, segment, remainder = self._decouper(
-                prepared, longueur_max, longueur_optimale
-            )
+            if self._uce_method == 0:
+                found, split_end = _find_char_cut_cursor(
+                    prepared, cursor, longueur_max, longueur_optimale
+                )
+            else:
+                found, split_end = _find_list_cut_cursor(
+                    prepared, cursor, longueur_max, longueur_optimale
+                )
 
             if found:
                 if self._uce_method == 0:
-                    seg_text = segment.strip()
+                    seg_text = prepared[cursor:split_end].strip()
                 else:
-                    seg_text = ' '.join(segment).strip()
+                    seg_text = ' '.join(prepared[cursor:split_end]).strip()
 
                 if seg_text and seg_text != '$':
                     segments.append(seg_text)
-                prepared = remainder
+                cursor = split_end
             else:
                 if self._uce_method == 0:
-                    seg_text = prepared.rstrip('$').strip()
+                    seg_text = prepared[cursor:].rstrip('$').strip()
                 else:
-                    seg_text = ' '.join(prepared).rstrip('$').strip()
+                    seg_text = ' '.join(prepared[cursor:]).rstrip('$').strip()
                 if seg_text:
                     segments.append(seg_text)
                 break
@@ -1256,6 +1569,8 @@ class Corpus:
         Args:
             path: Path to SQLite database file
         """
+        if self._conn is not None:
+            self.close()
         self._db_path = Path(path)
         # Analises (CHD/similitude/AFC) rodam em thread separada na UI.
         # Permitir uso da mesma conexao fora da thread de criacao evita
@@ -1264,52 +1579,52 @@ class Corpus:
             str(self._db_path),
             check_same_thread=False,
         )
-        self._create_tables()
+        try:
+            self._create_tables()
+        except SchemaCompatibilityError as exc:
+            self._conn.close()
+            self._conn = None
+            raise CorpusError(
+                what="Não foi possível abrir o banco do corpus.",
+                why=str(exc),
+                how="Use uma versão compatível do LabiiaLex ou faça uma cópia antes de migrar o projeto.",
+            ) from exc
         log.info(f"Connected to corpus database: {path}")
     
     def _create_tables(self) -> None:
         """Create database tables if they don't exist."""
         if not self._conn:
             return
-        
-        self._conn.executescript('''
-            CREATE TABLE IF NOT EXISTS uces (
-                id INTEGER PRIMARY KEY,
-                content TEXT NOT NULL
-            );
-            
-            CREATE TABLE IF NOT EXISTS formes (
-                id INTEGER PRIMARY KEY,
-                forme TEXT NOT NULL,
-                lem TEXT,
-                gram TEXT,
-                freq INTEGER DEFAULT 1,
-                act INTEGER DEFAULT 1
-            );
-            
-            CREATE TABLE IF NOT EXISTS corpus_meta (
-                key TEXT PRIMARY KEY,
-                value TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS uce_formes (
-                uce_id INTEGER NOT NULL,
-                forme_id INTEGER NOT NULL,
-                count INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (uce_id, forme_id)
-            );
-            
-            CREATE INDEX IF NOT EXISTS idx_formes_forme ON formes(forme);
-            CREATE INDEX IF NOT EXISTS idx_formes_lem ON formes(lem);
-            CREATE INDEX IF NOT EXISTS idx_uce_formes_forme_id ON uce_formes(forme_id);
-        ''')
-        self._conn.commit()
+        ensure_schema(self._conn)
     
-    def save_corpus(self) -> None:
+    @staticmethod
+    def _write_batches(
+        connection: sqlite3.Connection,
+        statement: str,
+        rows: List[Tuple[Any, ...]],
+        batch_size: int,
+    ) -> None:
+        """Write rows with bounded ``executemany`` batches.
+
+        Building the rows is already required by the in-memory corpus model,
+        but sending them in bounded batches avoids one enormous SQLite
+        parameter set and gives the transaction predictable checkpoints for
+        large corpora.
+        """
+        for start in range(0, len(rows), batch_size):
+            connection.executemany(statement, rows[start:start + batch_size])
+
+    def save_corpus(self, *, batch_size: int = 1000) -> None:
         """
         Save corpus to SQLite database.
         
         Saves word forms, metadata, and ensures all UCE texts are persisted.
+        The complete rebuild is protected by a SQLite transaction: a failure
+        after any delete or batch insert restores the last consistent state.
+
+        Args:
+            batch_size: Maximum number of rows sent in each ``executemany``
+                call. It must be a positive integer.
         """
         if not self._conn:
             raise CorpusError(
@@ -1317,51 +1632,195 @@ class Corpus:
                 why="Nenhuma conexão com banco de dados estabelecida.",
                 how="Chame connect(path) antes de salvar."
             )
+
+        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size <= 0:
+            raise ValueError("batch_size deve ser um inteiro positivo")
+
+        connection = self._conn
+        # Incremental add_* methods intentionally write immediately but leave
+        # their transaction open.  Commit that already-consistent prefix
+        # before starting the atomic rebuild; otherwise closing the database
+        # after a savepoint-only release would discard all rows.
+        connection.commit()
+        connection.execute("BEGIN IMMEDIATE")
+
+        try:
+            self._save_corpus_rows(connection, batch_size)
+            connection.commit()
+        except BaseException:
+            # Keep the original exception (for example a trigger or disk
+            # error) while making a best effort to remove every partial write.
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                log.exception("Could not roll back corpus transaction")
+            raise
+
+        log.info(f"Corpus saved: {len(self.ucis)} UCIs, {len(self.formes)} forms")
+
+    def _save_corpus_rows(
+        self,
+        connection: sqlite3.Connection,
+        batch_size: int,
+    ) -> None:
+        """Rebuild persisted corpus tables inside the caller's transaction."""
         
-        # Save word forms
-        self._conn.execute('DELETE FROM formes')
-        for word in self.formes.values():
-            self._conn.execute(
-                'INSERT INTO formes (id, forme, lem, gram, freq, act) VALUES (?, ?, ?, ?, ?, ?)',
-                (word.ident, word.forme, word.lem, word.gram, word.freq, word.act)
+        # Preserve text already written incrementally before rebuilding the
+        # ordered document/segment tables from the in-memory representation.
+        stored_texts = {
+            int(ident): str(content)
+            for ident, content in connection.execute("SELECT id, content FROM uces")
+        }
+
+        # Save documents and segments in stable identifier/order sequence.
+        connection.execute("DELETE FROM ucis")
+        connection.execute("DELETE FROM uces")
+        uci_rows: List[Tuple[Any, ...]] = []
+        uce_rows: List[Tuple[Any, ...]] = []
+        for ordinal, uci in enumerate(self.ucis):
+            uci_rows.append(
+                (
+                    uci.ident,
+                    json.dumps(uci.etoiles, ensure_ascii=False, separators=(",", ":")),
+                    json.dumps(uci.paras, ensure_ascii=False, separators=(",", ":")),
+                    ordinal,
+                )
             )
+            for segment_ordinal, uce in enumerate(uci.uces):
+                text = self._uce_texts.get(uce.ident, stored_texts.get(uce.ident, ""))
+                uce_rows.append(
+                    (uce.ident, text, uci.ident, uce.para, segment_ordinal)
+                )
+        self._write_batches(
+            connection,
+            """
+            INSERT INTO ucis (id, metadata_json, paras_json, ordinal)
+            VALUES (?, ?, ?, ?)
+            """,
+            uci_rows,
+            batch_size,
+        )
+        self._write_batches(
+            connection,
+            """
+            INSERT INTO uces (id, content, uci_id, para_id, ordinal)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            uce_rows,
+            batch_size,
+        )
+
+        # Save word forms
+        connection.execute('DELETE FROM formes')
+        form_rows = [
+            (word.ident, word.forme, word.lem, word.gram, word.freq, word.act)
+            for word in self.formes.values()
+        ]
+        self._write_batches(
+            connection,
+            'INSERT INTO formes (id, forme, lem, gram, freq, act) VALUES (?, ?, ?, ?, ?, ?)',
+            form_rows,
+            batch_size,
+        )
 
         # Save UCE<->form frequencies
-        self._conn.execute('DELETE FROM uce_formes')
-        for forme_id, occurrences in self.idformesuces.items():
-            for uce_id, count in occurrences.items():
-                self._conn.execute(
-                    'INSERT INTO uce_formes (uce_id, forme_id, count) VALUES (?, ?, ?)',
-                    (uce_id, forme_id, count),
-                )
+        connection.execute('DELETE FROM uce_formes')
+        occurrence_rows = [
+            (uce_id, forme_id, count)
+            for forme_id in sorted(self.idformesuces)
+            for uce_id, count in sorted(self.idformesuces[forme_id].items())
+        ]
+        self._write_batches(
+            connection,
+            'INSERT INTO uce_formes (uce_id, forme_id, count) VALUES (?, ?, ?)',
+            occurrence_rows,
+            batch_size,
+        )
         
         # Save metadata
-        self._conn.execute('DELETE FROM corpus_meta')
+        connection.execute('DELETE FROM corpus_meta')
         meta = {
             'uci_count': str(len(self.ucis)),
             'uce_count': str(self.getucenb()),
             'word_count': str(len(self.formes)),
             'token_count': str(self.gettokennb()),
         }
-        for key, value in meta.items():
-            self._conn.execute(
-                'INSERT INTO corpus_meta (key, value) VALUES (?, ?)',
-                (key, value)
-            )
-        
-        self._conn.commit()
-        log.info(f"Corpus saved: {len(self.ucis)} UCIs, {len(self.formes)} forms")
+        self._write_batches(
+            connection,
+            'INSERT INTO corpus_meta (key, value) VALUES (?, ?)',
+            list(meta.items()),
+            batch_size,
+        )
     
-    def load_corpus(self, path: Path) -> None:
+    def load_corpus(
+        self,
+        path: Path,
+        *,
+        load_occurrence_index: bool = True,
+    ) -> None:
         """
         Load corpus from SQLite database.
         
         Args:
             path: Path to SQLite database file
+            load_occurrence_index: Load the complete word-to-UCE map for
+                legacy consumers. Set to ``False`` to keep occurrences on
+                disk and use ``iter_occurrences``/SQL count queries instead.
         """
         self.connect(path)
         self._uce_texts = {}
-        
+
+        # Rebuild document and segment identity/order before loading derived
+        # vocabulary tables.  Version 1 databases have no document table and
+        # nullable segment ownership; those rows remain readable as one
+        # explicit legacy document.
+        self.ucis.clear()
+        self._iduces = None
+        uci_rows = list(
+            self._conn.execute(
+                "SELECT id, metadata_json, paras_json, ordinal FROM ucis ORDER BY ordinal, id"
+            )
+        )
+        for ident, metadata_json, paras_json, _ordinal in uci_rows:
+            try:
+                etoiles = list(json.loads(metadata_json))
+                paras = list(json.loads(paras_json))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                etoiles, paras = ["****", "*legacy_metadata"], []
+            self.ucis.append(
+                Uci(
+                    ident=int(ident),
+                    etoiles=[str(item) for item in etoiles],
+                    paras=[str(item) for item in paras],
+                )
+            )
+
+        segment_rows = list(
+            self._conn.execute(
+                "SELECT id, content, uci_id, para_id, ordinal "
+                "FROM uces ORDER BY id"
+            )
+        )
+        if segment_rows and not self.ucis:
+            self.ucis.append(Uci(ident=0, etoiles=["****", "*legacy"], paras=[]))
+        uci_by_id = {uci.ident: uci for uci in self.ucis}
+        for ident, content, uci_id, para_id, _ordinal in segment_rows:
+            target = uci_by_id.get(int(uci_id)) if uci_id is not None else None
+            if target is None:
+                target = self.ucis[0] if self.ucis else None
+            if target is None:
+                continue
+            target.uces.append(
+                Uce(
+                    ident=int(ident),
+                    para=int(para_id) if para_id is not None else 0,
+                    uci=target.ident,
+                )
+            )
+            self._uce_texts[int(ident)] = str(content)
+        self._next_uci_id = max((uci.ident for uci in self.ucis), default=-1) + 1
+        self._next_uce_id = max((int(row[0]) for row in segment_rows), default=-1) + 1
+
         # Load word forms
         cursor = self._conn.execute(
             'SELECT id, forme, lem, gram, freq, act FROM formes'
@@ -1396,17 +1855,19 @@ class Corpus:
         
         self._next_word_id = max_id + 1
         self.idformesuces = {}
-        try:
-            cursor = self._conn.execute(
-                'SELECT uce_id, forme_id, count FROM uce_formes'
-            )
-            for uce_id, forme_id, count in cursor:
-                if forme_id not in self.idformesuces:
-                    self.idformesuces[forme_id] = {}
-                self.idformesuces[forme_id][uce_id] = int(count or 0)
-        except sqlite3.OperationalError:
-            # Backward compatibility for corpora created before uce_formes table
-            self.idformesuces = {}
+        self._occurrence_index_loaded = bool(load_occurrence_index)
+        if self._occurrence_index_loaded:
+            try:
+                cursor = self._conn.execute(
+                    'SELECT uce_id, forme_id, count FROM uce_formes'
+                )
+                for uce_id, forme_id, count in cursor:
+                    if forme_id not in self.idformesuces:
+                        self.idformesuces[forme_id] = {}
+                    self.idformesuces[forme_id][uce_id] = int(count or 0)
+            except sqlite3.OperationalError:
+                # Backward compatibility for corpora created before uce_formes table
+                self.idformesuces = {}
         self._idformes = None
         log.info(f"Corpus loaded: {len(self.formes)} word forms")
     

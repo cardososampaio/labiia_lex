@@ -254,13 +254,14 @@ class TestTrainLDA:
             def check_packages(self, packages):
                 return {pkg: True for pkg in packages}
 
-            def execute_with_args(self, *, script_path, args, working_dir, timeout):
+            def execute_with_args(self, *, script_path, args, working_dir, timeout, **kwargs):
                 calls.append(
                     {
                         "script_path": script_path,
                         "args": args,
                         "working_dir": working_dir,
                         "timeout": timeout,
+                        "kwargs": kwargs,
                     }
                 )
 
@@ -314,6 +315,8 @@ class TestTrainLDA:
         ]:
             assert Path(payload[key]).is_absolute(), key
 
+    @pytest.mark.slow
+    @pytest.mark.r_required
     def test_topicmodels_r_script_writes_semicolon_outputs_and_summary(self, tmp_path):
         from src.core.r_executor import RExecutor, RExecutionError, RNotFoundError
         from src.utils.paths import PathManager

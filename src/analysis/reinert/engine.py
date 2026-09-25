@@ -27,7 +27,15 @@ from .models import (
     ReinertRunConfig,
     RepeatedSegmentRow,
 )
-from .preparation import build_lexical_matrix, class_term_counts, metadata_row_lookup, prepare_corpus
+from .preparation import (
+    build_lexical_matrix,
+    class_row_indices,
+    class_term_counts,
+    class_term_counts_by_class,
+    metadata_row_lookup,
+    prepare_corpus,
+)
+from .stages import CHDStageStore
 from ...core.language_profile import get_corpus_language
 from ...core.stopword_policy import corpus_language_scope
 
@@ -48,43 +56,50 @@ class ReinertEngine:
         self.config = config or ReinertRunConfig()
         self.preparator = preparator or MinimalTextPreparator()
         self._terms: Tuple[str, ...] = ()
+        self.stage_store = CHDStageStore(self.output_dir / "chd_stages.json")
 
     def run(self) -> ReinertAnalysisResult:
         with corpus_language_scope(get_corpus_language(self.corpus)):
             return self._run_inner()
 
     def _run_inner(self) -> ReinertAnalysisResult:
-        prepared = prepare_corpus(self.corpus, self.config, self.preparator)
-        lexical_matrix = build_lexical_matrix(prepared, self.config)
-        if lexical_matrix.matrix.shape[0] < max(2, self.config.min_child_size * 2):
-            raise ValueError("Corpus com UCEs insuficientes para CHD.")
-        if lexical_matrix.matrix.shape[1] == 0:
-            raise ValueError("Nenhum termo restou apos o filtro minimo de frequencia.")
+        self.stage_store.reset()
+        with self.stage_store.running("classification"):
+            prepared = prepare_corpus(self.corpus, self.config, self.preparator)
+            lexical_matrix = build_lexical_matrix(prepared, self.config)
+            if lexical_matrix.matrix.shape[0] < max(2, self.config.min_child_size * 2):
+                raise ValueError("Corpus com UCEs insuficientes para CHD.")
+            if lexical_matrix.matrix.shape[1] == 0:
+                raise ValueError("Nenhum termo restou apos o filtro minimo de frequencia.")
+            root_id, nodes, class_assignments = self._build_tree(lexical_matrix)
+            class_sizes = dict(sorted(Counter(class_assignments.values()).items()))
+            tree_newick = f"{self._build_newick(root_id, nodes)};"
 
-        root_id, nodes, class_assignments = self._build_tree(lexical_matrix)
-        class_sizes = dict(sorted(Counter(class_assignments.values()).items()))
-        term_profiles = self._compute_term_profiles(lexical_matrix, class_assignments, class_sizes)
-        anti_profiles = {
-            class_id: [row for row in rows if row.sign == "-"][: self.config.max_profile_terms]
-            for class_id, rows in term_profiles.items()
-        }
-        metadata_profiles = self._compute_metadata_profiles(prepared, class_assignments, class_sizes)
-        typical_segments = self._compute_typical_segments(lexical_matrix, class_assignments, term_profiles)
-        repeated_segments = self._compute_repeated_segments(prepared, class_assignments)
-        profile_ca = self._compute_profile_ca(lexical_matrix, class_assignments, class_sizes)
-        tree_newick = f"{self._build_newick(root_id, nodes)};"
+        with self.stage_store.running("profiles"):
+            term_profiles = self._compute_term_profiles(lexical_matrix, class_assignments, class_sizes)
+            anti_profiles = {
+                class_id: [row for row in rows if row.sign == "-"][: self.config.max_profile_terms]
+                for class_id, rows in term_profiles.items()
+            }
+            metadata_profiles = self._compute_metadata_profiles(prepared, class_assignments, class_sizes)
+            typical_segments = self._compute_typical_segments(lexical_matrix, class_assignments, term_profiles)
+            repeated_segments = self._compute_repeated_segments(prepared, class_assignments)
 
-        paths = self._write_outputs(
-            lexical_matrix=lexical_matrix,
-            nodes=nodes,
-            root_id=root_id,
-            class_assignments=class_assignments,
-            class_sizes=class_sizes,
-            term_profiles=term_profiles,
-            metadata_profiles=metadata_profiles,
-            profile_ca=profile_ca,
-            tree_newick=tree_newick,
-        )
+        with self.stage_store.running("afc"):
+            profile_ca = self._compute_profile_ca(lexical_matrix, class_assignments, class_sizes)
+
+        with self.stage_store.running("presentation"):
+            paths = self._write_outputs(
+                lexical_matrix=lexical_matrix,
+                nodes=nodes,
+                root_id=root_id,
+                class_assignments=class_assignments,
+                class_sizes=class_sizes,
+                term_profiles=term_profiles,
+                metadata_profiles=metadata_profiles,
+                profile_ca=profile_ca,
+                tree_newick=tree_newick,
+            )
 
         return ReinertAnalysisResult(
             n_classes=len(class_sizes),
@@ -117,6 +132,7 @@ class ReinertEngine:
             profile_chi2_path=paths.get("profile_chi2"),
             class_text_paths=paths["class_text_paths"],
             colored_corpus_path=paths.get("colored_corpus"),
+            stage_manifest_path=paths.get("stage_manifest"),
         )
 
     def _build_tree(
@@ -191,20 +207,30 @@ class ReinertEngine:
         subset = matrix[np.asarray(list(row_indices), dtype=int)]
         if subset.shape[1] == 0:
             return None
-        row_coords, _col_coords, singular_values = correspondence_analysis(subset, n_components=1)
+        row_coords, _col_coords, singular_values = correspondence_analysis(
+            subset,
+            n_components=1,
+            method=self.config.ca_method,
+            max_dense_cells=self.config.ca_max_dense_cells,
+            random_state=self.config.random_state,
+        )
         if row_coords.shape[1] == 0 or singular_values.size == 0:
             return None
 
         order = np.argsort(row_coords[:, 0], kind="mergesort")
         ordered_rows = np.asarray(list(row_indices), dtype=int)[order]
-        ordered_matrix = np.asarray(subset[order].toarray(), dtype=float)
-        prefix = np.cumsum(ordered_matrix, axis=0)
-        total_counts = prefix[-1]
+        ordered_matrix = subset[order].tocsr().astype(float)
+        total_counts = np.asarray(ordered_matrix.sum(axis=0)).ravel()
 
         best_cut = None
         best_chi2 = None
-        for cut in range(self.config.min_child_size - 1, len(ordered_rows) - self.config.min_child_size):
-            left_counts = prefix[cut]
+        left_counts = np.zeros(ordered_matrix.shape[1], dtype=float)
+        for cut in range(0, len(ordered_rows) - self.config.min_child_size):
+            row = ordered_matrix.getrow(cut)
+            if row.nnz:
+                left_counts[row.indices] += row.data
+            if cut < self.config.min_child_size - 1:
+                continue
             right_counts = total_counts - left_counts
             chi2_value = self._global_split_chi2(left_counts, right_counts)
             if chi2_value is None:
@@ -223,8 +249,8 @@ class ReinertEngine:
 
         left_rows = ordered_rows[membership].tolist()
         right_rows = ordered_rows[~membership].tolist()
-        left_counts = ordered_matrix[membership].sum(axis=0)
-        right_counts = ordered_matrix[~membership].sum(axis=0)
+        left_counts = self._sum_selected_rows(ordered_matrix, membership)
+        right_counts = self._sum_selected_rows(ordered_matrix, ~membership)
         left_terms = self._characteristic_terms(terms, left_counts, int(membership.sum()), right_counts, int((~membership).sum()), sign="+")
         right_terms = self._characteristic_terms(terms, left_counts, int(membership.sum()), right_counts, int((~membership).sum()), sign="-")
         if len(left_terms) < int(self.config.min_characteristic_terms):
@@ -256,13 +282,13 @@ class ReinertEngine:
             "right_terms": right_terms[:10],
         }
 
-    def _refine_membership(self, ordered_matrix: np.ndarray, membership: np.ndarray) -> np.ndarray:
+    def _refine_membership(self, ordered_matrix: sparse.spmatrix | np.ndarray, membership: np.ndarray) -> np.ndarray:
         current = membership.copy()
         improved = True
         while improved:
             improved = False
-            left_counts = ordered_matrix[current].sum(axis=0)
-            right_counts = ordered_matrix[~current].sum(axis=0)
+            left_counts = self._sum_selected_rows(ordered_matrix, current)
+            right_counts = self._sum_selected_rows(ordered_matrix, ~current)
             current_score = self._global_split_chi2(left_counts, right_counts) or 0.0
 
             for idx in range(len(current)):
@@ -272,8 +298,8 @@ class ReinertEngine:
                     continue
                 trial = current.copy()
                 trial[idx] = not trial[idx]
-                trial_left = ordered_matrix[trial].sum(axis=0)
-                trial_right = ordered_matrix[~trial].sum(axis=0)
+                trial_left = self._sum_selected_rows(ordered_matrix, trial)
+                trial_right = self._sum_selected_rows(ordered_matrix, ~trial)
                 trial_score = self._global_split_chi2(trial_left, trial_right)
                 if trial_score is None:
                     continue
@@ -282,6 +308,12 @@ class ReinertEngine:
                     improved = True
                     break
         return current
+
+    @staticmethod
+    def _sum_selected_rows(matrix: sparse.spmatrix | np.ndarray, mask: np.ndarray) -> np.ndarray:
+        """Sum selected rows while preserving CSR sparsity for CHD splits."""
+        selected = matrix[mask]
+        return np.asarray(selected.sum(axis=0)).ravel().astype(float)
 
     @staticmethod
     def _global_split_chi2(left_counts: np.ndarray, right_counts: np.ndarray) -> Optional[float]:
@@ -392,14 +424,14 @@ class ReinertEngine:
         self._terms = lexical_matrix.terms
         matrix = lexical_matrix.matrix
         prepared = lexical_matrix.prepared_corpus
-        row_lookup = {uce.uce_id: uce.row_index for uce in prepared.uces}
         total_rows = int(matrix.shape[0])
         total_term_presence = np.asarray(matrix.sum(axis=0)).ravel().astype(float)
+        rows_by_class = class_row_indices(prepared, class_assignments)
+        counts_by_class = class_term_counts_by_class(matrix, rows_by_class)
         profiles: Dict[int, List[ProfileRow]] = {}
 
         for class_id, class_size in class_sizes.items():
-            row_indices = [row_lookup[uce_id] for uce_id, cid in class_assignments.items() if cid == class_id]
-            class_counts = class_term_counts(matrix, row_indices)
+            class_counts = counts_by_class.get(class_id, np.zeros(matrix.shape[1], dtype=float))
             class_rows: List[ProfileRow] = []
             for term, present_in_class, present_total in zip(self._terms, class_counts.tolist(), total_term_presence.tolist()):
                 signed = self._signed_chi2(
@@ -519,17 +551,18 @@ class ReinertEngine:
             return None
 
         prepared = lexical_matrix.prepared_corpus
-        row_lookup = {uce.uce_id: uce.row_index for uce in prepared.uces}
         class_ids = sorted(class_sizes.keys())
-        class_rows = [
-            class_term_counts(
-                lexical_matrix.matrix,
-                [row_lookup[uce_id] for uce_id, cid in class_assignments.items() if cid == class_id],
-            )
-            for class_id in class_ids
-        ]
-        table = np.vstack(class_rows)
-        row_coords, col_coords, singular_values = correspondence_analysis(table, n_components=2)
+        rows_by_class = class_row_indices(prepared, class_assignments)
+        counts_by_class = class_term_counts_by_class(lexical_matrix.matrix, rows_by_class)
+        class_rows = [counts_by_class.get(class_id, np.zeros(lexical_matrix.matrix.shape[1], dtype=float)) for class_id in class_ids]
+        table = sparse.vstack([sparse.csr_matrix(row) for row in class_rows], format="csr")
+        row_coords, col_coords, singular_values = correspondence_analysis(
+            table,
+            n_components=2,
+            method=self.config.ca_method,
+            max_dense_cells=self.config.ca_max_dense_cells,
+            random_state=self.config.random_state,
+        )
         if row_coords.shape[1] < 2:
             row_coords = _pad_columns(row_coords, 2)
         if col_coords.shape[1] < 2:
@@ -576,6 +609,7 @@ class ReinertEngine:
         tree_json_path = self.output_dir / "tree.json"
         tree_newick_path = self.output_dir / "tree.newick"
         manifest_path = self.output_dir / "manifest.json"
+        stage_manifest_path = self.stage_store.path
 
         prepared_payload = {
             "uces": [
@@ -697,6 +731,7 @@ class ReinertEngine:
                 "profile_ca_coords": str(profile_ca_coords_path) if profile_ca is not None else None,
                 "tree_json": str(tree_json_path),
                 "tree_newick": str(tree_newick_path),
+                "stage_manifest": str(stage_manifest_path),
                 "dendrogram": str(dendrogram_path) if dendrogram_path else None,
                 "profile_afc": str(profile_afc_path) if profile_afc_path else None,
                 "profile_afc_points": str(afc_points_path) if afc_points_path.exists() else None,
@@ -715,6 +750,7 @@ class ReinertEngine:
             "uce_table": uce_table_path,
             "tree_json": tree_json_path,
             "tree_newick": tree_newick_path,
+            "stage_manifest": stage_manifest_path,
             "assignments": assignments_path,
             "term_profiles": term_profiles_path,
             "metadata_profiles": metadata_profiles_path,

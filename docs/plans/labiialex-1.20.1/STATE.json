@@ -1,0 +1,74 @@
+{
+  "plan": "labiialex-1.20.1",
+  "version": "1.20.1",
+  "base_branch": "main",
+  "base_commit_1_20_0": "73613d355dfc159b01300c4ca9dd0aeadd0c2ee1",
+  "checkpoint_commit_1_20_0": "b9b28557f0ff9ea1eeda4682bc0bc5288b6254ce",
+  "working_branch": "main",
+  "current": "F10-documentacao-final",
+  "status": "concluida",
+  "commits_1_20_1": [
+    "7c23242",
+    "b43c0d8",
+    "3497467",
+    "8168749",
+    "58d12f1",
+    "1bf6b3a",
+    "29be093",
+    "330e741"
+  ],
+  "decisions": {
+    "D1": "crash do R nao reproduzido nesta maquina (topicmodels/igraph/ape rc=0); correcao generica por codigo de saida",
+    "D2": "self-test verde; check_packages era tudo-ou-nada -> corrigido por pacote",
+    "D3": "STATE.json 1.20.0 invalido -> literal final removido; 96 etapas preservadas",
+    "D4": "row-value 1,692s->0,309s com linhas identicas; paginacao mantida por memoria (23MB x 553MB)",
+    "D5": "sem referencias ativas a analises aposentadas em src/tests/Rscripts"
+  },
+  "tests": {
+    "baseline": "3 failed, 1048 passed, 3 skipped",
+    "final": "1075 passed, 3 skipped",
+    "new_tests": 24
+  },
+  "metrics": {
+    "import_ui_cold_s": {"before": 3.5, "after": 1.19},
+    "pagination_300k_s": {"before": 1.692, "after": 0.309},
+    "peak_mem_4m_mb": {"paginated": 23, "single_query": 553}
+  },
+  "scientific_parity": {
+    "afc_row_shape": [184, 3],
+    "afc_col_shape": [4, 3],
+    "network_text_nodes": 11,
+    "network_text_edges": 27,
+    "wordcloud_hashes_identical": true,
+    "corner_ratios_identical": true
+  },
+  "gates": {
+    "pytest": "aprovado",
+    "py_compile": "aprovado",
+    "self_test": "aprovado",
+    "scientific_parity": "aprovado",
+    "hygiene": "aprovado",
+    "lfs": "aprovado",
+    "clean_vm": "pendente_nao_verificado",
+    "acceptance_corpus": "pendente_nao_verificado",
+    "installer_build": "pendente_nao_verificado",
+    "installed_audit": "pendente_nao_verificado"
+  },
+  "push": false,
+  "tasks": [
+    {"id": "F2", "title": "Plano e inventario da 1.20.1", "status": "concluida"},
+    {"id": "P0A", "title": "AFC esparsa: vetores 2-D", "status": "concluida"},
+    {"id": "P0B", "title": "Politica de finalizacao anomala do R", "status": "concluida"},
+    {"id": "P0C", "title": "check_packages por pacote", "status": "concluida"},
+    {"id": "P0D", "title": "STATE.json 1.20.0 parseavel", "status": "concluida"},
+    {"id": "P1A", "title": "Row-value keyset em iter_occurrences", "status": "concluida"},
+    {"id": "P1B", "title": "Consulta unica no DTM", "status": "nao_adotada_memoria"},
+    {"id": "P1C", "title": "PRAGMAs SQLite", "status": "nao_adotadas_sem_ganho"},
+    {"id": "P1D", "title": "Imports preguicosos em src/analysis", "status": "concluida"},
+    {"id": "P1E", "title": "Orientacao para arquivo bloqueado", "status": "concluida"},
+    {"id": "P1F", "title": "Marcadores de teste e conftest", "status": "concluida"},
+    {"id": "F8", "title": "Gates finais", "status": "concluida"},
+    {"id": "F9", "title": "Commits e merge em main", "status": "concluida"},
+    {"id": "F10", "title": "Documentacao e handoff", "status": "concluida"}
+  ]
+}

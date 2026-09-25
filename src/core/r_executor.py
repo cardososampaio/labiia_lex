@@ -14,6 +14,7 @@ from ..utils.logger import get_logger
 from ..utils.paths import PathManager
 from ..utils.subprocess_utils import no_console_kwargs
 from .version import APP_NAME
+from .r_exit_policy import classify_r_exit
 from .r_runtime import RRuntimeInfo, RRuntimeResolver, resolve_versioned_r_libs_user
 
 
@@ -175,7 +176,7 @@ class RExecutor:
 
         temp_script = self._write_temp_script(script)
         try:
-            result = self.execute(str(temp_script))
+            result = self._run_script_raw(str(temp_script))
         finally:
             temp_script.unlink(missing_ok=True)
 
@@ -185,6 +186,26 @@ class RExecutor:
                 continue
             name, value = line.split(":", 1)
             status[name.strip()] = value.strip().lower() == "true"
+
+        missing = [pkg for pkg in packages if pkg not in status]
+        if missing:
+            self._logger.warning(
+                "Verificacao de pacotes R sem resultado para: %s (codigo=%s)",
+                ", ".join(missing),
+                result.return_code,
+            )
+        if result.return_code != 0 and not result.stdout.strip():
+            self._logger.warning(
+                "Verificacao de pacotes R terminou com codigo %s e sem stdout; "
+                "todos os pacotes ausentes serao marcados como False",
+                result.return_code,
+            )
+        elif result.return_code != 0:
+            self._logger.warning(
+                "Verificacao de pacotes R terminou com codigo %s; resultados "
+                "parciais de stdout foram preservados",
+                result.return_code,
+            )
 
         for pkg in packages:
             status.setdefault(pkg, False)
@@ -261,6 +282,10 @@ class RExecutor:
         working_dir: Optional[str] = None,
         timeout: Optional[int] = None,
         on_progress: Optional[ProgressCallback] = None,
+        *,
+        expected_artifact: Optional[Callable[[], bool]] = None,
+        success_sentinel: Optional[str] = None,
+        accept_anomalous_exit: bool = True,
     ) -> ExecutionResult:
         """
         Executa um script R.
@@ -273,6 +298,13 @@ class RExecutor:
             working_dir: Diretorio de trabalho (opcional).
             timeout: Timeout em segundos (None = sem limite).
             on_progress: Callback opcional de progresso (0-100).
+            expected_artifact: Predicado que confirma que o artefato esperado
+                existe e e valido. Usado apenas quando o R termina com codigo
+                anomalo conhecido do Windows.
+            success_sentinel: Linha forte de sucesso impressa pelo script
+                (ex.: "OK"). Aceita com codigo anomalo conhecido.
+            accept_anomalous_exit: Quando False, desativa a politica e exige
+                codigo zero.
 
         Returns:
             ExecutionResult com stdout, stderr e codigo de retorno.
@@ -291,9 +323,41 @@ class RExecutor:
                 f"Script: {script_path}"
             )
 
-        command = [self.r_path, "--vanilla", "--slave", str(script)]
         if on_progress:
             on_progress(0)
+
+        result = self._run_script_raw(str(script), working_dir=working_dir, timeout=timeout)
+        self._enforce_exit_policy(
+            result,
+            script_path=str(script),
+            expected_artifact=expected_artifact,
+            success_sentinel=success_sentinel,
+            accept_anomalous_exit=accept_anomalous_exit,
+        )
+
+        if on_progress:
+            on_progress(100)
+
+        return result
+
+    def _run_script_raw(
+        self,
+        script_path: str,
+        *,
+        args: Optional[Sequence[str]] = None,
+        working_dir: Optional[str] = None,
+        timeout: Optional[int] = None,
+    ) -> ExecutionResult:
+        """Run Rscript and return the raw result without exit-code policy.
+
+        Callers that own the acceptance decision (for example
+        :meth:`check_packages`, which parses per-package status from partial
+        stdout) use this primitive; :meth:`execute` layers the strict policy
+        on top.
+        """
+        command = [self.r_path, "--vanilla", "--slave", str(script_path)]
+        if args:
+            command.extend(str(item) for item in args)
 
         try:
             process = subprocess.Popen(
@@ -308,7 +372,9 @@ class RExecutor:
                 **no_console_kwargs(),
             )
         except OSError as exc:
-            raise RExecutionError(self._build_r_exec_error_message(str(script), str(exc))) from exc
+            raise RExecutionError(
+                self._build_r_exec_error_message(str(script_path), str(exc))
+            ) from exc
 
         try:
             stdout, stderr = process.communicate(timeout=timeout)
@@ -317,20 +383,7 @@ class RExecutor:
             stdout, stderr = process.communicate()
             raise RTimeoutError(self._build_r_timeout_message(timeout)) from exc
 
-        result = ExecutionResult(stdout=stdout, stderr=stderr, return_code=process.returncode)
-
-        if process.returncode != 0:
-            details = self._format_process_output(
-                stdout=stdout,
-                stderr=stderr,
-                return_code=process.returncode,
-            )
-            raise RExecutionError(self._build_r_exec_error_message(str(script), details))
-
-        if on_progress:
-            on_progress(100)
-
-        return result
+        return ExecutionResult(stdout=stdout, stderr=stderr, return_code=process.returncode)
 
     def execute_with_args(
         self,
@@ -339,15 +392,22 @@ class RExecutor:
         working_dir: Optional[str] = None,
         timeout: Optional[int] = None,
         on_progress: Optional[ProgressCallback] = None,
+        *,
+        expected_artifact: Optional[Callable[[], bool]] = None,
+        success_sentinel: Optional[str] = None,
+        accept_anomalous_exit: bool = True,
     ) -> ExecutionResult:
         """
         Execute R script with positional arguments.
 
         Equivalent command:
         Rscript --vanilla --slave <script_path> <arg1> <arg2> ...
+
+        The optional ``expected_artifact``/``success_sentinel`` keywords follow
+        the same anomalous-exit policy as :meth:`execute`.
         """
-        script = Path(script_path)
-        if not script.is_file():
+        command_script = Path(script_path)
+        if not command_script.is_file():
             raise FileNotFoundError(
                 "O que aconteceu: O script R nao foi encontrado.\n"
                 "Por que aconteceu: O caminho informado nao existe ou foi movido.\n"
@@ -355,47 +415,59 @@ class RExecutor:
                 f"Script: {script_path}"
             )
 
-        command = [self.r_path, "--vanilla", "--slave", str(script)]
-        if args:
-            command.extend(str(item) for item in args)
-
         if on_progress:
             on_progress(0)
 
-        try:
-            process = subprocess.Popen(
-                command,
-                cwd=working_dir,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                env=self._build_r_env(),
-                **no_console_kwargs(),
-            )
-        except OSError as exc:
-            raise RExecutionError(self._build_r_exec_error_message(str(script), str(exc))) from exc
-
-        try:
-            stdout, stderr = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired as exc:
-            process.kill()
-            stdout, stderr = process.communicate()
-            raise RTimeoutError(self._build_r_timeout_message(timeout)) from exc
-
-        result = ExecutionResult(stdout=stdout, stderr=stderr, return_code=process.returncode)
-        if process.returncode != 0:
-            details = self._format_process_output(
-                stdout=stdout,
-                stderr=stderr,
-                return_code=process.returncode,
-            )
-            raise RExecutionError(self._build_r_exec_error_message(str(script), details))
+        result = self._run_script_raw(
+            str(command_script),
+            args=args,
+            working_dir=working_dir,
+            timeout=timeout,
+        )
+        self._enforce_exit_policy(
+            result,
+            script_path=str(command_script),
+            expected_artifact=expected_artifact,
+            success_sentinel=success_sentinel,
+            accept_anomalous_exit=accept_anomalous_exit,
+        )
 
         if on_progress:
             on_progress(100)
         return result
+
+    def _enforce_exit_policy(
+        self,
+        result: ExecutionResult,
+        *,
+        script_path: str,
+        expected_artifact: Optional[Callable[[], bool]],
+        success_sentinel: Optional[str],
+        accept_anomalous_exit: bool,
+    ) -> None:
+        """Accept, log or reject an R process result following the shared policy."""
+        if result.return_code == 0:
+            return
+
+        accepted, reason = classify_r_exit(
+            return_code=result.return_code,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            expected_artifact=expected_artifact,
+            success_sentinel=success_sentinel,
+            accept_anomalous_exit=accept_anomalous_exit,
+            script_path=script_path,
+        )
+        if accepted:
+            self._logger.warning("Resultado R aceito com aviso: %s", reason)
+            return
+
+        details = self._format_process_output(
+            stdout=result.stdout,
+            stderr=result.stderr,
+            return_code=result.return_code,
+        )
+        raise RExecutionError(self._build_r_exec_error_message(script_path, details))
 
     def _write_temp_script(self, content: str) -> Path:
         """

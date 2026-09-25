@@ -20,12 +20,19 @@ from typing import Any, Callable, Dict, List, Optional
 
 from .base_importer import BaseImporter, ImporterError, ImportResult
 from ..utils.logger import get_logger
+from .file_selection import (
+    IGNORED_DIRECTORY_NAMES,
+    SUPPORTED_COLLECTION_EXTENSIONS,
+    is_supported_collection_name,
+)
+from .parallel_extraction import MAX_EXTRACTORS, run_bounded, validate_max_workers
 
 log = get_logger(__name__)
 
-_SUPPORTED_EXTENSIONS = {".txt", ".md", ".json", ".net", ".pdf", ".docx", ".odt"}
+# Private aliases are retained for backwards compatibility.
+_SUPPORTED_EXTENSIONS = set(SUPPORTED_COLLECTION_EXTENSIONS)
 _MACOS_PREFIX = "._"
-_IGNORED_DIRS = {"__MACOSX", ".git"}
+_IGNORED_DIRS = set(IGNORED_DIRECTORY_NAMES)
 
 
 class ZipImporter(BaseImporter):
@@ -37,6 +44,10 @@ class ZipImporter(BaseImporter):
     """
 
     SUPPORTED_EXTENSIONS: List[str] = [".zip"]
+
+    def __init__(self, max_workers: int = MAX_EXTRACTORS) -> None:
+        super().__init__()
+        self.max_workers = validate_max_workers(max_workers)
 
     def can_handle(self, file_path: str) -> bool:
         return Path(file_path).suffix.lower() == ".zip"
@@ -64,44 +75,69 @@ class ZipImporter(BaseImporter):
         documents: List[Dict[str, Any]] = []
         warnings: List[str] = []
 
+        ignored_file_count = 0
         with zipfile.ZipFile(str(path), "r") as zf:
-            entries = [e for e in zf.infolist() if not e.is_dir()]
+            entries = []
+            for entry in zf.infolist():
+                if entry.is_dir():
+                    continue
+                entry_path = Path(entry.filename)
+                if (
+                    entry_path.name.startswith(_MACOS_PREFIX)
+                    or entry_path.name.startswith(".")
+                    or any(
+                        part in _IGNORED_DIRS
+                        or part.startswith(".")
+                        or part.startswith("._")
+                        for part in entry_path.parts[:-1]
+                    )
+                    or not is_supported_collection_name(entry_path)
+                ):
+                    ignored_file_count += 1
+                    continue
+                entries.append((entry, entry_path))
+
             total = max(1, len(entries))
 
-            for idx, entry in enumerate(entries):
-                name = entry.filename
-                entry_path = Path(name)
+            tasks = [
+                lambda entry=entry, entry_path=entry_path: self._extract_one(
+                    zf, entry, entry_path.suffix.lower()
+                )
+                for entry, entry_path in entries
+            ]
+            completed = 0
 
-                # Ignorar macOS e diretórios indesejados
-                if entry_path.name.startswith(_MACOS_PREFIX):
-                    continue
-                if any(part in _IGNORED_DIRS for part in entry_path.parts):
-                    continue
-
-                ext = entry_path.suffix.lower()
-                if ext not in _SUPPORTED_EXTENSIONS:
-                    continue
-
-                progress = 0.1 + 0.8 * (idx / total)
+            def report_completed(index: int) -> None:
+                nonlocal completed
+                completed += 1
+                entry_path = entries[index][1]
+                progress = 0.1 + 0.8 * (completed / total)
                 self._report_progress(progress, f"Extraindo: {entry_path.name}")
 
-                try:
-                    text, doc_warnings = self._extract_entry(zf, entry, ext)
-                    if text and text.strip():
-                        documents.append({
-                            "name": entry_path.stem,
-                            "filename": entry_path.name,
-                            "text": text,
-                            "warnings": doc_warnings,
-                        })
-                        warnings.extend(doc_warnings)
-                        log.debug("Extraído: %s (%d chars)", entry_path.name, len(text))
-                    else:
-                        warnings.append(f"Arquivo vazio ignorado: {entry_path.name}")
-                except Exception as exc:
-                    msg = f"Falha ao extrair '{entry_path.name}': {exc}"
+            extracted = run_bounded(
+                tasks,
+                max_workers=self.max_workers,
+                on_complete=report_completed,
+            )
+            for (entry, entry_path), outcome in zip(entries, extracted):
+                text, doc_warnings, error = outcome
+                if error is not None:
+                    msg = f"Falha ao extrair '{entry_path.name}': {error}"
                     warnings.append(msg)
                     log.warning(msg)
+                    continue
+                if text and text.strip():
+                    documents.append({
+                        "name": entry_path.stem,
+                        "filename": entry_path.name,
+                        "archive_path": entry.filename,
+                        "text": text,
+                        "warnings": doc_warnings,
+                    })
+                    warnings.extend(doc_warnings)
+                    log.debug("Extraído: %s (%d chars)", entry_path.name, len(text))
+                else:
+                    warnings.append(f"Arquivo vazio ignorado: {entry_path.name}")
 
         if not documents:
             raise ImporterError(
@@ -135,8 +171,30 @@ class ZipImporter(BaseImporter):
                 "document_count": len(documents),
                 "documents": documents,
                 "iramuteq_text": corpus_text,
+                "requested_file_count": len(entries),
+                "selected_file_count": len(entries),
+                "imported_file_count": len(documents),
+                "failed_file_count": len(entries) - len(documents),
+                "ignored_file_count": ignored_file_count,
+                "selection_complete": ignored_file_count == 0,
+                "truncated_file_count": 0,
+                "import_complete": len(documents) == len(entries),
+                "max_parallel_extractors": self.max_workers,
             },
         )
+
+    def _extract_one(
+        self,
+        zf: zipfile.ZipFile,
+        entry: zipfile.ZipInfo,
+        ext: str,
+    ) -> tuple[str, List[str], Exception | None]:
+        """Extract one ZIP member in an isolated worker task."""
+        try:
+            text, warnings = self._extract_entry(zf, entry, ext)
+            return text, warnings, None
+        except Exception as exc:
+            return "", [], exc
 
     # ------------------------------------------------------------------
     # Helpers

@@ -295,6 +295,11 @@ class PerformanceMeter:
         self._active_stage: _ActiveStage | None = None
         self._rss_peak_bytes: int | None = None
         self._disk_peak_bytes: int | None = None
+        # A process can disappear between the last sample and ``finish``.
+        # Keep the last usable observations so that a successful run is not
+        # relabelled as unavailable merely because its PID has exited.
+        self._last_observed_rss_bytes: int | None = None
+        self._last_observed_disk_bytes: int | None = None
         self._limit_checks: list[LimitResult] = []
         self._limit_violations: dict[str, LimitViolation] = {}
         self._measurement_unavailable: set[str] = set()
@@ -399,31 +404,35 @@ class PerformanceMeter:
             violations.append(
                 LimitViolation("wall", snapshot.elapsed_seconds, self.limits.max_wall_seconds)
             )
-        if (
-            self.limits.max_memory_bytes is not None
-            and snapshot.rss_bytes is None
-        ):
+        observed_memory = (
+            snapshot.rss_bytes
+            if snapshot.rss_bytes is not None
+            else self._last_observed_rss_bytes
+        )
+        if self.limits.max_memory_bytes is not None and observed_memory is None:
             unavailable.append("memory")
         elif (
             self.limits.max_memory_bytes is not None
-            and snapshot.rss_bytes is not None
-            and snapshot.rss_bytes >= self.limits.max_memory_bytes
+            and observed_memory is not None
+            and observed_memory >= self.limits.max_memory_bytes
         ):
             violations.append(
-                LimitViolation("memory", snapshot.rss_bytes, self.limits.max_memory_bytes)
+                LimitViolation("memory", observed_memory, self.limits.max_memory_bytes)
             )
-        if (
-            self.limits.max_disk_bytes is not None
-            and snapshot.disk_bytes is None
-        ):
+        observed_disk = (
+            snapshot.disk_bytes
+            if snapshot.disk_bytes is not None
+            else self._last_observed_disk_bytes
+        )
+        if self.limits.max_disk_bytes is not None and observed_disk is None:
             unavailable.append("disk")
         elif (
             self.limits.max_disk_bytes is not None
-            and snapshot.disk_bytes is not None
-            and snapshot.disk_bytes >= self.limits.max_disk_bytes
+            and observed_disk is not None
+            and observed_disk >= self.limits.max_disk_bytes
         ):
             violations.append(
-                LimitViolation("disk", snapshot.disk_bytes, self.limits.max_disk_bytes)
+                LimitViolation("disk", observed_disk, self.limits.max_disk_bytes)
             )
         cancelled = self._cancel_event.is_set()
         reason = (
@@ -566,8 +575,10 @@ class PerformanceMeter:
         )
         self._samples.append(snapshot)
         if snapshot.rss_bytes is not None:
+            self._last_observed_rss_bytes = snapshot.rss_bytes
             self._rss_peak_bytes = max(self._rss_peak_bytes or 0, snapshot.rss_bytes)
         if snapshot.disk_bytes is not None:
+            self._last_observed_disk_bytes = snapshot.disk_bytes
             self._disk_peak_bytes = max(self._disk_peak_bytes or 0, snapshot.disk_bytes)
         if self._active_stage is not None:
             if snapshot.rss_bytes is not None:

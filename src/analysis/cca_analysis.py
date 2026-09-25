@@ -1606,11 +1606,13 @@ class CCAAnalyzer:
         self,
         word_to_concept: Dict[str, str],
         window_size: int,
+        max_windows: int = 0,
     ) -> Iterator[List[str]]:
         """
         Gera janelas deslizantes sobre cada segmento, retornando os
         conceitos presentes em cada janela (sem duplicatas).
         """
+        emitted = 0
         for seg in self._segments:
             # Mapear tokens do segmento para conceitos
             concepts_in_seg = [word_to_concept.get(t) for t in seg]
@@ -1620,11 +1622,16 @@ class CCAAnalyzer:
                 present = sorted(set(c for c in window if c is not None))
                 if len(present) >= 2:
                     yield present
+                    emitted += 1
+                    if max_windows and emitted >= int(max_windows):
+                        return
 
     def run(
         self,
         concept_map: Dict[str, List[str]],
         window_size: int = 10,
+        *,
+        max_windows: int = 0,
     ) -> CCAResult:
         """
         Executa a análise CCA com o mapa de conceitos definido pelo usuário.
@@ -1657,7 +1664,9 @@ class CCAAnalyzer:
         pair_weights: Dict[FrozenSet, int] = defaultdict(int)
         total_windows = 0
 
-        for window_concepts in self._cooccurrence_windows(word_to_concept, window_size):
+        for window_concepts in self._cooccurrence_windows(
+            word_to_concept, window_size, max_windows=max(0, int(max_windows or 0))
+        ):
             total_windows += 1
             # Todos os pares (não-ordenados) dentro da janela
             for i in range(len(window_concepts)):

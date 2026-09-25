@@ -7,7 +7,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, date
 from functools import lru_cache
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, Iterator, List, Optional, Tuple
 
 from ..core.corpus import Corpus
 from ..core.lexicon import build_portuguese_stopwords_from_lexicon
@@ -85,12 +85,13 @@ def parse_etoile_token(token: str) -> Optional[Tuple[str, str]]:
     return variable, value
 
 
-def build_uci_records(corpus: Corpus) -> List[UciRecord]:
-    """Build UCI-level text records with metadata tokens parsed."""
+def iter_uci_records(corpus: Corpus, *, max_records: int = 0) -> Iterator[UciRecord]:
+    """Yield UCI-level records lazily, optionally bounded by count."""
     all_uce_texts = {int(uce_id): str(text or "") for uce_id, text in corpus.get_uces()}
-    records: List[UciRecord] = []
 
     for idx, uci in enumerate(corpus.ucis):
+        if max_records and idx >= int(max_records):
+            break
         text_parts = [all_uce_texts.get(int(u.ident), "") for u in uci.uces]
         merged = " ".join(part for part in text_parts if part).strip()
 
@@ -103,17 +104,18 @@ def build_uci_records(corpus: Corpus) -> List[UciRecord]:
             variable, value = parsed
             metadata[variable] = value
 
-        records.append(
-            UciRecord(
-                uci_id=int(getattr(uci, "ident", idx)),
-                uci_index=idx,
-                text=merged,
-                metadata=metadata,
-                raw_etoiles=raw_etoiles,
-            )
+        yield UciRecord(
+            uci_id=int(getattr(uci, "ident", idx)),
+            uci_index=idx,
+            text=merged,
+            metadata=metadata,
+            raw_etoiles=raw_etoiles,
         )
 
-    return records
+
+def build_uci_records(corpus: Corpus) -> List[UciRecord]:
+    """Backward-compatible eager wrapper around :func:`iter_uci_records`."""
+    return list(iter_uci_records(corpus))
 
 
 def detect_metadata_values(records: List[UciRecord]) -> Dict[str, List[str]]:

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "resources": [
+    {
+      "path": "resources/gephi_runner/gephi-runner.jar",
+      "size_bytes": 86042311,
+      "sha256": "5af821b1c17172cea8314f5e52f7600563f6ae3b358d100245e7e802b41d3a8a",
+      "role": "gephi_runner"
+    },
+    {
+      "path": "resources/jre17/bin/java.exe",
+      "size_bytes": 50344,
+      "sha256": "5369cf92fc590944793e47cc9c9fef7955ce1a68de22ba22023cdd3513e87c2b",
+      "role": "bundled_jre"
+    },
+    {
+      "path": "resources/jre17/bin/server/jvm.dll",
+      "size_bytes": 12682408,
+      "sha256": "4d685733f2042f795639b43af9c8ce0d4e3a94840939ad540e04a991779a0d64",
+      "role": "bundled_jre"
+    }
+  ]
+}

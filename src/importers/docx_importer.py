@@ -109,33 +109,33 @@ class DOCXImporter(BaseImporter):
                 how="Verifique se o arquivo é um .docx válido e não está corrompido."
             )
         
-        # Extrair texto dos parágrafos
+        # Percorrer os blocos na ordem real do documento.  ``doc.paragraphs``
+        # e ``doc.tables`` separados movem tabelas para o fim e perdem a
+        # fronteira observável entre parágrafos e tabelas.
+        document_blocks = []
         paragraphs_text = []
-        for para in doc.paragraphs:
-            text = para.text.strip()
-            if text:
-                paragraphs_text.append(text)
-        
-        # Extrair texto das tabelas
-        tables_text = []
         table_count = 0
-        
-        for table in doc.tables:
+
+        for block_type, block in self._iter_document_blocks(doc):
+            if block_type == "paragraph":
+                text = block.text.strip()
+                if text:
+                    paragraphs_text.append(text)
+                    document_blocks.append(text)
+                continue
+
             table_count += 1
             table_rows = []
-            
-            for row in table.rows:
+            for row in block.rows:
                 row_cells = []
                 for cell in row.cells:
                     cell_text = cell.text.strip()
                     if cell_text:
                         row_cells.append(cell_text)
-                
                 if row_cells:
                     table_rows.append(" | ".join(row_cells))
-            
             if table_rows:
-                tables_text.append("\n".join(table_rows))
+                document_blocks.append("\n".join(table_rows))
         
         if table_count > 0:
             warnings.append(
@@ -144,8 +144,7 @@ class DOCXImporter(BaseImporter):
             )
         
         # Combinar parágrafos e tabelas
-        all_text_parts = paragraphs_text + tables_text
-        text = "\n\n".join(all_text_parts)
+        text = "\n\n".join(document_blocks)
         
         if not text.strip():
             warnings.append("O documento está vazio ou não contém texto extraível.")
@@ -155,6 +154,8 @@ class DOCXImporter(BaseImporter):
         metadata = {
             'paragraph_count': len(paragraphs_text),
             'table_count': table_count,
+            'block_count': len(document_blocks),
+            'document_boundary': 'paragraph/table block order',
             'word_count': len(words),
             'char_count': len(text),
             'file_size': self._get_file_size(file_path),
@@ -174,3 +175,17 @@ class DOCXImporter(BaseImporter):
             warnings=warnings,
             metadata=metadata,
         )
+
+    @staticmethod
+    def _iter_document_blocks(doc):
+        """Yield paragraph/table blocks in their original DOCX order."""
+        from docx.oxml.ns import qn
+        from docx.table import Table
+        from docx.text.paragraph import Paragraph
+
+        body = doc.element.body
+        for child in body.iterchildren():
+            if child.tag == qn("w:p"):
+                yield "paragraph", Paragraph(child, doc)
+            elif child.tag == qn("w:tbl"):
+                yield "table", Table(child, doc)

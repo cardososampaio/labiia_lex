@@ -176,10 +176,19 @@ class EmotionsAnalysis:
         )
 
         try:
+            stats_file = Path(stats_out)
+            summary_file = Path(words_summary_out)
             self.r_executor.execute(
                 script_path=str(script_path),
                 working_dir=str(self.output_dir),
                 timeout=600,
+                expected_artifact=lambda: (
+                    stats_file.is_file()
+                    and stats_file.stat().st_size > 0
+                    and summary_file.is_file()
+                    and summary_file.stat().st_size > 0
+                ),
+                success_sentinel="OK",
             )
         except RNotFoundError as exc:
             raise EmotionsAnalysisError(

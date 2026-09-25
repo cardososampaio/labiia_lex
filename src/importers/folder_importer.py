@@ -14,12 +14,19 @@ from typing import Any, Dict, List, Optional
 
 from .base_importer import BaseImporter, ImporterError, ImportResult
 from ..utils.logger import get_logger
+from .file_selection import (
+    IGNORED_DIRECTORY_NAMES,
+    SUPPORTED_COLLECTION_EXTENSIONS,
+    discover_folder_files,
+)
+from .parallel_extraction import MAX_EXTRACTORS, run_bounded, validate_max_workers
 
 log = get_logger(__name__)
 
-_SUPPORTED_EXTENSIONS = {".txt", ".md", ".json", ".net", ".pdf", ".docx", ".odt"}
-_IGNORED_DIRS = {".git", "__pycache__", ".vscode", "node_modules"}
-_MAX_FILES = 500  # Proteção contra pastas enormes
+# Private aliases are kept for callers that imported these names from older
+# releases.  Discovery itself is centralized in ``file_selection``.
+_SUPPORTED_EXTENSIONS = set(SUPPORTED_COLLECTION_EXTENSIONS)
+_IGNORED_DIRS = set(IGNORED_DIRECTORY_NAMES)
 
 
 class FolderImporter(BaseImporter):
@@ -31,6 +38,10 @@ class FolderImporter(BaseImporter):
     """
 
     SUPPORTED_EXTENSIONS: List[str] = []  # Recebe pastas, não extensões
+
+    def __init__(self, max_workers: int = MAX_EXTRACTORS) -> None:
+        super().__init__()
+        self.max_workers = validate_max_workers(max_workers)
 
     def can_handle(self, file_path: str) -> bool:
         """Retorna True se for um diretório."""
@@ -54,14 +65,15 @@ class FolderImporter(BaseImporter):
             )
 
         self._report_progress(0.05, "Listando arquivos...")
-        candidate_files = self._collect_files(folder)
+        selection = discover_folder_files(folder)
+        candidate_files = list(selection.selected)
 
         if not candidate_files:
             raise ImporterError(
                 what="Nenhum arquivo suportado encontrado na pasta.",
                 why=(
                     f"A pasta '{folder.name}' não contém arquivos "
-                    f"{', '.join(sorted(_SUPPORTED_EXTENSIONS))}."
+                    f"{', '.join(sorted(SUPPORTED_COLLECTION_EXTENSIONS))}."
                 ),
                 how=(
                     "Coloque arquivos .txt/.md/.json/.net/.pdf/.docx/.odt "
@@ -70,41 +82,43 @@ class FolderImporter(BaseImporter):
                 ),
             )
 
-        if len(candidate_files) > _MAX_FILES:
-            candidate_files = candidate_files[:_MAX_FILES]
-            log.warning("FolderImporter: limitando importação a %d arquivos.", _MAX_FILES)
-
         documents: List[Dict[str, Any]] = []
         warnings: List[str] = []
         total = max(1, len(candidate_files))
 
-        for idx, file_path_obj in enumerate(candidate_files):
-            progress = 0.10 + 0.80 * (idx / total)
-            self._report_progress(progress, f"Importando: {file_path_obj.name}")
+        tasks = [lambda path_obj=path_obj: self._extract_one(path_obj) for path_obj in candidate_files]
+        completed = 0
 
-            try:
-                from . import get_importer_for_file
-                importer = get_importer_for_file(str(file_path_obj))
-                result = importer.extract(str(file_path_obj))
-                text = result.text
-                doc_warnings = list(result.warnings or [])
+        def report_completed(index: int) -> None:
+            nonlocal completed
+            completed += 1
+            path_obj = candidate_files[index]
+            progress = 0.10 + 0.80 * (completed / total)
+            self._report_progress(progress, f"Importando: {path_obj.name}")
 
-                if text and text.strip():
-                    documents.append({
-                        "name": file_path_obj.stem,
-                        "filename": file_path_obj.name,
-                        "path": str(file_path_obj),
-                        "text": text,
-                        "warnings": doc_warnings,
-                    })
-                    warnings.extend(doc_warnings)
-                else:
-                    warnings.append(f"Arquivo vazio ignorado: {file_path_obj.name}")
-
-            except Exception as exc:
-                msg = f"Falha ao importar '{file_path_obj.name}': {exc}"
+        extracted = run_bounded(
+            tasks,
+            max_workers=self.max_workers,
+            on_complete=report_completed,
+        )
+        for file_path_obj, outcome in zip(candidate_files, extracted):
+            text, doc_warnings, error = outcome
+            if error is not None:
+                msg = f"Falha ao importar '{file_path_obj.name}': {error}"
                 warnings.append(msg)
                 log.warning(msg)
+                continue
+            if text and text.strip():
+                documents.append({
+                    "name": file_path_obj.stem,
+                    "filename": file_path_obj.name,
+                    "path": str(file_path_obj),
+                    "text": text,
+                    "warnings": doc_warnings,
+                })
+                warnings.extend(doc_warnings)
+            else:
+                warnings.append(f"Arquivo vazio ignorado: {file_path_obj.name}")
 
         if not documents:
             raise ImporterError(
@@ -134,8 +148,24 @@ class FolderImporter(BaseImporter):
                 "document_count": len(documents),
                 "documents": documents,
                 "iramuteq_text": corpus_text,
+                **selection.to_metadata(),
+                "imported_file_count": len(documents),
+                "failed_file_count": len(candidate_files) - len(documents),
+                "import_complete": len(documents) == len(candidate_files),
+                "max_parallel_extractors": self.max_workers,
             },
         )
+
+    @staticmethod
+    def _extract_one(file_path_obj: Path) -> tuple[str, List[str], Exception | None]:
+        """Extract one file in an isolated worker task."""
+        try:
+            from . import get_importer_for_file
+            importer = get_importer_for_file(str(file_path_obj))
+            result = importer.extract(str(file_path_obj))
+            return str(result.text or ""), list(result.warnings or []), None
+        except Exception as exc:
+            return "", [], exc
 
     # ------------------------------------------------------------------
     # Helpers
@@ -144,19 +174,7 @@ class FolderImporter(BaseImporter):
     @staticmethod
     def _collect_files(folder: Path) -> List[Path]:
         """Coleta recursivamente todos os arquivos suportados da pasta."""
-        results: List[Path] = []
-        for path in sorted(folder.rglob("*")):
-            if not path.is_file():
-                continue
-            # Ignorar pastas indesejadas
-            if any(part in _IGNORED_DIRS for part in path.parts):
-                continue
-            # Ignorar arquivos escondidos macOS e similares
-            if path.name.startswith("._") or path.name.startswith("."):
-                continue
-            if path.suffix.lower() in _SUPPORTED_EXTENSIONS:
-                results.append(path)
-        return results
+        return list(discover_folder_files(folder).selected)
 
     @staticmethod
     def _build_iramuteq_corpus(documents: List[Dict[str, Any]]) -> str:

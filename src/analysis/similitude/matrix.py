@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 import numpy as np
 from scipy import sparse
@@ -22,7 +22,7 @@ try:
 except ImportError:
     binomtest = None  # binomial index unavailable
 
-from .models import ContingencyTables, SimilitudeMatrix
+from .models import BoundedSimilitudeMatrix, ContingencyTables, SimilitudeMatrix
 
 import logging
 
@@ -138,7 +138,7 @@ def _fager(a, b, c, d, n):
     )
 
 
-@_register("simple_matching", "sokal_michener")
+@_register("simple_matching", "simple matching", "sokal_michener")
 def _simple_matching(a, b, c, d, n):
     return _safe_div(a + d, np.full_like(a, n, dtype=np.float64))
 
@@ -232,9 +232,20 @@ def _cramer(a, b, c, d, n):
     return np.abs(_phi(a, b, c, d, n))
 
 
-@_register("percentage", "percentual_coocorrencia")
+@_register("percentage", "percentual_coocorrencia", "percentual de coocorrência", "percentual de coocorrencia")
 def _percentage(a, b, c, d, n):
     return _safe_div(a, np.full_like(a, n, dtype=np.float64))
+
+
+@_register("binomial")
+def _binomial(a, b, c, d, n):
+    """Signed binomial enrichment score with safe zero-variance handling."""
+    n_float = float(max(1, n))
+    p_i = _safe_div(a + b, np.full_like(a, n_float, dtype=np.float64))
+    p_j = _safe_div(a + c, np.full_like(a, n_float, dtype=np.float64))
+    expected = n_float * p_i * p_j
+    variance = np.maximum(expected * np.maximum(1.0 - p_i * p_j, 0.0), 0.0)
+    return _safe_div(a - expected, np.sqrt(variance))
 
 
 # ---------------------------------------------------------------------------
@@ -355,6 +366,80 @@ def compute_contingency(X: sparse.csr_matrix) -> ContingencyTables:
     return ContingencyTables(a=a, b=b, c=c, d=d, n_uces=n_uces)
 
 
+def iter_contingency_blocks(
+    X: sparse.spmatrix,
+    *,
+    block_size: int = 256,
+) -> Iterator[tuple[slice, np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """Yield exact contingency tables by column blocks.
+
+    Only ``block_size x n_terms`` arrays are materialised at a time.  This is
+    the bounded path for exports and large graphs; ``compute_contingency``
+    remains available for consumers that explicitly need the legacy dense
+    dataclass.
+    """
+    matrix = X.tocsr().astype(np.float64)
+    n_uces, n_terms = matrix.shape
+    size = max(1, int(block_size))
+    col_sums = np.asarray(matrix.sum(axis=0)).ravel().astype(np.float64)
+    for start in range(0, n_terms, size):
+        stop = min(n_terms, start + size)
+        block = (matrix[:, start:stop].T @ matrix).toarray()
+        b = col_sums[start:stop, None] - block
+        c = col_sums[None, :] - block
+        d = float(n_uces) - block - b - c
+        np.clip(b, 0, None, out=b)
+        np.clip(c, 0, None, out=c)
+        np.clip(d, 0, None, out=d)
+        yield slice(start, stop), block, b, c, d
+
+
+def iter_association_blocks(
+    X: sparse.spmatrix,
+    *,
+    coefficient: str = "cooccurrence",
+    block_size: int = 256,
+) -> Iterator[tuple[slice, np.ndarray]]:
+    """Yield exact association rows for a binary matrix without square RAM."""
+    key = str(coefficient).lower().strip()
+    fn = _ASSOCIATION_REGISTRY.get(key)
+    if fn is None:
+        available = ", ".join(sorted(_ASSOCIATION_REGISTRY.keys()))
+        raise ValueError(f"Unknown association coefficient: {coefficient!r}. Available: {available}")
+    n_uces = int(X.shape[0])
+    for row_slice, a, b, c, d in iter_contingency_blocks(X, block_size=block_size):
+        values = fn(a, b, c, d, n_uces)
+        values = np.nan_to_num(values, nan=0.0, posinf=0.0, neginf=0.0)
+        # The diagonal may fall inside one block.  Clear it by local offset.
+        local = np.arange(row_slice.start, row_slice.stop)
+        valid = local < values.shape[1]
+        values[np.arange(values.shape[0])[valid], local[valid]] = 0.0
+        yield row_slice, values
+
+
+def write_association_matrix_csv(
+    path: str,
+    vocabulary: List[str],
+    X: sparse.spmatrix,
+    *,
+    coefficient: str = "cooccurrence",
+    block_size: int = 256,
+) -> None:
+    """Stream a complete association matrix to CSV one row block at a time."""
+    import csv
+    from pathlib import Path
+
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow([""] + [str(term) for term in vocabulary])
+        for row_slice, block in iter_association_blocks(X, coefficient=coefficient, block_size=block_size):
+            for offset, row in enumerate(block):
+                index = row_slice.start + offset
+                writer.writerow([str(vocabulary[index])] + [f"{float(value):.6f}" if value else "0" for value in row])
+
+
 def compute_association(
     contingency: ContingencyTables,
     coefficient: str = "cooccurrence",
@@ -406,6 +491,65 @@ def compute_association(
 # High-level function
 # ---------------------------------------------------------------------------
 
+#: Stopword policies that keep the strict IRaMuTeQ clone behavior.
+STRICT_IRAMUTEQ_POLICIES: frozenset[str] = frozenset({"legacy"})
+
+#: Vocabulary cap applied by the strict IRaMuTeQ profile. The word-selection
+#: dialog honors the same cap so it never offers a term the engine drops.
+STRICT_IRAMUTEQ_MAX_TERMS = 200
+
+
+def build_eligible_vocabulary(
+    corpus,
+    *,
+    use_lemmas: bool = True,
+    active_only: bool = True,
+    min_freq: int = 1,
+    stopword_policy: str = "aggressive_pt",
+    language: str = "pt",
+    max_terms: int = 0,
+) -> List[str]:
+    """Return the exact terms the similitude matrix would accept.
+
+    The word-selection dialog must offer the same vocabulary the analysis is
+    able to use, otherwise the user selects terms that the engine silently
+    discards. This helper shares the filtering pipeline
+    (:meth:`TextProcessor._build_vocabulary` plus the visual content gate and
+    the optional frequency cap) so both paths can never drift apart.
+    """
+    from ...core.text_processor import TextProcessor
+
+    policy = str(stopword_policy or "aggressive_pt").strip().lower()
+    is_strict = policy in STRICT_IRAMUTEQ_POLICIES
+    processor = TextProcessor(corpus)
+    processor._build_vocabulary(
+        min_freq=max(1, int(min_freq or 1)),
+        use_lemmas=bool(use_lemmas),
+        active_only=bool(active_only),
+        stopword_policy=policy,
+        strict_iramuteq_clone=is_strict,
+        prefer_portuguese_br=not is_strict,
+        language=language,
+    )
+    vocabulary = [word for word in processor.vocabulary if _is_valid_term(word)]
+
+    effective_max = int(max_terms or 0)
+    if effective_max > 0 and len(vocabulary) > effective_max:
+        # Same ranking as build_similitude_matrix: the matrix always ranks by
+        # corpus.formes frequency (default 1), and a stable sort keeps the
+        # original vocabulary order for ties, so identical terms survive.
+        freq_pairs: List[Tuple[int, int]] = []
+        for index, token in enumerate(vocabulary):
+            forme = corpus.formes.get(token)
+            freq = getattr(forme, "freq", 1) if forme else 1
+            freq_pairs.append((index, freq))
+        freq_pairs.sort(key=lambda item: item[1], reverse=True)
+        keep_indices = sorted(index for index, _freq in freq_pairs[:effective_max])
+        vocabulary = [vocabulary[index] for index in keep_indices]
+
+    return vocabulary
+
+
 def build_similitude_matrix(
     corpus,
     min_freq: int = 3,
@@ -415,7 +559,8 @@ def build_similitude_matrix(
     stopword_policy: str = "aggressive_pt",
     selected_words: Optional[List[str]] = None,
     max_terms: int = 0,
-) -> SimilitudeMatrix:
+    materialize: bool = True,
+) -> SimilitudeMatrix | BoundedSimilitudeMatrix:
     """
     Build the complete association matrix for similitude analysis.
 
@@ -526,6 +671,17 @@ def build_similitude_matrix(
 
     # Term frequencies (from binary matrix: how many UCEs each term appears in)
     term_frequencies = np.asarray(binary_matrix.sum(axis=0)).ravel().astype(np.float64)
+
+    if not materialize:
+        return BoundedSimilitudeMatrix(
+            vocabulary=vocabulary,
+            term_frequencies=term_frequencies,
+            coefficient_name=coefficient,
+            binary_matrix=binary_matrix,
+            n_uces=binary_matrix.shape[0],
+            n_terms=len(vocabulary),
+            dropped_tokens=dropped_tokens,
+        )
 
     # Compute contingency
     contingency = compute_contingency(binary_matrix)

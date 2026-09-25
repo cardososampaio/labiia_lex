@@ -357,13 +357,16 @@ class WordCloudAnalysis:
                 self.output_dir / "wordcloud_script.R",
             )
 
+            image_path = self.output_dir / graph_out
             self.r_executor.execute(
                 script_path=str(script_path),
                 working_dir=str(self.output_dir),
                 timeout=600,
+                expected_artifact=lambda: (
+                    image_path.is_file() and image_path.stat().st_size > 0
+                ),
+                success_sentinel="OK",
             )
-
-            image_path = self.output_dir / graph_out
             
             # Verificar se o arquivo de imagem foi realmente criado
             if not image_path.exists():
@@ -538,16 +541,21 @@ class WordCloudAnalysis:
                 "data_file": class_csv.name,
                 "graph_out": graph_name,
             }
-
             script_path = self.script_generator.generate_and_save(
                 "wordcloud_class",
                 script_params,
                 target_dir / f"wordcloud_class_{class_id}.R",
             )
+
+            class_image_path = target_dir / graph_name
             self.r_executor.execute(
                 script_path=str(script_path),
                 working_dir=str(target_dir),
                 timeout=600,
+                expected_artifact=lambda: (
+                    class_image_path.is_file() and class_image_path.stat().st_size > 0
+                ),
+                success_sentinel="OK",
             )
 
             image_path = target_dir / graph_name
