@@ -9,12 +9,15 @@ import unicodedata
 from pathlib import Path
 from typing import Dict, List
 
+from ..core.text_codec import normalize_literal_escapes
+
 
 def limpar_texto(texto_bruto: str, min_line_chars: int = 20) -> str:
     """
     Limpa e normaliza texto bruto para analise lexicometrica.
 
     Ordem do pipeline:
+    0) Converte escapes literais (``\\n``) em espacos/quebras reais.
     1) Remove hifenizacao de fim de linha.
     2) Normaliza espacos e quebras de linha.
     3) Filtra linhas estruturais curtas (cabecalho/rodape provavel),
@@ -24,6 +27,9 @@ def limpar_texto(texto_bruto: str, min_line_chars: int = 20) -> str:
     text = str(texto_bruto or "")
     if not text:
         return ""
+
+    # 0) Escapes literais: "palavra\npalavra" -> "palavra palavra".
+    text = normalize_literal_escapes(text)
 
     # 1) Hifenizacao: "governa-\nmento" -> "governamento"
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x0c", "\n")

@@ -204,3 +204,56 @@ def test_resolve_stopword_policy_keeps_portuguese_on_the_historical_policy():
     assert resolve_stopword_policy_for_language("portuguese") == "aggressive_pt"
     assert resolve_stopword_policy_for_language("es") == "aggressive_lexicon"
     assert resolve_stopword_policy_for_language("en") == "aggressive_lexicon"
+
+
+# Palavras reportadas pelo usuario como vazamento na lista de stopwords.
+_USER_REPORTED_LEAKS = (
+    "outro", "outros", "outra", "outras",
+    "desse", "dessa", "desses", "dessas",
+    "nesse", "nessa", "nesses", "nessas",
+    "todo", "toda", "todos", "todas",
+    "muito", "muitos", "muita", "muitas",
+    "vários", "várias",
+)
+
+# Correlatos amplos do mesmo paradigma (demonstrativos, quantificadores,
+# possessivos) que precisam ser barrados junto com a lista reportada.
+_BROAD_CORRELATES = (
+    "nisso", "nisto", "disso", "disto", "naquilo", "daquilo",
+    "algum", "alguma", "alguns", "algumas",
+    "nenhum", "nenhuma", "quaisquer", "quais", "cujos", "cujas",
+    "quanto", "quanta", "quantos", "quantas",
+    "meus", "minhas", "teus", "tuas", "nossos", "nossas",
+    "este", "estes", "estas", "esse", "essa", "essas", "esses",
+    "aquele", "aquela", "aqueles", "aquelas",
+    "isto", "isso", "aquilo", "aqui", "ali",
+)
+
+_REPORTED_AND_CORRELATES = _USER_REPORTED_LEAKS + _BROAD_CORRELATES
+
+
+def test_user_reported_leaks_are_stopwords_without_a_lexicon():
+    """O fallback (sem dicionario) tambem precisa cobrir a lista reportada."""
+    for token in _USER_REPORTED_LEAKS:
+        assert is_stopword_like(token) is True, token
+        assert is_visual_content_term(token) is False, token
+
+
+def test_user_reported_leaks_are_stopwords_with_the_bundled_lexicon():
+    """Com o lexico oficial carregado, nenhuma palavra da lista deve vazar."""
+    from src.core.lexicon import Lexicon, resolve_lexicon_path
+
+    lexicon = Lexicon()
+    assert lexicon.load(resolve_lexicon_path("pt")) > 0
+    for token in _REPORTED_AND_CORRELATES:
+        assert is_stopword_like(token, lexicon=lexicon) is True, token
+        assert is_visual_content_term(token, lexicon=lexicon) is False, token
+
+
+def test_stopword_fallback_marks_reported_words_for_plain_tokenizers():
+    """Consumidores sem lexico (skill standalone) usam o fallback direto."""
+    from src.core.lexicon import FALLBACK_STOPWORDS_PT
+
+    for token in _REPORTED_AND_CORRELATES:
+        assert token in FALLBACK_STOPWORDS_PT, token
+

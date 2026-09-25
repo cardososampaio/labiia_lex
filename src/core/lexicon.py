@@ -212,6 +212,23 @@ FALLBACK_STOPWORDS_PT = {
     "último", "ultimo", "última", "ultima", "últimos", "ultimos",
     "últimas", "ultimas", "próprio", "proprio", "própria", "propria",
     "próprios", "proprios", "próprias", "proprias",
+    # Demonstrativos contraidos e quantificadores plurais reportados como
+    # vazamento (o lexico marca "desse"/"nesse" como preposicao, mas o fallback
+    # sem dicionario precisa cobri-los explicitamente).
+    "desse", "dessa", "desses", "dessas",
+    "nesse", "nessa", "nesses", "nessas",
+    "nisso", "nisto", "disso", "disto", "naquilo", "daquilo",
+    "muitos", "muita", "muitas",
+    "todos", "todas", "quaisquer", "quais", "cujos", "cujas",
+    "quanto", "quanta", "quantos", "quantas",
+    "algum", "alguma", "alguns", "algumas",
+    "nenhum", "nenhuma", "nenhuns", "nenhumas",
+    "qualquer", "quaisquer", "outrem",
+    "meus", "minhas", "teus", "tuas", "nossos", "nossas",
+    "vossos", "vossas",
+    "este", "estes", "estas", "esse", "essa", "essas", "esses",
+    "aquele", "aquela", "aqueles", "aquelas",
+    "isto", "isso", "aquilo", "aqui", "ali", "acola",
     # English stopwords (para textos mistos)
     "the", "and", "for", "with", "from", "this", "that", "was", "were",
     "are", "not", "have", "has", "had", "can", "could", "will", "would",
@@ -407,6 +424,106 @@ def _strip_accents(value: str) -> str:
     """Remove accents from one token preserving alphanumeric chars."""
     normalized = unicodedata.normalize("NFD", value or "")
     return "".join(char for char in normalized if unicodedata.category(char) != "Mn")
+
+
+# Fused-prefix artifact from escaped line breaks: "Rafael\nPalestrante" reached
+# the corpus as a literal backslash that was replaced by a space, leaving
+# "npalestrante". A token is only repaired when ALL guards agree, so real
+# Portuguese forms (novo, nada, niterói, nativamente) and English words
+# (native, name) are never rewritten:
+#   1. the fused form is absent from the lexicon;
+#   2. the remainder is a strong (active, >= 5 chars) lexeme;
+#   3. the fused form is not an English word;
+#   4. the fused form is orthotactically impossible in Portuguese (an "n"
+#      followed by a consonant cannot start a syllable) OR the remainder also
+#      appears as an independent token in the corpus.
+FUSED_N_PREFIX_LETTERS = "nN"
+FUSED_N_MIN_REMAINDER = 5
+# Short remainders that are real artifacts even though they are functional
+# words (transcripts repeat the speaker's "não"/"você" after every break).
+FUSED_N_SHORT_REMAINDERS = frozenset({"voce", "voces", "nao"})
+# Safety net for short/rare lexemes that a trimmed dictionary could miss.
+FUSED_N_PROTECTED_FORMS = frozenset(
+    {
+        "na",
+        "nada",
+        "nao",
+        "nas",
+        "nao_obstante",
+        "ne",
+        "nele",
+        "nela",
+        "nem",
+        "nenhum",
+        "nenhuma",
+        "nesta",
+        "neste",
+        "nisto",
+        "nisso",
+        "nivel",
+        "no",
+        "noite",
+        "nome",
+        "nomes",
+        "normal",
+        "nos",
+        "nossa",
+        "nossas",
+        "nosso",
+        "nossos",
+        "nota",
+        "notas",
+        "nove",
+        "novo",
+        "nova",
+        "novos",
+        "novas",
+        "nu",
+        "num",
+        "numa",
+        "nunca",
+        "nuvem",
+        "ninguem",
+    }
+)
+
+
+def normalize_literal_escapes(value: str) -> str:
+    """Re-exported for callers that only import the lexicon module."""
+    from .text_codec import normalize_literal_escapes as _normalize
+
+    return _normalize(value)
+
+
+def _fold_token(value: str) -> str:
+    """Case- and accent-insensitive form used by fused-prefix comparisons."""
+    return _strip_accents(str(value or "")).lower().strip()
+
+
+_PT_VOWELS = frozenset("aeiouáéíóúâêôãõà")
+
+
+def _is_vowel(char: str) -> bool:
+    return char in _PT_VOWELS
+
+
+@lru_cache(maxsize=1)
+def _load_english_guard_lexicon() -> Optional["Lexicon"]:
+    """Best-effort English lexicon used only to protect foreign words.
+
+    Without this guard an English word such as "native" would be rewritten to
+    "ative" by the fused-prefix repair on mixed PT/EN corpora.
+    """
+    try:
+        path = resolve_lexicon_path("en")
+        if not path.exists():
+            return None
+        lexicon = Lexicon()
+        if lexicon.load(path) <= 0:
+            return None
+        return lexicon
+    except Exception:
+        return None
 
 
 def _iter_portuguese_singular_candidates(token: str) -> Tuple[str, ...]:
@@ -627,6 +744,137 @@ class Lexicon:
     def get_stopwords(self) -> Set[str]:
         """Return current stopword set loaded with this lexicon."""
         return set(self._stopwords)
+
+    def _is_known_form(self, token: str) -> bool:
+        """True when the token (or its accent-folded variant) is in the lexicon."""
+        folded = _fold_token(token)
+        if not folded:
+            return False
+        if folded in FUSED_N_PROTECTED_FORMS:
+            return True
+        if folded in self._entries:
+            return True
+        return folded in self._entries_folded
+
+    def _is_known_remainder(self, token: str) -> bool:
+        """True when the de-fused remainder is a strong (non-supplementary) lexeme."""
+        folded = _fold_token(token)
+        if folded in FUSED_N_SHORT_REMAINDERS:
+            return True
+        if len(folded) < FUSED_N_MIN_REMAINDER:
+            return False
+        if folded in FUSED_N_PROTECTED_FORMS:
+            return False
+        entry = self._entries.get(folded) or self._entries_folded.get(folded)
+        if entry is None:
+            return False
+        _lemma, gram = entry
+        # Supplementary forms ("the", "of", "você") are not words a corpus
+        # author writes on their own, so they never authorize a repair.
+        return self.is_active(gram)
+
+    @staticmethod
+    def _is_orthotactically_impossible(folded: str) -> bool:
+        """True when Portuguese phonotactics rule the "n"-onset out.
+
+        An "n" only closes a Portuguese syllable before a consonant or at word
+        end, so ``ncristiano`` is impossible while ``nativamente`` is legal.
+        """
+        return len(folded) > 1 and folded[0] == "n" and not _is_vowel(folded[1])
+
+    def repair_fused_token(
+        self,
+        token: str,
+        *,
+        reference_tokens: Optional[Set[str]] = None,
+    ) -> Optional[str]:
+        """Return the de-fused form of an ``n``-prefixed artifact, if any.
+
+        Every guard must agree (see ``FUSED_N_*`` at module level), so
+        ``nrafael`` -> ``rafael`` while ``novo``, ``niterói``, ``nativamente``
+        and the English ``native`` stay untouched.
+        """
+        base = str(token or "").strip()
+        if not base or base[0] not in FUSED_N_PREFIX_LETTERS:
+            return None
+        remainder = base[1:]
+        folded = _fold_token(base)
+        short_known = _fold_token(remainder) in FUSED_N_SHORT_REMAINDERS
+        if not short_known and len(remainder) < FUSED_N_MIN_REMAINDER:
+            return None
+        if self._is_known_form(base):
+            return None
+        if not self._is_known_remainder(remainder):
+            return None
+        if self._is_foreign_word(base):
+            return None
+        impossible_onset = self._is_orthotactically_impossible(folded)
+        if not impossible_onset:
+            if not reference_tokens:
+                return None
+            if _fold_token(remainder) not in reference_tokens:
+                return None
+        return remainder
+
+    def _is_foreign_word(self, token: str) -> bool:
+        """True when an English word would be destroyed by the repair."""
+        language_key = str(self._language_key or "").lower()
+        if "pt" not in language_key and "portuguese" not in language_key:
+            return False
+        english = _load_english_guard_lexicon()
+        if english is None:
+            return False
+        folded = _fold_token(token)
+        return english._is_known_form(folded)
+
+    def repair_fused_n_prefix(
+        self,
+        text: str,
+        *,
+        reference_text: Optional[str] = None,
+        reference_tokens: Optional[Set[str]] = None,
+    ) -> Tuple[str, int]:
+        """De-fuse ``n``-prefixed artifacts in one corpus text.
+
+        A token is repaired when the lexicon knows the remainder and does not
+        know the fused form. When a reference is provided (the full corpus),
+        the remainder must also appear as an independent token there, which
+        keeps rare inflections from being rewritten on a single mention.
+        """
+        source = str(text or "")
+        if not source or "n" not in source.lower():
+            return source, 0
+
+        seen_reference: Set[str] = set(reference_tokens or ())
+        if not seen_reference and reference_text:
+            for raw in re.findall(r"[\wÀ-ÿ_]+", str(reference_text)):
+                seen_reference.add(_fold_token(raw))
+
+        replacements = 0
+
+        def _replace(match: re.Match) -> str:
+            nonlocal replacements
+            token = match.group(0)
+            fixed = self.repair_fused_token(token, reference_tokens=seen_reference or None)
+            if fixed is None:
+                return token
+            replacements += 1
+            if token.isupper() and len(token) > 1:
+                return fixed.upper()
+            if token[0].isupper():
+                return fixed[:1].upper() + fixed[1:]
+            return fixed
+
+        repaired = re.sub(r"[A-Za-zÀ-ÿ][\wÀ-ÿ]*", _replace, source)
+        return repaired, replacements
+
+    @staticmethod
+    def collect_reference_tokens(text: str) -> Set[str]:
+        """Folded token set used as corpus-wide reference for the repair."""
+        return {
+            _fold_token(raw)
+            for raw in re.findall(r"[\wÀ-ÿ_]+", str(text or ""))
+        }
 
     def load_expressions(self, path: Path) -> Dict[str, str]:
         """

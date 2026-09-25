@@ -19,6 +19,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from ..core.language_profile import normalize_language
 from ..core.lexicon import Lexicon, resolve_expression_path
+from ..core.text_codec import normalize_literal_escapes
 from .internet_cleaner import clean_internet_artifacts
 from ..utils.logger import get_logger
 
@@ -211,6 +212,7 @@ class CorpusCleaner:
         self.limpar_dados_internet = bool(limpar_dados_internet)
         self.idioma = idioma
         self._idioma_canonico = normalize_language(idioma, default="pt")
+        self._repair_lexicon: Optional[Lexicon] = None
         self._caracteres_proibidos_resolvidos: Dict[str, str] = {
             **self.CARACTERES_PROIBIDOS,
             **self._SYMBOL_LABELS_BY_LANGUAGE.get(
@@ -293,7 +295,12 @@ class CorpusCleaner:
             Texto limpo e formatado para IRaMuTeQ.
         """
         self._logger.debug("Iniciando limpeza de corpus para IRaMuTeQ")
-        
+
+        # 0. Converte escapes literais (``\n``) em espaços antes que a barra
+        #    invertida seja removida como caractere proibido, o que colaria o
+        #    "n" na palavra seguinte (``npalestrante``).
+        texto = normalize_literal_escapes(texto)
+
         # 1. Protege linhas de comando
         texto = self._proteger_asteriscos(texto)
         
@@ -350,6 +357,10 @@ class CorpusCleaner:
         
         # 14. Remove blocos UCI sem conteúdo textual
         texto = self._remover_ucis_vazias(texto)
+
+        # 14.1 Descola prefixos "n" deixados por escapes em corpora antigos
+        #      (``nrafael`` -> ``rafael``), com guarda de léxico.
+        texto = self._reparar_prefixos_n_colados(texto)
 
         # 15. Garante linha em branco inicial
         texto = self._garantir_linha_branco_inicial(texto)
@@ -656,6 +667,50 @@ class CorpusCleaner:
         if not texto.startswith('\n'):
             texto = '\n' + texto
         return texto
+
+    def _reparar_prefixos_n_colados(self, texto: str) -> str:
+        """Descola prefixos "n" colados por escapes literais em corpora antigos.
+
+        Só repara quando o léxico conhece a forma sem o "n" e não conhece a
+        forma colada, o que preserva ``novo``, ``nada``, ``noite`` e afins.
+        """
+        if not texto:
+            return texto
+        lexicon = self._get_repair_lexicon()
+        if lexicon is None:
+            return texto
+        try:
+            repaired, replacements = lexicon.repair_fused_n_prefix(
+                texto,
+                reference_text=texto,
+            )
+        except Exception:
+            self._logger.debug("Falha ao reparar prefixos n colados.", exc_info=True)
+            return texto
+        if replacements:
+            self._logger.info(
+                "Reparados %s token(s) com prefixo n colado por escape literal.",
+                replacements,
+            )
+        return repaired
+
+    def _get_repair_lexicon(self) -> Optional[Lexicon]:
+        """Load (and cache) the lexicon used by the fused-prefix repair."""
+        if self._repair_lexicon is not None:
+            return self._repair_lexicon
+        try:
+            from ..core.lexicon import resolve_lexicon_path
+
+            path = resolve_lexicon_path(self._idioma_canonico)
+            if not path.exists():
+                return None
+            lexicon = Lexicon()
+            lexicon.load(path)
+            self._repair_lexicon = lexicon
+            return lexicon
+        except Exception:
+            self._logger.debug("Léxico indisponível para reparo de prefixos n.", exc_info=True)
+            return None
 
     def _remover_ucis_vazias(self, texto: str) -> str:
         """

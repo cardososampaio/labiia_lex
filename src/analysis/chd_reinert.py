@@ -19,6 +19,7 @@ from scipy import sparse
 from scipy.cluster.hierarchy import linkage, to_tree
 
 from ..core.corpus import Corpus
+from ..core.lexicon import Lexicon
 from ..core.text_processor import TextProcessor
 from ..core.stopword_policy import is_chd_visual_content_term
 from ..core.r_script_generator import RScriptGenerator
@@ -1613,7 +1614,9 @@ class CHDAnalysis:
                 how="Verifique os pacotes R obrigatorios (especialmente 'ca' e 'wordcloud') e execute a analise novamente.",
             )
 
-        profiles = self._filter_profiles_for_visual_output(profiles)
+        profiles = self._filter_profiles_for_visual_output(
+            profiles, lexicon=getattr(self.corpus, "lexicon", None)
+        )
         antiprofiles = self._compute_antiprofiles(profiles)
         typical_segments = self._compute_typical_segments(effective_uce_map, profiles, top_n=10)
         repeated_segments = self._compute_repeated_segments(effective_uce_map)
@@ -2284,6 +2287,8 @@ class CHDAnalysis:
     @staticmethod
     def _filter_profiles_for_visual_output(
         profiles: Dict[int, List[Tuple[str, float, int, float, str]]],
+        *,
+        lexicon: Optional[Lexicon] = None,
     ) -> Dict[int, List[Tuple[str, float, int, float, str]]]:
         filtered: Dict[int, List[Tuple[str, float, int, float, str]]] = {}
         for class_id, rows in (profiles or {}).items():
@@ -2293,7 +2298,7 @@ class CHDAnalysis:
                 if len(item) < 1:
                     continue
                 term = str(item[0] or "").strip()
-                if not term or not is_chd_visual_content_term(term):
+                if not term or not is_chd_visual_content_term(term, lexicon=lexicon):
                     continue
                 key = term.lower()
                 if key in seen:
@@ -2829,7 +2834,9 @@ if (file.exists(matrix_file)) {{
         params: Dict[str, Any],
     ) -> Dict[int, List[Tuple[str, float, int, float, str]]]:
         """Filter and cap CHD profiles before profile AFC matrix export."""
-        filtered = self._filter_profiles_for_visual_output(profiles)
+        filtered = self._filter_profiles_for_visual_output(
+            profiles, lexicon=getattr(self.corpus, "lexicon", None)
+        )
         try:
             per_class_limit = int(params.get("nb_per_class", self.DEFAULT_PARAMS.get("nb_per_class", 80)))
         except Exception:

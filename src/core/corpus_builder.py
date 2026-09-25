@@ -12,6 +12,7 @@ from typing import Any, List, Optional, Tuple
 
 from .corpus import Corpus, CorpusError, decouperlist
 from .lexicon import resolve_expression_path
+from .text_codec import normalize_literal_escapes
 
 
 log = logging.getLogger(__name__)
@@ -34,6 +35,11 @@ def build_corpus_from_text(
     kept equivalent to ``MainWindow._build_corpus_from_text``.
     """
     strict_mode = bool(strict)
+
+    # Literal escape sequences from extraction ("palavra\npalavra") would lose
+    # the backslash in the strict character filter and glue an "n" to the next
+    # word, so they are decoded before parsing.
+    text = normalize_literal_escapes(text)
 
     lines = text.split("\n")
     current_uci = None
@@ -61,6 +67,13 @@ def build_corpus_from_text(
                     key=lambda item: len(item[0]),
                     reverse=True,
                 )
+
+    # Corpus-wide reference for the fused-prefix repair: a "n"-glued token is
+    # only de-fused when its remainder already appears as an independent form.
+    strict_lexicon = getattr(corpus, "lexicon", None)
+    reference_tokens: set[str] = set()
+    if strict_lexicon is not None:
+        reference_tokens = strict_lexicon.collect_reference_tokens(text)
 
     def _strict_clean_chunk(chunk_text: str) -> str:
         txt = str(chunk_text or "")
@@ -127,6 +140,25 @@ def build_corpus_from_text(
             out.append(uce)
         return out
 
+    def _repair_fused_tokens(segment: str) -> str:
+        """De-fuse ``n``-prefixed artifacts left by escaped line breaks.
+
+        Uses the corpus lexicon when it is available; without one the segment
+        is returned untouched, keeping the strict parser dependency-free.
+        """
+        lexicon = getattr(corpus, "lexicon", None)
+        if lexicon is None or "n" not in segment.lower():
+            return segment
+        try:
+            repaired, _replacements = lexicon.repair_fused_n_prefix(
+                segment,
+                reference_tokens=reference_tokens,
+            )
+        except Exception:
+            log.debug("Falha ao reparar prefixos n colados no parser strict.", exc_info=True)
+            return segment
+        return repaired
+
     def _is_numeric_noise_token(token: str) -> bool:
         """Remove residual token noise from PDF/OCR when number cleanup is enabled."""
         tok = str(token or "").strip().lower()
@@ -159,6 +191,7 @@ def build_corpus_from_text(
             para_id = para_counter
             segments = _strict_make_uces(para_text)
             for segment in segments:
+                segment = _repair_fused_tokens(segment)
                 uce = corpus.add_uce(current_uci.ident, para_id, segment)
                 for token in segment.split():
                     if remove_numbers and _is_numeric_noise_token(token):

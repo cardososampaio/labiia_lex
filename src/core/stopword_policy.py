@@ -396,8 +396,16 @@ def is_chd_visual_content_term(
         return True
     if folded.startswith("nao") and len(folded) > 3:
         return False
-    if folded.startswith("n") and len(folded) > 4:
+    if folded.startswith("n") and len(folded) > 1:
         suffix = folded[1:]
-        if suffix in default_stopwords(canonical_language) or suffix in CHD_N_PREFIX_ARTIFACT_SUFFIXES:
+        if len(folded) > 4 and (
+            suffix in default_stopwords(canonical_language)
+            or suffix in CHD_N_PREFIX_ARTIFACT_SUFFIXES
+        ):
+            return False
+        # Artifacts from escaped line breaks ("Rafael\nPalestrante" ->
+        # "npalestrante"): the lexicon proves the remainder is a real word and
+        # the fused form is not.
+        if lexicon is not None and lexicon.repair_fused_token(normalized) is not None:
             return False
     return True

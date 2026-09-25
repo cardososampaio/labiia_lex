@@ -6,6 +6,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from ..core.text_codec import normalize_literal_escapes
+
 
 _CONTROL_CHARS_RE = re.compile(r"[\u0000-\u0008\u000b-\u001f\u007f]")
 _ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff]")
@@ -36,6 +38,7 @@ class MinimalTextPreparator:
     ) -> str:
         cfg = options or MinimalPreparationOptions()
         prepared = unicodedata.normalize("NFKC", str(text or ""))
+        prepared = normalize_literal_escapes(prepared)
         prepared = prepared.replace("\r\n", "\n").replace("\r", "\n")
         prepared = _ZERO_WIDTH_RE.sub("", prepared)
         prepared = _CONTROL_CHARS_RE.sub(" ", prepared)

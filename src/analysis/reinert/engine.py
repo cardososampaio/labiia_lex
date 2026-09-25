@@ -858,6 +858,7 @@ class ReinertEngine:
                 layout_path=layout_path,
                 newick=tree_newick,
                 max_terms_per_class=36,
+                lexicon=getattr(self.corpus, "lexicon", None),
             )
         except Exception:
             return None
@@ -869,6 +870,7 @@ class ReinertEngine:
     ) -> Optional[Path]:
         if profile_ca is None:
             return None
+        lexicon = getattr(self.corpus, "lexicon", None)
         try:
             import matplotlib
 
@@ -897,7 +899,7 @@ class ReinertEngine:
         ranked_terms: List[Tuple[str, int, float]] = []
         for class_id, rows in term_profiles.items():
             for row in rows:
-                if not is_chd_visual_content_term(row.term):
+                if not is_chd_visual_content_term(row.term, lexicon=lexicon):
                     continue
                 score = abs(float(row.chi2))
                 previous = term_class.get(row.term)
@@ -909,7 +911,7 @@ class ReinertEngine:
         coord_by_term = {
             str(label): (float(coords[0]), float(coords[1]))
             for label, coords in zip(profile_ca.col_labels, col_coords.tolist())
-            if is_chd_visual_content_term(label)
+            if is_chd_visual_content_term(label, lexicon=lexicon)
         }
         valid_terms = set(coord_by_term)
         max_total_labels = max(160, min(360, int(self.config.max_plot_terms or 240)))
@@ -950,7 +952,7 @@ class ReinertEngine:
         filtered_terms: List[str] = []
         point_rows: List[Tuple[str, int, float, float, float, bool]] = []
         for label, coords in zip(profile_ca.col_labels, col_coords.tolist()):
-            if not is_chd_visual_content_term(label):
+            if not is_chd_visual_content_term(label, lexicon=lexicon):
                 filtered_terms.append(str(label))
                 continue
             term = str(label)

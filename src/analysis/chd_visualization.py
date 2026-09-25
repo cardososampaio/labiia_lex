@@ -15,6 +15,7 @@ import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 
 from src.core.chart_theme import ggplot_hue, save_figure
+from src.core.lexicon import Lexicon
 from src.core.stopword_policy import is_chd_visual_content_term
 
 
@@ -98,7 +99,12 @@ def _tree_depth(node: Optional[_TreeNode]) -> int:
     return 1 + max((_tree_depth(child) for child in node.children or []), default=0)
 
 
-def _filter_profile_rows(rows: Iterable[ProfileRow], *, limit: int) -> tuple[List[str], int, int]:
+def _filter_profile_rows(
+    rows: Iterable[ProfileRow],
+    *,
+    limit: int,
+    lexicon: Optional[Lexicon] = None,
+) -> tuple[List[str], int, int]:
     visible: List[str] = []
     removed = 0
     hidden = 0
@@ -110,7 +116,7 @@ def _filter_profile_rows(rows: Iterable[ProfileRow], *, limit: int) -> tuple[Lis
         word = str(item[0] or "").strip()
         if not word:
             continue
-        if not is_chd_visual_content_term(word):
+        if not is_chd_visual_content_term(word, lexicon=lexicon):
             removed += 1
             continue
         if word.lower() in seen:
@@ -159,6 +165,7 @@ def render_chd_dendrogram(
     layout_path: Path,
     newick: Optional[str] = None,
     max_terms_per_class: int = 16,
+    lexicon: Optional[Lexicon] = None,
 ) -> Path:
     """Render a readable CHD dendrogram and write layout diagnostics."""
     output_path = Path(output_path)
@@ -210,6 +217,7 @@ def render_chd_dendrogram(
         visible_terms, removed, hidden_terms_count = _filter_profile_rows(
             profiles.get(cid, []),
             limit=max_terms_per_class,
+            lexicon=lexicon,
         )
         filtered_removed += removed
 
