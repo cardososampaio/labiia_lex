@@ -79,11 +79,14 @@ def test_official_dictionary_keeps_content_terms_active(
 
 
 def test_official_dictionary_file_has_no_blank_lines() -> None:
-    """O arquivo oficial nao tem linhas vazias; o carregador ignora, mas travar
-    evita a reintroducao do formato com CRLF/linhas em branco."""
+    """O arquivo oficial nao tem linhas vazias.
+
+    O terminador de linha depende do `core.autocrlf` da maquina (o blob no Git
+    esta em LF, igual ao original do IRaMuTeQ; o checkout no Windows vira CRLF,
+    como os demais dicionarios do repositorio). O que importa para o carregador
+    e nao haver linhas em branco e a contagem bater.
+    """
     path = resolve_lexicon_path("pt")
-    raw = Path(path).read_bytes()
-    assert b"\r\n" not in raw
-    text = raw.decode("utf-8")
+    text = Path(path).read_text(encoding="utf-8")
     assert "\n\n" not in text
     assert text.count("\n") == 142622
