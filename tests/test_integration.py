@@ -9,10 +9,25 @@ from src.core.r_runtime import RRuntimeResolver
 
 
 # Marcar testes que precisam de R
+def _r_available():
+    try:
+        RRuntimeResolver().resolve()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 needs_r = pytest.mark.skipif(
-    RRuntimeResolver().resolve() is None,
+    not _r_available(),
     reason="R/Rscript nao disponivel neste ambiente"
 )
+
+
+def test_missing_r_remains_a_conditional_skip(monkeypatch):
+    def missing_runtime(_self):
+        raise FileNotFoundError("Rscript ausente")
+    monkeypatch.setattr(RRuntimeResolver, "resolve", missing_runtime)
+    assert _r_available() is False
 
 
 @pytest.fixture
