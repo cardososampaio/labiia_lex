@@ -115,6 +115,7 @@ def test_repair_fused_token_needs_reference_for_legal_onsets(
         "negócio",
         "narrativas",
         "nacional",
+        "nativamente",
         "necessário",
         "núcleo",
         "nature",
@@ -290,3 +291,106 @@ def test_chd_visual_gate_rejects_lexicon_backed_fused_artifacts(
         assert is_chd_visual_content_term(artifact, lexicon=pt_lexicon) is False
     for legit in ("governo", "noite", "niterói"):
         assert is_chd_visual_content_term(legit, lexicon=pt_lexicon) is True
+
+
+def test_repair_numeric_prefixes_in_legacy_corpus(pt_lexicon: Lexicon) -> None:
+    for artifact, expected in (("n23", "23"), ("n1h", "1h"), ("n06", "06"), ("N1h", "1h")):
+        assert pt_lexicon.repair_fused_token(artifact) == expected
+    text, count = pt_lexicon.repair_fused_n_prefix("reunião n23 maio n1h n06 normal 23 1h")
+    assert text == "reunião 23 maio 1h 06 normal 23 1h"
+    assert count == 3
+
+
+@pytest.mark.parametrize("language,words,stops", [
+    ("en", "nature native name nparticipation n23", "the and with"),
+    ("es", "naciones nacional naturaleza ncultura n23", "la del para"),
+])
+def test_repair_is_portuguese_only(language: str, words: str, stops: str) -> None:
+    from src.core.stopword_policy import is_chd_visual_content_term, is_visual_content_term
+
+    lexicon = Lexicon()
+    assert lexicon.load(resolve_lexicon_path(language)) > 0
+    assert lexicon.repair_fused_n_prefix(words) == (words, 0)
+    for word in words.split():
+        assert lexicon.repair_fused_token(word) is None
+    for word in words.split()[:2]:
+        assert is_chd_visual_content_term(word, lexicon=lexicon, language=language)
+    for stop in stops.split():
+        assert not is_visual_content_term(stop, lexicon=lexicon, language=language)
+
+
+def test_general_visual_gate_uses_conservative_repair(pt_lexicon: Lexicon) -> None:
+    from src.core.stopword_policy import is_visual_content_term
+
+    for artifact in ("nrafael", "npalestrante", "nfabricio"):
+        assert not is_visual_content_term(artifact, lexicon=pt_lexicon)
+    # The broader gate does not inherit CHD's blanket nao-prefix rule.
+    assert is_visual_content_term("naoexperimental", lexicon=pt_lexicon)
+    assert is_visual_content_term("nativamente", lexicon=pt_lexicon)
+
+
+def test_enhanced_dendrogram_receives_corpus_lexicon(pt_lexicon: Lexicon, tmp_path: Path) -> None:
+    import json
+    from types import SimpleNamespace
+    from src.analysis.chd_reinert import CHDAnalysis
+
+    analysis = CHDAnalysis(SimpleNamespace(lexicon=pt_lexicon), tmp_path)
+    profiles = {
+        1: [("nrafael", 20.0, 3, 100.0, "+"), ("governo", 10.0, 3, 100.0, "+")],
+        2: [("nfabricio", 20.0, 3, 100.0, "+"), ("tecnologia", 10.0, 3, 100.0, "+")],
+    }
+    assert analysis._generate_enhanced_dendrogram(profiles, {1: 3, 2: 3}, {}) is not None
+    layout = json.loads((tmp_path / "chd_dendrogram_layout.json").read_text(encoding="utf-8"))
+    serialized = json.dumps(layout)
+    assert "nrafael" not in serialized and "nfabricio" not in serialized
+    assert "governo" in serialized and "tecnologia" in serialized
+
+
+def test_contextual_visual_helpers_receive_lexicon(pt_lexicon: Lexicon) -> None:
+    from types import SimpleNamespace
+    from src.analysis._extras_common import tokenize_text
+    from src.analysis.similarity import SimilarityAnalysis
+    from src.analysis.thematic_chd_analysis import ThematicCHDAnalysis
+
+    corpus = SimpleNamespace(lexicon=pt_lexicon)
+    assert tokenize_text("governo nrafael nfabricio", remove_stopwords=True, corpus=corpus) == ["governo"]
+    stops = ThematicCHDAnalysis._build_stopword_list(["governo nrafael"], "pt", lexicon=pt_lexicon)
+    assert stops == ["nrafael"]
+    config = SimilarityAnalysis.sanitize_params({"selected_words": ["governo", "nrafael"]}, lexicon=pt_lexicon)
+    assert config["selected_words"] == ["governo"]
+
+
+def test_similitude_binary_matrix_filters_legacy_artifacts(pt_lexicon: Lexicon) -> None:
+    from src.core.corpus import Corpus
+    from src.analysis.similitude.matrix import build_binary_matrix
+
+    corpus = Corpus(lexicon=pt_lexicon)
+    corpus.connect(":memory:")
+    try:
+        uci = corpus.add_uci("**** *doc_1")
+        corpus.add_uce(uci.ident, 0, "governo nrafael")
+        vocabulary = ["governo", "nrafael"]
+        matrix, _ = build_binary_matrix(corpus, vocabulary, {word: i for i, word in enumerate(vocabulary)}, use_lemmas=False)
+        assert matrix.toarray().tolist() == [[1, 0]]
+    finally:
+        corpus.close()
+
+
+def test_afc_exports_filter_artifacts_without_changing_raw_profiles(pt_lexicon: Lexicon, tmp_path: Path, monkeypatch) -> None:
+    import csv
+    from types import SimpleNamespace
+    from src.analysis.chd_reinert import CHDAnalysis
+
+    analysis = CHDAnalysis(SimpleNamespace(lexicon=pt_lexicon), tmp_path)
+    profiles = {1: [("nrafael", 20.0, 3, 100.0, "+"), ("governo", 10.0, 3, 100.0, "+")],
+                2: [("nfabricio", 20.0, 3, 100.0, "+"), ("tecnologia", 10.0, 3, 100.0, "+")]}
+    monkeypatch.setattr(analysis, "_execute_script", lambda *args, **kwargs: None)
+    analysis._run_post_chd_afc(profiles, {})
+    for filename, delimiter, expected in (
+        ("chd_profile_matrix.csv", ";", [["governo", "3", "0"], ["tecnologia", "0", "3"]]),
+        ("chd_profile_chi2.csv", ",", [["governo", "10.0", "0.0"], ["tecnologia", "0.0", "10.0"]]),
+    ):
+        with (tmp_path / filename).open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.reader(stream, delimiter=delimiter))
+        assert rows[1:] == expected
+    assert profiles[1][0][0] == "nrafael" and profiles[2][0][0] == "nfabricio"

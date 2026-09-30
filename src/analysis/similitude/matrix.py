@@ -29,12 +29,12 @@ import logging
 log = logging.getLogger(__name__)
 
 
-def _is_valid_term(token: str) -> bool:
+def _is_valid_term(token: str, *, lexicon=None) -> bool:
     """Apply the same token validity rule used by TextProcessor."""
     from ...core.text_processor import TextProcessor
 
     normalized = str(token or "").strip().lower()
-    return TextProcessor._is_valid_term(normalized)
+    return TextProcessor._is_valid_term(normalized, lexicon=lexicon)
 
 
 # ---------------------------------------------------------------------------
@@ -289,7 +289,7 @@ def build_binary_matrix(
                 if forme is not None and getattr(forme, "lem", None):
                     token = str(forme.lem).strip().lower()
 
-            if not _is_valid_term(token):
+            if not _is_valid_term(token, lexicon=getattr(corpus, "lexicon", None)):
                 continue
 
             idx = word_to_idx.get(token)
@@ -531,7 +531,7 @@ def build_eligible_vocabulary(
         prefer_portuguese_br=not is_strict,
         language=language,
     )
-    vocabulary = [word for word in processor.vocabulary if _is_valid_term(word)]
+    vocabulary = [word for word in processor.vocabulary if _is_valid_term(word, lexicon=getattr(corpus, "lexicon", None))]
 
     effective_max = int(max_terms or 0)
     if effective_max > 0 and len(vocabulary) > effective_max:
@@ -609,7 +609,7 @@ def build_similitude_matrix(
     word_to_idx = dict(processor._word_to_idx)
 
     # Safety: remove any remaining punctuation-only or single-char tokens
-    clean_vocab = [w for w in vocabulary if _is_valid_term(w)]
+    clean_vocab = [w for w in vocabulary if _is_valid_term(w, lexicon=getattr(corpus, "lexicon", None))]
     if len(clean_vocab) < len(vocabulary):
         log.info(
             f"Removed {len(vocabulary) - len(clean_vocab)} non-word tokens from vocabulary"
@@ -746,7 +746,7 @@ def _audit_dropped_tokens(
         lemma = str(getattr(entry, "lem", token) or token).strip().lower()
 
         reason = ""
-        if not _is_valid_term(token):
+        if not _is_valid_term(token, lexicon=getattr(corpus, "lexicon", None)):
             reason = "invalid_token"
         elif freq < int(min_freq):
             reason = "below_min_freq"

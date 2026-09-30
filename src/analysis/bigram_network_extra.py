@@ -69,7 +69,7 @@ class BigramNetworkExtraAnalysis:
 
         bigram_counter: Counter[Tuple[str, str]] = Counter()
         for record in records:
-            tokens = tokenize_text(record.text, remove_stopwords=True)
+            tokens = tokenize_text(record.text, remove_stopwords=True, corpus=self.corpus)
             if len(tokens) < 2:
                 continue
             for first, second in zip(tokens, tokens[1:]):

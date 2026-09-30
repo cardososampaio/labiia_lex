@@ -206,7 +206,7 @@ class SimilarityAnalysis:
 
     def _run_inner(self, params: Optional[Dict[str, Any]] = None) -> SimilarityResult:
         """Executa analise de similaridade."""
-        config = self.sanitize_params(params)
+        config = self.sanitize_params(params, lexicon=getattr(self.corpus, "lexicon", None))
 
         # --- New engine bridge ---
         use_new = config.get("use_new_engine", True)
@@ -473,7 +473,7 @@ class SimilarityAnalysis:
         return GRAPH_LAYOUTS
 
     @classmethod
-    def sanitize_params(cls, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def sanitize_params(cls, params: Optional[Dict[str, Any]] = None, *, lexicon=None) -> Dict[str, Any]:
         """Normalize/sanitize params and apply strict IRaMuTeQ profile by default."""
         incoming = dict(params or {})
 
@@ -553,7 +553,7 @@ class SimilarityAnalysis:
         config.setdefault("analysis_mode", "strict" if strict else "legacy")
         config.setdefault("parity_profile", "official_0_8a7" if strict else "default")
         config.setdefault("render_profile", "native")
-        selected_words = cls._sanitize_selected_words(config.get("selected_words"))
+        selected_words = cls._sanitize_selected_words(config.get("selected_words"), lexicon=lexicon)
         config["selected_words"] = selected_words
         config["selected_words_explicit"] = bool(selected_words)
         effective_mode = config.get("analysis_mode", "strict")
@@ -637,7 +637,7 @@ class SimilarityAnalysis:
         )
 
     @staticmethod
-    def _sanitize_selected_words(value: Any) -> List[str]:
+    def _sanitize_selected_words(value: Any, *, lexicon=None) -> List[str]:
         """Keep only displayable content terms from manual similitude selection."""
         if isinstance(value, (str, bytes)):
             raw_items = [value]
@@ -652,7 +652,7 @@ class SimilarityAnalysis:
             token = str(item or "").strip().lower()
             if not token or token in seen:
                 continue
-            if not is_visual_content_term(token):
+            if not is_visual_content_term(token, lexicon=lexicon):
                 continue
             seen.add(token)
             selected.append(token)

@@ -28,6 +28,7 @@ from src.core.chart_theme import (
 )
 
 from src.core.corpus import Corpus
+from src.core.lexicon import Lexicon
 from src.core.language_profile import get_corpus_language
 from src.core.stopword_policy import corpus_language_scope, is_visual_content_term
 from src.analysis.semantic_contracts import (
@@ -71,7 +72,7 @@ class ThematicCHDAnalysis:
     """Orquestrador do cruzamento de CHD e LDA."""
 
     @staticmethod
-    def _build_stopword_list(texts: List[str], language: str) -> List[str]:
+    def _build_stopword_list(texts: List[str], language: str, *, lexicon: Optional[Lexicon] = None) -> List[str]:
         """Palavras a excluir do vocabulario LDA, conforme o idioma do corpus.
 
         O CountVectorizer aceita apenas uma lista fixa, entao os tokens do
@@ -85,7 +86,7 @@ class ThematicCHDAnalysis:
             tokens.update(re.findall(r"[^\W\d_]+(?:[_-][^\W\d_]+)*", str(text or "").lower()))
 
         with corpus_language_scope(language):
-            return sorted(tok for tok in tokens if not is_visual_content_term(tok))
+            return sorted(tok for tok in tokens if not is_visual_content_term(tok, lexicon=lexicon))
 
     def run(self, corpus: Corpus, output_dir: Path, params: ThematicCHDParams) -> ThematicCHDResult:
         corpus_language = get_corpus_language(corpus)
@@ -151,7 +152,7 @@ class ThematicCHDAnalysis:
             vectorizer = CountVectorizer(
                 min_df=params.min_freq,
                 max_features=params.max_features if params.max_features > 0 else None,
-                stop_words=self._build_stopword_list(all_texts, corpus_language),
+                stop_words=self._build_stopword_list(all_texts, corpus_language, lexicon=getattr(corpus, "lexicon", None)),
             )
             dtm = vectorizer.fit_transform(all_texts)
             vocabulary = vectorizer.get_feature_names_out().tolist()

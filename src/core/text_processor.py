@@ -74,9 +74,9 @@ class TextProcessor:
         self._doc_to_idx: Dict[int, int] = {}
 
     @staticmethod
-    def _is_valid_term(word: str) -> bool:
+    def _is_valid_term(word: str, *, lexicon: Optional[Lexicon] = None) -> bool:
         """Safety filter shared with the similitude engine."""
-        return is_visual_content_term(word)
+        return is_visual_content_term(word, lexicon=lexicon)
 
     # -------------------------------------------------------------------------
     # Document-Term Matrix

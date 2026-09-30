@@ -75,7 +75,7 @@ class WordfishExtraAnalysis:
         doc_counts: List[Counter[str]] = []
         total_counter: Counter[str] = Counter()
         for record in records:
-            tokens = tokenize_text(record.text, remove_stopwords=True)
+            tokens = tokenize_text(record.text, remove_stopwords=True, corpus=self.corpus)
             counter = Counter(tokens)
             doc_counts.append(counter)
             total_counter.update(counter)

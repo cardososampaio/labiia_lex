@@ -2346,6 +2346,7 @@ class CHDAnalysis:
                 layout_path=layout_path,
                 newick=self._build_newick_from_profiles(profiles),
                 max_terms_per_class=max(8, min(30, int(params.get("nb_words", 18) or 18))),
+                lexicon=getattr(self.corpus, "lexicon", None),
             )
             if result_path.exists():
                 self._logger.info("Enhanced dendrogram generated (python): %s", result_path)
@@ -2725,7 +2726,7 @@ class CHDAnalysis:
             for item in profiles.get(cid, []):
                 if len(item) >= 3:
                      word = str(item[0] or "").strip()
-                     if not word or not is_chd_visual_content_term(word):
+                     if not word or not is_chd_visual_content_term(word, lexicon=getattr(self.corpus, "lexicon", None)):
                          continue
                      chi = float(item[1])
                      freq = int(item[2])

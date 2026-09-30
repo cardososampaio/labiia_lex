@@ -126,7 +126,7 @@ class XRayExtraAnalysis:
     def _infer_default_patterns(records) -> List[str]:
         counter: Counter[str] = Counter()
         for record in records:
-            counter.update(tokenize_text(record.text, remove_stopwords=True))
+            counter.update(tokenize_text(record.text, remove_stopwords=True, corpus=self.corpus))
         return [word for word, _freq in counter.most_common(2)]
 
     @staticmethod

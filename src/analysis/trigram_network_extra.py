@@ -85,7 +85,7 @@ class TrigramNetworkExtraAnalysis:
         bigram_counter: Counter[Tuple[str, str]] = Counter()
 
         for record in records:
-            tokens = tokenize_text(record.text, remove_stopwords=True)
+            tokens = tokenize_text(record.text, remove_stopwords=True, corpus=self.corpus)
             # bigramas (para exportação conjunta)
             if len(tokens) >= 2:
                 for w1, w2 in zip(tokens, tokens[1:]):

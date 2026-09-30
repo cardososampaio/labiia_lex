@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Optional, Set, Tuple
 
 from ..utils.paths import PathManager
-from .language_profile import normalize_language
+from .language_profile import LEXICON_STEM_TO_LANGUAGE, normalize_language
 
 
 # Mirrors IRaMuTeQ's configuration/key.cfg behavior (1=active, 2=supplementary).
@@ -794,15 +794,19 @@ class Lexicon:
         ``nrafael`` -> ``rafael`` while ``novo``, ``niterói``, ``nativamente``
         and the English ``native`` stay untouched.
         """
+        if LEXICON_STEM_TO_LANGUAGE.get(self._language_key, "pt") != "pt":
+            return None
         base = str(token or "").strip()
         if not base or base[0] not in FUSED_N_PREFIX_LETTERS:
             return None
         remainder = base[1:]
+        if self._is_known_form(base):
+            return None
+        if remainder[:1].isdigit():
+            return remainder
         folded = _fold_token(base)
         short_known = _fold_token(remainder) in FUSED_N_SHORT_REMAINDERS
         if not short_known and len(remainder) < FUSED_N_MIN_REMAINDER:
-            return None
-        if self._is_known_form(base):
             return None
         if not self._is_known_remainder(remainder):
             return None

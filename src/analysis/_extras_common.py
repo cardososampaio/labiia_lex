@@ -10,6 +10,7 @@ from functools import lru_cache
 from typing import Dict, Iterable, Iterator, List, Optional, Tuple
 
 from ..core.corpus import Corpus
+from ..core.language_profile import get_corpus_language
 from ..core.lexicon import build_portuguese_stopwords_from_lexicon
 from ..core.stopword_policy import is_visual_content_term
 
@@ -52,15 +53,19 @@ class UciRecord:
     raw_etoiles: List[str]
 
 
-def tokenize_text(text: str, remove_stopwords: bool = False) -> List[str]:
+def tokenize_text(text: str, remove_stopwords: bool = False, *, corpus: Optional[Corpus] = None) -> List[str]:
     """Tokenize text using alphabetical tokens with accent support."""
     tokens = [token.lower() for token in TOKEN_PATTERN.findall(text or "")]
     if not remove_stopwords:
         return tokens
     stopwords = _common_stopwords()
+    lexicon = getattr(corpus, "lexicon", None)
+    language = get_corpus_language(corpus) if corpus is not None else None
     return [
         token for token in tokens
-        if token not in stopwords and is_visual_content_term(token)
+        if token not in stopwords and is_visual_content_term(
+            token, lexicon=lexicon, language=language,
+        )
     ]
 
 

@@ -350,6 +350,8 @@ def is_visual_content_term(
     }
     if folded in visual_stops or normalized in visual_stops:
         return False
+    if language == "pt" and lexicon is not None and lexicon.repair_fused_token(normalized) is not None:
+        return False
 
     parts = _visual_parts(normalized)
     if len(parts) >= 2:
@@ -402,10 +404,5 @@ def is_chd_visual_content_term(
             suffix in default_stopwords(canonical_language)
             or suffix in CHD_N_PREFIX_ARTIFACT_SUFFIXES
         ):
-            return False
-        # Artifacts from escaped line breaks ("Rafael\nPalestrante" ->
-        # "npalestrante"): the lexicon proves the remainder is a real word and
-        # the fused form is not.
-        if lexicon is not None and lexicon.repair_fused_token(normalized) is not None:
             return False
     return True
