@@ -1,6 +1,26 @@
 from pathlib import Path
 
 
+def test_r_launchers_drop_unsupported_unix_locale_on_windows(monkeypatch, tmp_path):
+    from src.core import r_runtime
+    from src.core.r_executor import RExecutor
+    from src.visualization.r_integration.r_bridge import RBridge
+
+    monkeypatch.setattr(r_runtime.sys, "platform", "win32")
+    for key in ("LANG", "LC_ALL", "LC_CTYPE"):
+        monkeypatch.setenv(key, "C.UTF-8")
+    monkeypatch.setenv("LC_TIME", "Portuguese_Brazil.utf8")
+    monkeypatch.setenv("LEXIANALYST_R_LIBS_USER", str(tmp_path))
+    for cls in (RExecutor, RBridge):
+        launcher = cls.__new__(cls)
+        launcher._r_runtime_info = None
+        launcher._r_executable = "Rscript.exe"
+        env = launcher._build_r_env()
+        assert all(key not in env for key in ("LANG", "LC_ALL", "LC_CTYPE"))
+        assert env["LC_TIME"] == "Portuguese_Brazil.utf8"
+    assert r_runtime.os.environ["LANG"] == "C.UTF-8"
+
+
 def test_resolver_selects_newest_compatible_r():
     from src.core.r_runtime import RCandidate, RRuntimeResolver
 

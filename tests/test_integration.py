@@ -4,16 +4,34 @@ Testes de integracao end-to-end.
 Testa fluxos completos: importar -> processar -> analisar.
 """
 import pytest
-import tempfile
-import os
 from pathlib import Path
+from src.core.r_runtime import RRuntimeResolver
 
 
 # Marcar testes que precisam de R
 needs_r = pytest.mark.skipif(
-    not os.environ.get('R_HOME'),
-    reason="R nao disponivel neste ambiente"
+    RRuntimeResolver().resolve() is None,
+    reason="R/Rscript nao disponivel neste ambiente"
 )
+
+
+@pytest.fixture
+def analysis_corpus(tmp_path):
+    from src.core.corpus import Corpus
+    from src.core.corpus_builder import build_corpus_from_text
+    from src.core.lexicon import Lexicon, resolve_lexicon_path
+
+    lexicon = Lexicon(strict_mode=True)
+    lexicon.load(resolve_lexicon_path("pt"))
+    corpus = Corpus({"ucemethod": 1, "ucesize": 20, "expressions": 0}, lexicon=lexicon)
+    corpus.connect(tmp_path / "corpus.db")
+    text = (Path(__file__).parent / "fixtures" / "exemplo.txt").read_text(encoding="utf-8")
+    # Copies keep forms above CHD's frequency cutoff and classes non-degenerate.
+    build_corpus_from_text(corpus, "\n".join([text] * 8), True)
+    try:
+        yield corpus
+    finally:
+        corpus.close()
 
 
 class TestImportWorkflow:
@@ -136,40 +154,25 @@ class TestAnalysisWorkflow:
         assert stats is not None
     
     @needs_r
-    def test_chd_analysis_with_r(self):
+    def test_chd_analysis_with_r(self, analysis_corpus, tmp_path):
         """Executa analise CHD (requer R)."""
-        from src.core.corpus import Corpus
         from src.analysis import CHDAnalysis
-        
-        fixture_path = Path(__file__).parent / "fixtures" / "exemplo.txt"
-        if not fixture_path.exists():
-            pytest.skip("Arquivo de fixture nao encontrado")
-        
-        corpus = Corpus()
-        corpus.add_uci("**** *var1")
-        for word in ["politica", "publica", "educacao", "saude"]:
-            corpus.add_word(word)
-        
-        analysis = CHDAnalysis(corpus)
-        result = analysis.run(n_classes=3)
+        analysis = CHDAnalysis(analysis_corpus, tmp_path / "chd")
+        result = analysis.run({"nb_classes": 5, "nbcl_p1": 10, "min_freq": 1, "svd_method": "svdR", "use_ported_reinert": False})
         
         assert result is not None
+        assert result.n_classes >= 2
+        assert (tmp_path / "chd" / "n1.csv").is_file()
     
     @needs_r
-    def test_similarity_analysis_with_r(self):
+    def test_similarity_analysis_with_r(self, analysis_corpus, tmp_path):
         """Executa analise de similaridade (requer R)."""
-        from src.core.corpus import Corpus
         from src.analysis import SimilarityAnalysis
-        
-        corpus = Corpus()
-        corpus.add_uci("**** *var1")
-        for word in ["politica", "publica", "educacao", "saude"]:
-            corpus.add_word(word)
-        
-        analysis = SimilarityAnalysis(corpus)
-        result = analysis.run(min_freq=1)
+        analysis = SimilarityAnalysis(analysis_corpus, tmp_path / "similarity")
+        result = analysis.run({"min_freq": 1, "use_new_engine": True, "renderer_backend": "iramuteq_r"})
         
         assert result is not None
+        assert Path(result.graph_path).is_file()
 
 
 class TestFullPipeline:

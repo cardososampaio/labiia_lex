@@ -66,25 +66,32 @@ def test_reference_fixtures_present_and_canonical():
     not os.environ.get("LABIIA_CHD_PARITY_CORPUS"),
     reason="defina LABIIA_CHD_PARITY_CORPUS com o corpus de referência (.txt)",
 )
-def test_chd_afc_parity_with_reference(tmp_path):
+def test_chd_afc_parity_with_reference(tmp_path, request):
     """End-to-end: a CHD nativa deve reproduzir a AFC de Perfis densa de referência."""
-    from src.core.corpus import Corpus
+    from src.core.corpus_builder import CorpusBuilder
+    from src.core.lexicon import Lexicon, resolve_lexicon_path
     from src.analysis.chd_reinert import CHDAnalysis
 
     corpus_path = Path(os.environ["LABIIA_CHD_PARITY_CORPUS"])
     assert corpus_path.exists(), f"corpus não encontrado: {corpus_path}"
 
-    corpus = Corpus.from_text_file(corpus_path) if hasattr(Corpus, "from_text_file") else Corpus(corpus_path)
+    lexicon = Lexicon(strict_mode=True)
+    assert lexicon.load(resolve_lexicon_path("pt")) > 0
+    built = CorpusBuilder(lexicon=lexicon).build(corpus_path.read_text(encoding="utf-8-sig"))
+    request.addfinalizer(built.close)
+    corpus = built.corpus
 
     analysis = CHDAnalysis(corpus, tmp_path)
     result = analysis.run(
         {
             "analysis_mode": "strict",
-            "nb_classes": 5,
+            "nb_classes": 10,
+            "nbcl_p1": 10,
             "classif_mode": 1,
             "min_freq": 2,
             "max_actives": 20000,
             "svd_method": "irlba",
+            "use_ported_reinert": False,
         }
     )
 

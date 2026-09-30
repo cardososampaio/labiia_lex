@@ -19,6 +19,16 @@ from ..utils.subprocess_utils import no_console_kwargs
 MIN_R_VERSION = "4.0.0"
 
 
+def build_r_environment() -> Dict[str, str]:
+    """Let Windows choose its native locale when a Unix C.UTF-8 is inherited."""
+    env = os.environ.copy()
+    if sys.platform == "win32":
+        for key in list(env):
+            if (key == "LANG" or key.startswith("LC_")) and env[key].lower() in {"c.utf-8", "c.utf8"}:
+                env.pop(key)
+    return env
+
+
 @dataclass(frozen=True)
 class RCandidate:
     path: Path

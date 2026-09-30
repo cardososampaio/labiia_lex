@@ -21,7 +21,7 @@ from typing import Optional, List, Dict, Tuple, Any
 from ...utils.logger import get_logger
 from ...utils.subprocess_utils import no_console_kwargs
 from ...core.version import APP_NAME
-from ...core.r_runtime import RRuntimeInfo, RRuntimeResolver, resolve_versioned_r_libs_user
+from ...core.r_runtime import RRuntimeInfo, RRuntimeResolver, build_r_environment, resolve_versioned_r_libs_user
 
 logger = get_logger('r_bridge')
 
@@ -135,7 +135,7 @@ class RBridge:
 
         Uses installer-managed library when available, so runtime remains deterministic.
         """
-        env = os.environ.copy()
+        env = build_r_environment()
 
         forced_lib = env.get("LEXIANALYST_R_LIBS_USER", "").strip()
         if not forced_lib:

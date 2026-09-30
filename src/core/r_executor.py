@@ -15,7 +15,7 @@ from ..utils.paths import PathManager
 from ..utils.subprocess_utils import no_console_kwargs
 from .version import APP_NAME
 from .r_exit_policy import classify_r_exit
-from .r_runtime import RRuntimeInfo, RRuntimeResolver, resolve_versioned_r_libs_user
+from .r_runtime import RRuntimeInfo, RRuntimeResolver, build_r_environment, resolve_versioned_r_libs_user
 
 
 @dataclass
@@ -86,7 +86,7 @@ class RExecutor:
         """
         Build subprocess environment for R execution.
         """
-        env = os.environ.copy()
+        env = build_r_environment()
         # Compatibilidade com instâncias criadas via __new__ em testes.
         r_libs_user = str(getattr(self, "_r_libs_user", "") or "").strip()
         if r_libs_user:
