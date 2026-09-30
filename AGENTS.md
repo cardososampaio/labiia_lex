@@ -9,7 +9,7 @@ Esse caminho e legado e nao deve receber mudancas da 1.0.9.
 
 ## Produto
 
-LabiiaLex 1.10.x e uma aplicacao Windows em Python + R + CustomTkinter para
+LabiiaLex 1.20.1 e uma aplicacao Windows em Python + R + CustomTkinter para
 analise textual computacional. O foco atual e estabilidade: importacao rapida,
 preparacao opcional do corpus, CHD, similitude, LDA, YAKE, redes, mapa
 tematico, sentimentos, bigramas, trigramas e fluxos de matriz.
@@ -82,9 +82,9 @@ git lfs pull
 
 $env:PYTHONPATH=(Get-Location).Path
 
-py -3 -m pytest -q tests
-py -3 -m py_compile main.py src\ui\main_window.py
-py -3 main.py --self-test --json-out tmp_self_test_agents.json
+venv\Scripts\python.exe -m pytest -q tests
+venv\Scripts\python.exe -m py_compile main.py src\ui\main_window.py
+venv\Scripts\python.exe main.py --self-test --json-out tmp_self_test_agents.json
 ```
 
 ## Verificacao antes de finalizar
@@ -102,100 +102,106 @@ codigo ativo, spec, README ou ajuda publica nao sao aceitaveis.
 
 ## Pendencias registradas em 2026-09-30
 
-Notas deixadas pelo agente que corrigiu o artefato "n" colado, ampliou as
-stopwords em portugues e adotou o `lexique_pt` oficial (commits `60cda6a`,
-`67b54e7`, `ab04d62` na `main`). Nada aqui foi executado; e fila de trabalho
-para o proximo agente.
+Revisao iniciada em `a90d257`, main, VERSION 1.20.1, com Python 3.13.15 do
+`venv`. Evidencias e limitacoes em `docs/reviews/2026-09-30-normalizacao.md`.
+Resultados privados e scripts de reproducao em `tmp_review_normalizacao/`
+(ignorada pelo Git). Nao versionar corpus pessoal ou estes artefatos.
 
-### 1. Problemas conhecidos (nao corrigidos)
+### Resolvido / verificado nesta revisao
 
-1.1. `n23`, `n1h`, `n06` remanescentes em corpora antigos.
-`src/core/text_codec.py` corrige esses casos quando a barra invertida ainda
-existe no arquivo. `Lexicon.repair_fused_token` **nao** trata numeros, entao um
-corpus que ja perdeu a barra mantem `n23` e `n1h`. Impacto medido no
-`skill/corpus/outputs/chd/prepared_corpus.json`: 1 ocorrencia de `n23` e 2 de
-`n1h` continuam la. Sugestao: estender o reparo para `n` + digito (descartando
-o `n`) ou filtrar esses tokens na importacao, sempre com teste.
+- **1.1 — prefixos numericos:** `src/core/lexicon.py:805` repara `n23`, `n1h`,
+  `n06`, inclusive sem barra invertida. Testes em
+  `tests/test_fused_n_artifacts.py:296`. No JSON antigo, 1 `n23` e 2 `n1h`
+  passaram a zero em uma copia; o artefato original foi preservado.
+- **1.2 — dendrograma:** `src/analysis/chd_reinert.py:2349` passa o lexico ao
+  renderizador. Teste de layout verifica ausencia de `nrafael`/`nfabricio`.
+- **1.3 — AFC:** o vocabulario em `src/analysis/chd_reinert.py:2729` agora
+  explicita o lexico. Nao havia vazamento nesse fluxo: a selecao previa em
+  `src/analysis/chd_reinert.py:2930` ja filtrava os perfis com lexico. O teste
+  de exportacao confirma termos/frequencias/chi2 e preservacao dos perfis brutos.
+- **1.4 — gates contextuais:** lexico propagado por
+  `src/analysis/_extras_common.py:56` (bigramas, trigramas, Wordfish e XRay),
+  `src/analysis/similarity.py:475`, `src/analysis/thematic_chd_analysis.py:75`,
+  `src/core/text_processor.py:77` e seus callers em
+  `src/analysis/similitude/matrix.py:292`. Defaults das APIs estaticas preservados.
+  O gate geral em `src/core/stopword_policy.py:353` rejeita apenas reparos
+  comprovados pelo lexico; a regra ampla de onset/nao permanece especifica da CHD.
+- **2.2 — skips:** baseline real `1173 passed, 4 skipped`, nao 3. Dois skips de
+  `tests/test_integration.py` dependiam de R_HOME e ocultavam chamadas de API
+  obsoletas. Agora usam RRuntimeResolver, corpus/SQLite em tmp_path, output_dir
+  e parametros atuais; CHD nativa exige fallback Python desativado. O teste Tk
+  passou isolado (2 passed). Suite final: 1186 passed, 2 skipped (referencia
+  ausente e teste Tk em :108); motivos e variacao entre execucoes no relatorio.
+- **2.4 — idiomas:** testes novos provaram que o reparo antigo tambem agia em
+  ingles/espanhol. Corrigida a guarda em `src/core/lexicon.py:797`; `nature`,
+  `native`, `name`, `naciones` e stopwords es/en cobertos em
+  `tests/test_fused_n_artifacts.py:304`.
+- **2.5 — desempenho:** 1 milhao de caracteres em 0,164 s; 10 milhoes em
+  1,241 s (corpus preparado repetido; nao e medicao de importacao completa).
+- **2.6 — dicionario:** confirmadas 478 formas novas ativas / 30 novas
+  suplementares no dicionario inteiro. No corpus preparado real: 54 tipos /
+  301 ocorrencias passam a ativos; 6 tipos / 44 ocorrencias a suplementares
+  por lookup. CHD nativa pareada, mesma entrada corrigida e parametros: 649
+  UCEs, 6 classes, ARI=1; zero atribuicoes distintas apos alinhar rotulos.
+  formes.csv: 1083 linhas nos dois, 1 gramatica alterada, frequencias identicas.
+  chistable.csv: 1051 -> 1047 linhas (3 novas, 7 removidas); chi2 dos termos
+  comuns identicos apos alinhamento. Nao confundir esses recortes de vocabulario.
+- **Novo achado — locale R:** `C.UTF-8` herdado causa falha na leitura de
+  scripts UTF-8 pelo R Windows; scripts nao estavam corrompidos. Helper em
+  `src/core/r_runtime.py:22`, usado por `src/core/r_executor.py:89` e
+  `src/visualization/r_integration/r_bridge.py:138`, remove apenas esse locale
+  Unix incompatível do ambiente filho Windows. Variaveis globais e outros
+  locales preservados; teste em `tests/test_r_runtime.py:4`.
+- **Teste de referencia preparado:** `tests/test_chd_afc_parity_reference.py:80`
+  agora usa CorpusBuilder/lexico/fechamento de SQLite e parametros do README;
+  impede fallback portado. Execucao de paridade continua pendente do TXT original.
 
-1.2. `render_chd_dendrogram` sem `lexicon` em um dos call sites.
-`src/analysis/chd_reinert.py:2342` (dendrograma aprimorado em Python) chama a
-funcao sem `lexicon=`, enquanto `src/analysis/reinert/engine.py:890` ja passa.
-Consequencia: o dendrograma aprimorado pode exibir termos n-colados em corpora
-antigos mesmo com o gate corrigido nas outras saidas. Basta alinhar o call site.
+### Ainda pendente / nao reproduzido
 
-1.3. `is_chd_visual_content_term` sem `lexicon` em `chd_reinert.py:2728`.
-Esse ponto monta o vocabulario do AFC e ainda usa o gate sem lexico, aceitando
-`nrafael`/`nfabricio` como conteudo. Verificar o contexto antes de mudar: essa
-lista tambem alimenta exportacao de dados, e nao apenas o grafico.
+- **1.5 — cleantext sob pressao:** clean-text 0.7.1 / emoji 2.15.0 medidos em
+  subprocessos com timeout, no venv 3.13 e Python global 3.14, com RAM 86-87%
+  ocupada e cerca de 2 GB livres. Nenhuma chamada travou; todas < 1 s. Emoji
+  acrescentou cerca de 5 MB ao pico RSS; nao confirmada alocacao excessiva.
+  `src/importers/internet_cleaner.py:116` segue sincrono. Se o travamento real
+  reaparecer, capturar stack e usar processo com timeout + fallback regex;
+  thread nao permite interromper de forma confiavel um processamento preso.
+  Nenhuma troca de backend foi feita sem reproducao.
+- **1.6 — historico:** a suite inicial no venv nao apagou nem modificou os
+  arquivos de runtime. Auditoria da suite inteira por teste: hashes iniciais
+  e finais identicos, zero alteracoes e zero tentativas de remocao dos dois
+  arquivos reais; evidencias no relatorio.
+  Nao identificado teste culpado; nao afirmar que houve isolamento em tmp_path
+  sem reproduzir. A UI real apaga a sessao anterior em
+  `src/ui/main_window.py:407`, chamada pelo construtor em :214; os testes
+  inspecionados usam __new__/objetos simulados. Preservar backup antes de
+  qualquer futura reproducao com a janela real.
+- **1.7 — fila:** nao reproduzida a falha de temporizacao no teste
+  `tests/test_resource_budgets.py:195`; nenhum timeout/contrato afrouxado.
+- **2.1 — paridade historica:** TXT original de Ricardo Poppi ausente e
+  LABIIA_CHD_PARITY_CORPUS nao definido. Caminho solicitado ao usuario.
+  Fixtures canonicas foram validadas; nao equivalem a executar a paridade.
+- **2.3 — corpus bruto:** `skill/corpus/corpus_entrevistas.csv`, apontado pelo
+  run_summary antigo, nao existe. Caminho atual solicitado. A versao preparada
+  de 8 entrevistas foi reprocessada: CHD nativa, LDA e similitude concluidas.
+  Historico antigo tem 307 segmentos, contra 649 neste ensaio; nao atribuir
+  diferencas a correcao/dicionario sem igualar corpus e preparacao.
+- **Novo limite observado:** AFC nativa strict com apenas duas classes pode
+  falhar por eixo inexistente em `src/core/r_script_generator.py:1052`
+  (chamada PlotAfc2dCoul), reportado por `src/analysis/chd_reinert.py:1576`.
+  Reproduzido numa fixture pequena; nao foi alterado o clone Rgraph.R nem
+  inventada uma segunda dimensao. CHD real de 6 classes e smoke R maior passaram.
 
-1.4. Gates sem lexico em analises nao-CHD.
-Continuam sem `lexicon=`: `src/analysis/_extras_common.py:63`,
-`src/analysis/similarity.py:655`, `src/analysis/thematic_chd_analysis.py:88` e
-`src/core/text_processor.py:79`. Nesses fluxos o lexico costuma estar
-disponivel via corpus; passar o objeto permitiria reusar a mesma regra de
-reparo. Avaliar caso a caso, porque `is_visual_content_term` e menos estrito
-que o gate CHD (nao aplica a regra de onset).
+### Decisoes solicitadas ao usuario (nenhuma alteracao sem resposta)
 
-1.5. `internet_cleaner` depende de `cleantext`, que pode demorar minutos.
-Em maquina com memoria pressionada, a primeira chamada de `cleantext.clean()`
-nao retornou em 180 s (testado com o `venv` do produto e com o Python global
-3.14; o pacote compila tabelas grandes na inicializacao). O produto tem fallback
-regex e funciona; o vendor do skill tambem, porque usa o mesmo modulo. Nao e
-regressao, mas vale medir: se o atraso ocorrer com o usuario esperando, mover o
-`import` para thread/processo com timeout, ou fixar o fallback regex.
-
-1.6. `history/analysis_history.json` some durante a suite.
-Rodar `pytest` faz o arquivo constar como deletado (`git status`); e preciso
-`git checkout -- history/analysis_history.json` ao final. Investigar qual teste
-apaga o arquivo e isolar em `tmp_path`.
-
-1.7. Flake em `tests/test_resource_budgets.py`.
-`test_queue_accepts_following_task_after_budget_stop` falhou uma vez na suite
-completa e passou isolado e nas execucoes seguintes (timeout de fila). Se voltar
-a falhar, tratar como flake de temporizacao, nao como regressao funcional.
-
-### 2. Testes nao realizados (fila sugerida)
-
-2.1. Paridade CHD com R nao foi exercitada. O teste existe
-(`tests/test_chd_afc_parity_reference.py`) mas exige
-`LABIIA_CHD_PARITY_CORPUS` apontando para o `.txt` de referencia. Rodar com o
-corpus do professor e comparar com `tests/data/reference_chd_afc/`.
-
-2.2. A suite completa roda com 3 `skipped`. Conferir quais sao e se algum
-deveria ser executado com o ambiente atual (R, Java e `gephi-runner` estao
-disponiveis nesta maquina).
-
-2.3. O corpus real de entrevistas nao foi reprocessado de ponta a ponta.
-A verificacao mediu o reparo texto a texto (34 artefatos -> 0), mas nao rodou
-CHD/LDA/similitude completos sobre o corpus corrigido para comparar com os
-artefatos antigos em `history/artifacts/`. Sugestao: rodar a CHD completa e
-comparar `formes.csv`, `chistable.csv` e as classes antes/depois.
-
-2.4. Nao ha teste do reparo com corpus em espanhol ou ingles. O gate e o reparo
-so agem em portugues, mas nada impede regressao em corpora multilingues.
-Adicionar casos em `tests/test_fused_n_artifacts.py`.
-
-2.5. Nao ha teste de desempenho do reparo. `repair_fused_n_prefix` percorre o
-texto com regex; em corpus grande, medir tempo antes de usar em producao.
-
-2.6. O dicionario oficial mudou resultados de analises existentes (478 formas
-passam a ativas, 30 viram stopwords). Nao foi medido o impacto numerico em um
-corpus real. Sugestao: comparar frequencias de vocabulario e perfis CHD antes e
-depois da troca, com o mesmo corpus, e registrar a diferenca para o usuario.
-
-### 3. Questoes sugeridas para decisao do usuario
-
-3.1. `pessoas` virou stopword com o dicionario oficial. Em analises de discurso
-isso pode ser desejavel (palavra generica) ou ruim (sujeito da pesquisa).
-Confirmar se mantem.
-
-3.2. O reparo de prefixo `n` tem quatro guardas para nao estragar palavras
-reais. Se aparecerem falsos positivos, o caminho e endurecer
-`FUSED_N_MIN_REMAINDER` ou exigir a referencia de corpus sempre, em vez de
-aceitar o onset impossivel sozinho.
-
-3.3. O skill global em `~/.config/opencode/skills/labiia_lex` e
-`~/.agents/skills/labiia_lex` foi sincronizado com o dicionario e as correcoes.
-Decidir se isso deve ser repetido a cada release (script
-`scripts/sync_skill_to_codex.py` existe no repositorio) ou se o vendor do skill
-deve ser gerado automaticamente a partir do produto.
+- **3.1:** manter `pessoas` como stopword do dicionario oficial ou torna-la ativa?
+  Foi mantido o estado existente enquanto a resposta nao chega.
+- **3.2:** se aparecer falso positivo em portugues, exigir evidencia do corpus
+  no caso afetado ou aumentar FUSED_N_MIN_REMAINDER? Os falsos positivos em
+  es/en encontrados nesta revisao foram corrigidos pela guarda de idioma;
+  nao houve endurecimento adicional da heuristica portuguesa.
+- **3.3:** sincronizar skills globais manualmente por release ou gerar vendor
+  automaticamente no pipeline? A fonte `scripts/sync_skill_to_codex.py` nao existe no repositorio atual
+  (so resta cache compilado); existe nas duas skills globais. Nenhuma copia
+  foi executada nesta revisao. O script global deve evitar apagar o proprio
+  diretorio fonte quando destino == SKILL_ROOT. Copias globais ainda requerem
+  sincronizacao das novas correcoes, conforme a decisao do usuario.
