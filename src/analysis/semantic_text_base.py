@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import re
 import string
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
@@ -26,6 +27,7 @@ from ..core.corpus import Corpus
 from ..core.language_profile import get_corpus_language
 from ..core.stopword_policy import resolve_stopword_policy_for_language
 from ..core.text_processor import TextProcessor
+from ._extras_common import parse_etoile_token
 from .semantic_contracts import SemanticAnalysisError
 
 log = logging.getLogger(__name__)
@@ -186,16 +188,30 @@ class SemanticTextBundle:
 
         for uci in corpus.ucis:
             doc_id = int(uci.ident)
-            # Extrair label a partir de metadados
-            paras = getattr(uci, "paras", {}) or {}
+            # ``paras`` contains paragraph tags in the real Corpus. Older
+            # test doubles and imported data may also carry a metadata map.
+            paras = getattr(uci, "paras", None)
+            metadata = dict(paras) if isinstance(paras, Mapping) else {}
+            parsed_tags: Dict[str, List[str]] = {}
+            for token in getattr(uci, "etoiles", ()) or ():
+                parsed = parse_etoile_token(token)
+                if parsed is None:
+                    continue
+                key, value = parsed
+                values = parsed_tags.setdefault(key, [])
+                if value not in values:
+                    values.append(value)
+            for key, values in parsed_tags.items():
+                metadata[key] = values[0] if len(values) == 1 else values
+
             label = str(
-                paras.get("title", "")
-                or paras.get("name", "")
-                or paras.get("label", "")
+                metadata.get("title", "")
+                or metadata.get("name", "")
+                or metadata.get("label", "")
                 or f"Doc_{doc_id}"
             )
-            date = str(paras.get("date", "") or "")
-            metadata = {str(k): v for k, v in paras.items()} if paras else {}
+            date_value = metadata.get("date", "")
+            date = str(date_value) if date_value and not isinstance(date_value, list) else ""
 
             # Coletar tokens de todas UCEs deste UCI
             uce_ids = [int(uce.ident) for uce in uci.uces]

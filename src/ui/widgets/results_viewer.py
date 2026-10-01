@@ -129,6 +129,7 @@ class ResultsViewer(ctk.CTkFrame):
         self._restoring_analysis_tab = False
         self._loading_content = False  # Previne clear() durante carregamento
         self._pending_analysis_tab_key: Optional[str] = None
+        self._interactive_explorer_callback: Optional[Callable[[str], None]] = None
         self._default_zoom_levels: Dict[str, int] = {
             "Gráfico": 70,
             "Zipf": 70,
@@ -373,6 +374,16 @@ class ResultsViewer(ctk.CTkFrame):
         )
         self._style_action_button(self.btn_graph_colors)
         self.btn_graph_colors.pack(side="left", padx=(8, 0))
+        self.btn_interactive_explorer = ctk.CTkButton(
+            self.zoom_frame,
+            text="Explorar interativamente",
+            width=178,
+            height=28,
+            command=self.open_interactive_explorer,
+            state="disabled",
+        )
+        self._style_action_button(self.btn_interactive_explorer)
+        self.btn_interactive_explorer.pack(side="left", padx=(8, 0))
         self.similarity_halo_var = ctk.BooleanVar(value=False)
         self.similarity_halo_toggle = ctk.CTkCheckBox(
             self.zoom_frame,
@@ -655,6 +666,34 @@ class ResultsViewer(ctk.CTkFrame):
         """
         self._on_analysis_tab_click_callback = callback
 
+    def set_interactive_explorer_callback(self, callback: Optional[Callable[[str], None]]) -> None:
+        self._interactive_explorer_callback = callback
+
+    def set_interactive_explorer_path(self, path: Optional[str | Path]) -> None:
+        """Attach a verified interactive bundle to the active result tab."""
+        key = self._active_analysis_tab_key
+        snapshot = self._analysis_tabs.get(key) if key else None
+        candidate = Path(path).resolve() if path else None
+        if candidate is not None and not (candidate / "manifest.json").is_file():
+            candidate = None
+        if snapshot is not None:
+            snapshot["interactive_bundle_path"] = str(candidate) if candidate else None
+        self._update_interactive_explorer_button()
+
+    def _update_interactive_explorer_button(self) -> None:
+        snapshot = self._analysis_tabs.get(self._active_analysis_tab_key or "", {})
+        path = snapshot.get("interactive_bundle_path") if isinstance(snapshot, dict) else None
+        state = "normal" if path and Path(path).is_dir() and self._interactive_explorer_callback else "disabled"
+        button = getattr(self, "btn_interactive_explorer", None)
+        if button is not None:
+            button.configure(state=state)
+
+    def open_interactive_explorer(self) -> None:
+        snapshot = self._analysis_tabs.get(self._active_analysis_tab_key or "", {})
+        path = str(snapshot.get("interactive_bundle_path") or "") if isinstance(snapshot, dict) else ""
+        if path and self._interactive_explorer_callback:
+            self._interactive_explorer_callback(path)
+
     def _on_tab_button_pressed(self, tab_key: str) -> None:
         """Despachante de clique em botão de aba.
 
@@ -720,6 +759,7 @@ class ResultsViewer(ctk.CTkFrame):
             "active_content_tab": "Gráfico",
             "zoom_levels": dict(self._default_zoom_levels),
             "has_table_content": False,
+            "interactive_bundle_path": None,
         }
 
     def has_analysis_tab(self, key: str) -> bool:
@@ -899,6 +939,7 @@ class ResultsViewer(ctk.CTkFrame):
             except Exception:
                 pass
             self._sync_active_tab_state()
+        self._update_interactive_explorer_button()
 
     def _flush_pending_analysis_tab_activation(self) -> None:
         """Conclui troca de aba adiada quando não há carregamento ativo."""

@@ -2,6 +2,8 @@
 param(
     [string]$AppVersion = "",
     [string]$PythonExe = "",
+    [string]$SemanticPythonExe = "",
+    [switch]$IncludeSemanticTopics,
     [switch]$SkipPyInstaller,
     [switch]$SkipInno,
     [switch]$SkipSigning
@@ -258,11 +260,26 @@ function Test-BuildRuntimeDeps {
     return ($LASTEXITCODE -eq 0)
 }
 
+function Test-InteractiveRuntimeDeps {
+    param([string]$Python)
+    & $Python -c "import webview; print('interactive_deps_ok')"
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Test-SemanticRuntimeDeps {
+    param([string]$Python)
+    & $Python -c "import sentence_transformers,torch,sklearn,threadpoolctl,PyInstaller; print('semantic_deps_ok')"
+    return ($LASTEXITCODE -eq 0)
+}
+
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $specPath = Join-Path $root "labiialex_app.spec"
+$interactiveSpecPath = Join-Path $root "interactive_explorer.spec"
+$semanticSpecPath = Join-Path $root "semantic_topics_worker.spec"
 $distRoot = Join-Path $root "dist"
 $distAppDir = Join-Path $distRoot "LabiiaLex"
 $distExe = Join-Path $distAppDir "LabiiaLex.exe"
+$interactiveExe = Join-Path $distRoot "LabiiaLexInteractive.exe"
 $stageDir = Join-Path $root "installer\_stage\LabiiaLex"
 $installerDistDir = Join-Path $root "installer\dist"
 $innoScript = Join-Path $root "installer\inno\LabiiaLex.iss"
@@ -313,10 +330,53 @@ if (-not (Test-Path $distExe)) {
     throw "Executavel nao encontrado apos build: $distExe"
 }
 
+if (-not $SkipPyInstaller) {
+    if (-not (Test-InteractiveRuntimeDeps -Python $python)) {
+        throw "PyWebView ausente. Instale requirements_interactive.txt no Python de build."
+    }
+    Write-Host "[build] Empacotando explorador em processo separado..."
+    Push-Location $root
+    try {
+        & $python -m PyInstaller $interactiveSpecPath --noconfirm --clean --distpath $distRoot --workpath (Join-Path $root "build\interactive")
+        if ($LASTEXITCODE -ne 0) { throw "PyInstaller do explorador falhou com codigo $LASTEXITCODE" }
+    }
+    finally { Pop-Location }
+}
+if (-not (Test-Path $interactiveExe)) {
+    throw "Executavel do explorador ausente: $interactiveExe. Instale requirements_interactive.txt e repita o build."
+}
+Copy-Item -LiteralPath $interactiveExe -Destination (Join-Path $distAppDir "LabiiaLexInteractive.exe") -Force
+
+if ($IncludeSemanticTopics) {
+    $semanticPython = Resolve-PythonExe -Preferred $SemanticPythonExe -ProjectRoot $root
+    if (-not (Test-SemanticRuntimeDeps -Python $semanticPython)) {
+        throw "Componente neural opcional ausente. Use um ambiente isolado instalado por requirements_embeddings.txt."
+    }
+    Write-Host "[build] Empacotando o worker neural opcional em ambiente separado..."
+    Push-Location $root
+    try {
+        & $semanticPython -m PyInstaller $semanticSpecPath --noconfirm --clean --distpath $distRoot --workpath (Join-Path $root "build\semantic-topics")
+        if ($LASTEXITCODE -ne 0) { throw "PyInstaller do worker neural falhou com codigo $LASTEXITCODE" }
+    }
+    finally { Pop-Location }
+    $semanticBuiltDir = Join-Path $distRoot "LabiiaLexEmbeddings"
+    $semanticTargetDir = Join-Path $distAppDir "extensions\semantic-topics"
+    if (-not (Test-Path (Join-Path $semanticBuiltDir "LabiiaLexEmbeddings.exe"))) {
+        throw "Worker neural não encontrado após o build: $semanticBuiltDir"
+    }
+    if (Test-Path $semanticTargetDir) { Remove-Item -LiteralPath $semanticTargetDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $semanticTargetDir | Out-Null
+    Copy-Item (Join-Path $semanticBuiltDir "*") $semanticTargetDir -Recurse -Force
+    if ($signing.Enabled) {
+        Sign-FileAuthenticode -SignTool $signing.SignTool -FilePath (Join-Path $semanticTargetDir "LabiiaLexEmbeddings.exe") -PfxPath $signing.PfxPath -PfxPassword $signing.PfxPassword -TimestampUrl $signing.TimestampUrl
+    }
+}
+
 if ($signing.Enabled) {
     Write-Host "[build] Assinando executavel principal..."
     Sign-FileAuthenticode -SignTool $signing.SignTool -FilePath $distExe -PfxPath $signing.PfxPath -PfxPassword $signing.PfxPassword -TimestampUrl $signing.TimestampUrl
     Assert-AuthenticodeSignature -FilePath $distExe -ExpectedPublisher "LabiiaLex"
+    Sign-FileAuthenticode -SignTool $signing.SignTool -FilePath (Join-Path $distAppDir "LabiiaLexInteractive.exe") -PfxPath $signing.PfxPath -PfxPassword $signing.PfxPassword -TimestampUrl $signing.TimestampUrl
 }
 
 Write-Host "[build] Montando stage para instalador..."
@@ -325,6 +385,17 @@ if (Test-Path $stageDir) {
 }
 New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 Copy-Item (Join-Path $distAppDir "*") $stageDir -Recurse -Force
+
+$stageSemanticDir = Join-Path $stageDir "extensions\semantic-topics"
+if (-not $IncludeSemanticTopics -and (Test-Path $stageSemanticDir)) {
+    Remove-Item -LiteralPath $stageSemanticDir -Recurse -Force
+}
+if (-not (Test-Path (Join-Path $stageDir "LabiiaLexInteractive.exe"))) {
+    throw "Componente interativo obrigatório ausente do stage."
+}
+if ($IncludeSemanticTopics -and -not (Test-Path (Join-Path $stageSemanticDir "LabiiaLexEmbeddings.exe"))) {
+    throw "Componente neural solicitado, mas ausente do stage."
+}
 
 $stageInstallerScripts = Join-Path $stageDir "installer\scripts"
 $stageInstallerManifests = Join-Path $stageDir "installer\manifests"

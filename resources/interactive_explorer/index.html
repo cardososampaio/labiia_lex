@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Explorador interativo — LabiiaLex</title>
+  <style>__EXPLORER_CSS__</style>
+  <script>__VIS_NETWORK_SCRIPT__</script>
+</head>
+<body>
+  <header class="toolbar" aria-label="Controles do grafo">
+    <label class="search">Localizar nó <input id="search" type="search" list="node-options" placeholder="Digite um termo"></label>
+    <datalist id="node-options"></datalist>
+    <button id="find">Enquadrar</button>
+    <button id="fit">Visão geral</button>
+    <button id="pause">Pausar movimento</button>
+    <button id="fix" disabled>Fixar selecionado</button>
+    <button id="reorganize">Reorganizar</button>
+    <button id="fullscreen">Tela cheia</button>
+    <button id="save-png">Salvar imagem</button>
+    <button id="save-layout">Salvar posições</button>
+    <button id="load-layout">Abrir posições</button>
+    <button id="export-nodes">CSV de nós</button>
+    <button id="export-edges">CSV de ligações</button>
+    <button id="export-project" title="Inclui a base de textos preparados para consulta offline">Salvar pacote (inclui textos)</button>
+    <button id="save-html">Exportar HTML</button>
+  </header>
+  <main class="workspace">
+    <aside class="settings" aria-label="Filtros e estilo">
+      <h2>Visualização</h2>
+      <label>Comunidade <select id="community"><option value="all">Todas</option></select></label>
+      <label class="check"><input id="neighbors" type="checkbox"> Só vizinhos do selecionado</label>
+      <label class="check"><input id="labels" type="checkbox" checked> Rótulos</label>
+      <label class="check"><input id="weights" type="checkbox"> Pesos das arestas</label>
+      <label>Tamanho por
+        <select id="size-metric">
+          <option value="frequency_units">Frequência</option>
+          <option value="degree">Grau</option>
+          <option value="weighted_degree">Força</option>
+          <option value="betweenness">Intermediação</option>
+        </select>
+      </label>
+      <label>Fonte <input id="font-size" type="range" min="10" max="32" value="16"></label>
+      <label>Separação <input id="separation" type="range" min="0" max="80" value="20"></label>
+      <h2>Movimento interativo</h2>
+      <label>Repulsão <input id="gravity" type="range" min="-800" max="-50" value="-270"></label>
+      <label>Atração ao centro <input id="center-gravity" type="range" min="0" max="100" value="5"></label>
+      <label>Comprimento da ligação <input id="spring-length" type="range" min="10" max="200" value="38"></label>
+      <label>Força da ligação <input id="spring-strength" type="range" min="1" max="100" value="40"></label>
+      <p class="hint">O movimento ForceAtlas2 usa uma aproximação interativa. As métricas e os pesos salvos não mudam.</p>
+    </aside>
+    <section id="network" aria-label="Grafo interativo"></section>
+    <aside class="details" aria-live="polite">
+      <h2 id="detail-title">Selecione um nó ou uma ligação</h2>
+      <div id="detail-metrics"></div>
+      <button id="edit-topic" hidden>Renomear tópico</button>
+      <div id="topic-editor" hidden>
+        <input id="topic-label" maxlength="120" aria-label="Novo rótulo do tópico">
+        <button id="save-topic-label">Salvar rótulo</button>
+      </div>
+      <label id="ranking-control" hidden>Ranking
+        <select id="ranking-metric"></select>
+      </label>
+      <div id="ranking-values"></div>
+      <h3 id="evidence-heading">Textos de apoio</h3>
+      <label id="evidence-order-control">Ordenar evidências
+        <select id="evidence-score">
+          <option value="representatividade">Representatividade (N-Simi)</option>
+          <option value="relevancia">Relevância (N-TF-IDF)</option>
+          <option value="especificidade">Especificidade lexical</option>
+          <option value="id">Ordem do corpus</option>
+        </select>
+      </label>
+      <p id="score-definition" class="hint"></p>
+      <p id="evidence-count"></p>
+      <ol id="evidence-list"></ol>
+      <button id="more" hidden>Mais textos</button>
+    </aside>
+  </main>
+  <footer class="status"><span id="graph-count"></span><span id="message" role="status"></span></footer>
+  <dialog id="full-text-dialog">
+    <button id="close-full-text" aria-label="Fechar">Fechar</button>
+    <h2 id="full-text-title"></h2>
+    <pre id="full-text-content"></pre>
+  </dialog>
+  <script>const INITIAL_GRAPH = __GRAPH_JSON__;
+    const EMBEDDED_EVIDENCE = __EVIDENCE_JSON__;</script>
+  <script>__EXPLORER_JS__</script>
+</body>
+</html>

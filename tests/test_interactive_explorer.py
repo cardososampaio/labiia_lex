@@ -1,0 +1,226 @@
+import json
+import sqlite3
+from types import SimpleNamespace
+
+import pytest
+
+from src.analysis.interactive_explorer import (
+    _graph_digest,
+    build_graph_payload,
+    build_network_graph,
+    build_chd_graph,
+    build_lda_graph,
+    write_explorer_bundle,
+)
+from src.interactive_explorer import ExplorerBridge, validate_explorer_bundle
+from src.analysis.topic_modeling import DocTopicRow, TopicTerms
+from src.core.artifact_manifest import validate_manifest
+from src.core.corpus_builder import CorpusBuilder
+
+
+def test_network_graph_keeps_ids_weights_metrics_and_positions():
+    result = SimpleNamespace(
+        nodes_table=[
+            {"id": "governo", "frequency": 4, "degree": 1, "weighted_degree": 2.5,
+             "betweenness": 0.25, "community": 2, "x": 1.5, "y": -0.5},
+            {"id": "medida", "frequency": 3, "degree": 1, "weighted_degree": 2.5,
+             "betweenness": 0.25, "community": 2, "x": -1.0, "y": 0.5},
+        ],
+        edges_table=[{"source": "governo", "target": "medida", "weight": 2.5}],
+        layout_backend_used="test-layout",
+    )
+
+    graph = build_network_graph(result, analysis_id="test-1", analysis_type="network_text")
+
+    assert graph["schema_version"] == 1
+    assert graph["nodes"][0]["id"] == "word:governo"
+    assert graph["nodes"][0]["metrics"]["degree"] == 1
+    assert graph["nodes"][0]["position"] == {"x": 1.5, "y": -0.5}
+    assert graph["edges"][0]["raw_weight"] == 2.5
+    assert graph["provenance"]["backend"] == "test-layout"
+
+
+def test_graph_payload_rejects_nonfinite_weights_and_dangling_edges():
+    node = {"id": "word:a", "label": "a", "node_type": "word"}
+    with pytest.raises(ValueError, match="finite"):
+        build_graph_payload(
+            [node], [{"source": "word:a", "target": "word:b", "weight": float("inf")}],
+            analysis_id="bad", analysis_type="network_text",
+        )
+
+    with pytest.raises(ValueError, match="endpoint"):
+        build_graph_payload(
+            [node], [{"source": "word:a", "target": "word:b", "weight": 1}],
+            analysis_id="bad", analysis_type="network_text",
+        )
+
+
+def test_bundle_publishes_portable_graph_and_indexed_text_evidence(tmp_path):
+    text = (
+        "**** *id_01 *sexo_F\n"
+        "governo aprovou medida social escola\n"
+        "**** *id_02 *sexo_M\n"
+        "governo pesquisa medida politica escola"
+    )
+    graph = build_graph_payload(
+        [
+            {"id": "word:governo", "label": "governo", "node_type": "word", "metrics": {}},
+            {"id": "word:medida", "label": "medida", "node_type": "word", "metrics": {}},
+        ],
+        [{"source": "word:governo", "target": "word:medida", "weight": 1.0}],
+        analysis_id="test-evidence", analysis_type="network_text",
+    )
+    with CorpusBuilder(strict=False, uce_size=20).build(text) as corpus:
+        manifest_path = write_explorer_bundle(tmp_path / "interactive", graph, corpus)
+
+    manifest = validate_manifest(manifest_path, verify_hash=True)
+    assert manifest["ok"] is True
+    graph_path = tmp_path / "interactive" / "graph.json"
+    persisted = json.loads(graph_path.read_text(encoding="utf-8"))
+    stored_hash = persisted.pop("graph_hash")
+    assert stored_hash == _graph_digest(persisted)
+    assert persisted["provenance"]["corpus_sha256"]
+    assert next(node for node in persisted["nodes"] if node["id"] == "word:governo")["frequency_units"] == 2
+
+    with sqlite3.connect(tmp_path / "interactive" / "evidence.sqlite") as connection:
+        assert connection.execute("SELECT COUNT(*) FROM units").fetchone()[0] > 0
+        assert connection.execute(
+            "SELECT value FROM unit_metadata WHERE variable='sexo' AND value='F'"
+        ).fetchone() == ("F",)
+        assert connection.execute(
+            "SELECT SUM(count) FROM node_terms WHERE node_id='word:governo'"
+        ).fetchone()[0] == 2
+
+
+def test_lda_bundle_keeps_document_probabilities_and_topic_term_evidence(tmp_path):
+    text = (
+        "**** *id_01 *sexo_F\n"
+        "governo escola publica\n"
+        "**** *id_02 *sexo_M\n"
+        "mercado empresa privada"
+    )
+    with CorpusBuilder(strict=False, uce_size=40).build(text) as corpus:
+        first, second = (int(uci.ident) for uci in corpus.ucis)
+        model = SimpleNamespace(
+            topic_terms=[
+                TopicTerms(topic_id=0, label="política", terms=[("governo", 0.8)]),
+                TopicTerms(topic_id=1, label="mercado", terms=[("empresa", 0.7)]),
+            ],
+            topic_labels=["política", "mercado"],
+            doc_topic_rows=[
+                DocTopicRow(doc_id=first, doc_label="Documento 1", topic_probabilities=[0.8, 0.2]),
+                DocTopicRow(doc_id=second, doc_label="Documento 2", topic_probabilities=[0.1, 0.9]),
+            ],
+            backend="test-lda",
+        )
+        graph, memberships, rankings = build_lda_graph(
+            SimpleNamespace(model_result=model), analysis_id="lda-test"
+        )
+        manifest = write_explorer_bundle(
+            tmp_path / "lda", graph, corpus, memberships=memberships, term_rankings=rankings
+        )
+
+    bridge = ExplorerBridge(manifest.parent, dialogs=False)
+    topic_evidence = bridge.get_evidence({"node_id": "topic:lda:1"})
+    assert topic_evidence["total"] == 2
+    assert {row["unit_kind"] for row in topic_evidence["items"]} == {"uci"}
+    assert sorted(row["score"] for row in topic_evidence["items"]) == [0.1, 0.8]
+    relevance = bridge.get_evidence(
+        {"node_id": "topic:lda:1"}, sort_key="relevancia", descending=True
+    )
+    assert relevance["items"][0]["score"] == pytest.approx(1.0)
+    assert relevance["items"][1]["score"] == pytest.approx(0.0)
+    assert relevance["items"][1]["membership_weight"] == pytest.approx(0.1)
+    term_evidence = bridge.get_evidence({"source_id": "topic:lda:1", "target_id": "term:governo"})
+    assert term_evidence["total"] == 1
+    assert term_evidence["items"][0]["count"] >= 1
+    assert bridge.get_node("topic:lda:1")["term_rankings"][0]["value"] == 0.8
+
+
+def test_chd_bundle_uses_effective_class_uce_map_for_evidence(tmp_path):
+    text = "**** *id_01\ngoverno escola medida\n**** *id_02\nempresa mercado"
+    with CorpusBuilder(strict=False, uce_size=15).build(text) as corpus:
+        uce_ids = [int(uce.ident) for uci in corpus.ucis for uce in uci.uces]
+        result = SimpleNamespace(
+            class_sizes={1: len(uce_ids)},
+            profiles={1: [("governo", 9.5, 2, 50.0, "+")]},
+            classification_engine="native",
+        )
+        runner = SimpleNamespace(_effective_class_uce_map={1: uce_ids}, corpus=corpus)
+        graph, memberships, rankings = build_chd_graph(result, runner, analysis_id="chd-test")
+        manifest = write_explorer_bundle(
+            tmp_path / "chd", graph, corpus, memberships=memberships, term_rankings=rankings
+        )
+
+    bridge = ExplorerBridge(manifest.parent, dialogs=False)
+    evidence = bridge.get_evidence({"node_id": "topic:chd:1"})
+    assert evidence["total"] == len(uce_ids)
+    assert {row["unit_kind"] for row in evidence["items"]} == {"uce"}
+    term_evidence = bridge.get_evidence({"source_id": "topic:chd:1", "target_id": "term:governo"})
+    assert term_evidence["total"] > 0
+
+
+def test_topic_scores_and_bh_metadata_edges_are_document_level_and_auditable(tmp_path):
+    documents = []
+    memberships = []
+    for index in range(12):
+        group = "A" if index < 6 else "B"
+        topic_id = f"topic:{group}"
+        documents.append(f"**** *id_{index:02d} *grupo_{group}\n" +
+                         ("governo politica escola publica" if group == "A" else "mercado empresa trabalho renda"))
+        memberships.append({"unit_id": index, "topic_id": topic_id, "weight": 1.0, "is_primary": True})
+    for index in range(12, 16):
+        group = "A" if index < 14 else "B"
+        documents.append(f"**** *id_{index:02d}\ntexto sem valor de grupo")
+        memberships.append({"unit_id": index, "topic_id": f"topic:{group}", "weight": 1.0, "is_primary": True})
+    graph = build_graph_payload(
+        [
+            {"id": "topic:A", "label": "Tópico A", "node_type": "topic", "community": 1},
+            {"id": "topic:B", "label": "Tópico B", "node_type": "topic", "community": 2},
+        ],
+        [], analysis_id="topic-metadata-test", analysis_type="lda", graph_kind="topic_term", unit_kind="uci",
+    )
+    with CorpusBuilder(strict=False, uce_size=40).build("\n".join(documents)) as corpus:
+        manifest = write_explorer_bundle(
+            tmp_path / "topic", graph, corpus, memberships=memberships
+        )
+
+    explorer = validate_explorer_bundle(manifest.parent)[1]
+    categories = [node for node in explorer["nodes"] if node["node_type"] == "metadata_category"]
+    assert {node["metadata"]["value"] for node in categories} == {"A", "B"}
+    edges = [edge for edge in explorer["edges"] if edge["edge_type"] == "topic_category"]
+    assert len(edges) == 2
+    assert all(edge["details"]["association_unit"] == "UCI" for edge in edges)
+    assert all(edge["details"]["q_value_bh"] <= 0.05 for edge in edges)
+    assert {edge["details"]["test"] for edge in edges} == {"Fisher bilateral"}
+    assert {(edge["details"]["topic_documents"], edge["details"]["other_documents"]) for edge in edges} == {(6, 6)}
+
+    bridge = ExplorerBridge(manifest.parent, dialogs=False)
+    topic_id, category_id = edges[0]["source"], edges[0]["target"]
+    evidence = bridge.get_evidence({"source_id": topic_id, "target_id": category_id})
+    assert evidence["total"] == 6
+    assert {row["unit_kind"] for row in evidence["items"]} == {"uci"}
+    category_evidence = bridge.get_evidence({"node_id": category_id})
+    assert category_evidence["total"] == 6
+    with sqlite3.connect(manifest.parent / "evidence.sqlite") as connection:
+        score_rows = connection.execute(
+            "SELECT metric,COUNT(*) FROM unit_scores WHERE topic_id=? GROUP BY metric", (topic_id,)
+        ).fetchall()
+    assert {metric for metric, _count in score_rows} == {"N-TF-IDF", "N-Simi", "Especificidade"}
+    assert {count for _metric, count in score_rows} == {8}
+
+
+def test_multi_uce_document_aggregates_lexical_occurrences_once_per_term(tmp_path):
+    text = "**** *id_01 *grupo_A\ngoverno escola medida. governo trabalho empresa."
+    with CorpusBuilder(strict=False, uce_size=2).build(text) as corpus:
+        uci_id = int(corpus.ucis[0].ident)
+        graph = build_graph_payload(
+            [{"id": "term:governo", "label": "governo", "node_type": "term"}], [],
+            analysis_id="multi-uce", analysis_type="lda", graph_kind="topic_term", unit_kind="uci",
+        )
+        manifest = write_explorer_bundle(tmp_path / "multi", graph, corpus)
+    with sqlite3.connect(manifest.parent / "evidence.sqlite") as connection:
+        observed = connection.execute(
+            "SELECT count FROM node_terms WHERE node_id='term:governo' AND unit_id=?", (uci_id,)
+        ).fetchone()
+    assert observed == (2,)

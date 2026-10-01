@@ -1,0 +1,7 @@
+# Optional CPU-only worker. Install PyTorch from its official CPU wheel index.
+--index-url https://download.pytorch.org/whl/cpu
+torch==2.9.0
+--extra-index-url https://pypi.org/simple
+sentence-transformers==6.1.0
+scikit-learn==1.7.2
+PyInstaller==6.16.0

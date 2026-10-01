@@ -1,0 +1,3 @@
+# Optional build/runtime dependency for the separate native explorer process.
+pywebview==6.2.1
+PyInstaller==6.16.0

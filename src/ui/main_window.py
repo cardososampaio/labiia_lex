@@ -9,14 +9,20 @@ from typing import Any, Dict, List, Optional, Tuple
 import hashlib
 import logging
 import platform
+import subprocess
+import sys
 import threading
 import tempfile
 import shutil
 import json
 import csv
+import importlib.util
 import webbrowser
 import re
 import unicodedata
+import os
+import uuid
+from types import SimpleNamespace
 from datetime import datetime, timezone
 
 from .styles import apply_theme, COLORS, FONTS, SIZES, get_themed_color, style_native_menu, get_current_colors, apply_dwm_to_widget
@@ -57,6 +63,7 @@ from ..core.stopword_layers import (
 )
 from ..core.tableau import Tableau, TableauError
 from ..core.report_generator import ReportGenerator
+from ..core.windows_job_process import CREATE_NO_WINDOW, WindowsJobProcess
 from ..core.analysis_dispatch import (
     ANALYSIS_REGISTRY as CORE_ANALYSIS_REGISTRY,
     AnalysisDispatchResult,
@@ -233,6 +240,12 @@ class MainWindow(ctk.CTk):
         self._pending_result_tab_label: Optional[str] = None
         self._guided_tour: Optional[GuidedTour] = None
         self._guided_tour_start_job: Optional[str] = None
+        self._interactive_explorer_process: Optional[WindowsJobProcess] = None
+        self._interactive_explorer_bundle: Optional[Path] = None
+        self._embedding_process: Optional[WindowsJobProcess] = None
+        self._embedding_thread: Optional[threading.Thread] = None
+        self._embedding_cancel_path: Optional[Path] = None
+        self._closing = False
 
         # Construir interface
         self._create_menu()
@@ -245,6 +258,8 @@ class MainWindow(ctk.CTk):
             )
         if hasattr(self.results_viewer, "set_analysis_tab_click_callback"):
             self.results_viewer.set_analysis_tab_click_callback(self._on_results_tab_clicked)
+        if hasattr(self.results_viewer, "set_interactive_explorer_callback"):
+            self.results_viewer.set_interactive_explorer_callback(self._open_interactive_explorer)
         self.corpus_tree.load_history(
             self.analysis_history,
             on_select=self._open_history_entry,
@@ -639,6 +654,15 @@ class MainWindow(ctk.CTk):
                 "ribbon_width": 64,
                 "description": "Modelagem de tópicos com distribuição por documento e visualizações auxiliares.",
                 "command": lambda: self._run_semantic_analysis("lda"),
+                "requires_corpus": True,
+            },
+            "embedding_topics": {
+                "label": "Tópicos por embeddings",
+                "group": "Semânticas",
+                "ribbon_label": "Embeddings",
+                "ribbon_width": 105,
+                "description": "Agrupamento semântico opcional em CPU, usando apenas um modelo local instalado.",
+                "command": self._run_embedding_topics,
                 "requires_corpus": True,
             },
             "associative_heatmap": {
@@ -1291,6 +1315,7 @@ class MainWindow(ctk.CTk):
         self._analysis_menu_native.add_separator()
         self._analysis_menu_native.add_command(label="Palavras-Chave (YAKE)", command=lambda: self._run_semantic_analysis("yake"))
         self._analysis_menu_native.add_command(label="Tópicos LDA", command=lambda: self._run_semantic_analysis("lda"))
+        self._analysis_menu_native.add_command(label="Tópicos por embeddings (opcional)", command=self._run_embedding_topics)
         self._analysis_menu_native.add_command(label="Heatmap Associativo", command=lambda: self._run_semantic_analysis("associative_heatmap"))
         self._analysis_menu_native.add_command(label="Mapa Temático", command=lambda: self._run_semantic_analysis("thematic_map"))
         self._analysis_menu_native.add_command(label="CHD Temático", command=lambda: self._run_semantic_analysis("thematic_chd"))
@@ -5887,6 +5912,12 @@ Dúvidas? Consulte a documentação.
                                 words.append(str(entry[0]))
                     lines.append(f"  Classe {class_id}: {', '.join(words)}")
 
+        elif analysis_type_key == "embedding_topics":
+            lines.append(f"Tópicos encontrados: {self._result_attr(result, 'n_topics', '?')}")
+            lines.append(f"Unidades codificadas: {self._result_attr(result, 'n_units', '?')}")
+            lines.append("Representatividade: cosseno entre embedding da unidade e centroide do tópico.")
+            lines.append("Os rótulos lexicais são explicações provisórias, separados do agrupamento neural.")
+
         elif analysis_type_key == "wordcloud":
             words_displayed = self._result_attr(result, "words_displayed")
             word_freqs = self._result_attr(result, "word_frequencies")
@@ -6152,6 +6183,7 @@ Dúvidas? Consulte a documentação.
             "associative_heatmap": ["top_pairs_csv_path", "association_matrix_csv_path"],
             "thematic_map": ["communities_csv_path", "strategic_map_csv_path", "representative_sentences_csv_path", "nodes_csv_path", "edges_csv_path"],
             "thematic_chd": ["class_topic_mix_csv_path"],
+            "embedding_topics": ["term_rankings_csv_path"],
         }
 
         for attr in csv_attr_map.get(analysis_type_key, []):
@@ -6508,6 +6540,7 @@ Dúvidas? Consulte a documentação.
             ("Nos TermsBerry", "termsberry_nodes_csv_path"),
             ("Arestas TermsBerry", "termsberry_edges_csv_path"),
             ("Gráfico de bolhas (Pontos)", "bubblelines_points_csv_path"),
+            ("Termos por tópico (explicação TF-IDF)", "term_rankings_csv_path"),
         ]
         for label, key in meta_table_keys:
             add(label, meta.get(key))
@@ -6570,6 +6603,7 @@ Dúvidas? Consulte a documentação.
                 ("Arestas", "edges_csv_path"),
             ],
             "thematic_chd": [("Classe-Topico", "class_topic_mix_csv_path")],
+            "embedding_topics": [("Termos por tópico (explicação TF-IDF)", "term_rankings_csv_path")],
         }
         for label, attr in attr_map.get(analysis_type_key, []):
             add(label, self._result_attr(result, attr))
@@ -6831,6 +6865,13 @@ Dúvidas? Consulte a documentação.
                     modularity_score = metadata.get("modularity_score")
                     if modularity_score is not None:
                         lines.append(f"Modularidade: {modularity_score}")
+                if analysis_type_key == "embedding_topics":
+                    lines.append(f"Tópicos encontrados: {metadata.get('n_topics', '?')}")
+                    lines.append(f"Unidades codificadas: {metadata.get('n_units', '?')}")
+                    revision = metadata.get("model_revision")
+                    if revision:
+                        lines.append(f"Revisão do modelo: {revision}")
+                    lines.append("O modelo foi executado localmente em CPU; rótulos são provisórios.")
                 if analysis_type_key == "voyant_suite":
                     lines.append(f"Documentos: {metadata.get('n_documents', '?')}")
                     lines.append(f"Segmentos: {metadata.get('n_segments', '?')}")
@@ -7280,6 +7321,205 @@ Dúvidas? Consulte a documentação.
             self._remember_analysis_params(registry_key, params)
             self._execute_semantic_analysis_async(registry_key, params, entry)
 
+    def _run_embedding_topics(self) -> None:
+        if self.corpus is None:
+            return
+        from .dialogs.embedding_topics_dialog import EmbeddingTopicsDialog
+
+        dialog = EmbeddingTopicsDialog(
+            self, initial_params=self._get_initial_analysis_params("embedding_topics")
+        )
+        params = dialog.get_result()
+        if not params:
+            return
+        model_dir = Path(params["model_path"])
+        if not any(model_dir.rglob("*.safetensors")):
+            show_error(self, what="Modelo local incompleto.",
+                       why="O diretório selecionado não contém pesos .safetensors.",
+                       how="Instale previamente um snapshot compatível do modelo multilíngue.")
+            return
+        frozen_worker = Path(sys.executable).parent / "extensions" / "semantic-topics" / "LabiiaLexEmbeddings.exe"
+        if getattr(sys, "frozen", False):
+            if not frozen_worker.is_file():
+                show_error(self, what="Componente de embeddings ausente.",
+                           why="A instalação não contém LabiiaLexEmbeddings.exe.",
+                           how="Instale o componente neural opcional do LabiiaLex.")
+                return
+        elif importlib.util.find_spec("sentence_transformers") is None:
+            show_error(self, what="Componente neural opcional não instalado.",
+                       why="Sentence Transformers e PyTorch não fazem parte das dependências principais.",
+                       how="Instale requirements_embeddings.txt no ambiente Python usado pelo LabiiaLex.")
+            return
+
+        self._remember_analysis_params("embedding_topics", params)
+        self._prepare_new_analysis_run()
+        self._enable_analysis_buttons(False)
+        run_id = uuid.uuid4().hex
+        output_dir = self._get_analysis_output_dir("embedding_topics") / run_id
+        output_dir.mkdir(parents=True, exist_ok=True)
+        input_path = output_dir / "embedding_units.jsonl"
+        cancel_path = output_dir / "cancel.requested"
+        progress_path = output_dir / "embedding_progress.json"
+        self._embedding_cancel_path = cancel_path
+        self._show_embedding_progress(output_dir, cancel_path, progress_path)
+
+        def run() -> None:
+            try:
+                total = self._write_embedding_units(self.corpus, params, input_path, cancel_path=cancel_path)
+                if total < int(params["k"]):
+                    raise ValueError(f"K={params['k']} excede as {total} unidades com texto.")
+                if getattr(sys, "frozen", False):
+                    command = [str(frozen_worker), "--input", str(input_path), "--output", str(output_dir),
+                               "--model", str(model_dir), "--cancel-file", str(cancel_path)]
+                    cwd = str(frozen_worker.parent)
+                else:
+                    cwd = str(Path(__file__).resolve().parents[2])
+                    command = [sys.executable, "-m", "src.analysis.embedding_topics", "--input", str(input_path),
+                               "--output", str(output_dir), "--model", str(model_dir),
+                               "--cancel-file", str(cancel_path)]
+                log_path = output_dir / "embedding_worker.log"
+                child_env = os.environ.copy()
+                child_env.update({"OMP_NUM_THREADS": "4", "MKL_NUM_THREADS": "4",
+                                  "OPENBLAS_NUM_THREADS": "4", "TOKENIZERS_PARALLELISM": "false"})
+                with log_path.open("ab") as log_file:
+                    process = WindowsJobProcess(
+                        command, cwd=cwd, stdin=subprocess.PIPE, stdout=log_file,
+                        stderr=log_file, shell=False, creationflags=CREATE_NO_WINDOW, env=child_env,
+                    )
+                process.stdin.close()
+                self._embedding_process = process
+                exit_code = process.wait(timeout=3600)
+                self._embedding_process = None
+                if exit_code != 0:
+                    if cancel_path.exists():
+                        raise InterruptedError("Análise de embeddings cancelada pelo usuário.")
+                    details = log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
+                    raise RuntimeError(details or f"O processo neural encerrou com código {exit_code}.")
+                result_path = output_dir / "embedding_result.json"
+                payload = json.loads(result_path.read_text(encoding="utf-8"))
+                manifest_path = write_explorer_bundle(
+                    output_dir / "_interactive", payload["graph"], self.corpus,
+                    memberships=payload["memberships"], term_rankings=payload["term_rankings"],
+                )
+                raw_labels = payload.get("cluster_labels", {})
+                topic_labels = [raw_labels[key] for key in sorted(raw_labels, key=lambda value: int(value))]
+                result = SimpleNamespace(
+                    n_topics=int(payload["n_topics"]), n_units=int(payload["n_units"]),
+                    topic_labels=topic_labels,
+                    term_rankings_csv_path=output_dir / "embedding_term_rankings.csv",
+                    embedding_result_json_path=result_path,
+                )
+                entry = self.analysis_history.save_result(
+                    analysis_type="embedding_topics", params=params, result_path=output_dir,
+                    metadata={"analysis_name": "Tópicos semânticos por embeddings",
+                              "interactive_bundle_manifest": "_interactive/manifest.json",
+                              "embedding_result_json_path": str(result_path),
+                              "term_rankings_csv_path": str(result.term_rankings_csv_path),
+                              "n_topics": result.n_topics, "n_units": result.n_units,
+                              "model_revision": payload["graph"]["provenance"].get("model_revision", "")},
+                )
+                self._last_analysis_result = result
+                self._last_analysis_runner = None
+                self._last_saved_history_entry_id = entry.entry_id
+                self._last_analysis_context = {
+                    "name": "Tópicos semânticos por embeddings", "analysis_type": "embedding_topics",
+                    "params": params, "output_dir": str(output_dir),
+                    "interactive_bundle_path": str(manifest_path.parent),
+                }
+                if not self._closing:
+                    self.after(0, lambda: self._complete_embedding_topics(output_dir))
+            except Exception as exc:
+                log.exception("Falha na análise de tópicos por embeddings")
+                self._embedding_process = None
+                if not self._closing:
+                    self.after(0, lambda error=exc: self._fail_embedding_topics(error))
+
+        self._embedding_thread = threading.Thread(target=run, daemon=True)
+        self._embedding_thread.start()
+
+    @staticmethod
+    def _write_embedding_units(
+        corpus: Corpus, params: Dict[str, Any], path: Path, *, cancel_path: Optional[Path] = None
+    ) -> int:
+        unit_kind = str(params.get("unit_kind", "uce"))
+        count = 0
+        with path.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps({"record_type": "header", "params": params}, ensure_ascii=False, allow_nan=False) + "\n")
+            if unit_kind == "uci":
+                for uci in corpus.ucis:
+                    if cancel_path is not None and cancel_path.exists():
+                        raise InterruptedError("Preparação de embeddings cancelada pelo usuário.")
+                    texts = [text for _uce_id, text in corpus.get_uces([int(uci.ident)]) if str(text or "").strip()]
+                    text = "\n".join(texts)
+                    if text.strip():
+                        handle.write(json.dumps({"id": int(uci.ident), "uci_id": int(uci.ident), "text": text},
+                                                ensure_ascii=False, allow_nan=False) + "\n")
+                        count += 1
+            else:
+                uce_to_uci = {int(uce.ident): int(uci.ident) for uci in corpus.ucis for uce in uci.uces}
+                for uce_id, text in corpus.get_uces():
+                    if cancel_path is not None and count % 100 == 0 and cancel_path.exists():
+                        raise InterruptedError("Preparação de embeddings cancelada pelo usuário.")
+                    if str(text or "").strip():
+                        handle.write(json.dumps({"id": int(uce_id), "uci_id": uce_to_uci.get(int(uce_id)), "text": str(text)},
+                                                ensure_ascii=False, allow_nan=False) + "\n")
+                        count += 1
+        return count
+
+    def _show_embedding_progress(self, output_dir: Path, cancel_path: Path, progress_path: Path) -> None:
+        window = ctk.CTkToplevel(self)
+        window.title("Tópicos por embeddings")
+        window.geometry("430x170")
+        window.transient(self)
+        window.protocol("WM_DELETE_WINDOW", lambda: self._cancel_embedding_topics(cancel_path))
+        label = ctk.CTkLabel(window, text="Preparando textos para o componente neural…", wraplength=390)
+        label.pack(fill="x", padx=22, pady=(25, 14))
+        cancel = ctk.CTkButton(window, text="Cancelar", command=lambda: self._cancel_embedding_topics(cancel_path))
+        cancel.pack(pady=8)
+        self._embedding_progress_window = window
+        self._embedding_progress_label = label
+        self._embedding_progress_path = progress_path
+        self._embedding_cancel_button = cancel
+        self.after(500, self._poll_embedding_progress)
+
+    def _cancel_embedding_topics(self, cancel_path: Path) -> None:
+        try:
+            cancel_path.write_text("cancel", encoding="ascii")
+            self._embedding_cancel_button.configure(text="Cancelando…", state="disabled")
+            self._embedding_progress_label.configure(text="Cancelamento solicitado; o processo encerra ao concluir o lote atual.")
+        except OSError:
+            log.exception("Não foi possível registrar o cancelamento dos embeddings.")
+
+    def _poll_embedding_progress(self) -> None:
+        window = getattr(self, "_embedding_progress_window", None)
+        if window is None or not window.winfo_exists():
+            return
+        try:
+            payload = json.loads(Path(self._embedding_progress_path).read_text(encoding="utf-8"))
+            self._embedding_progress_label.configure(
+                text=f"Codificando unidades: {payload.get('completed', 0)} / {payload.get('total', 0)}"
+            )
+        except (OSError, json.JSONDecodeError):
+            pass
+        self.after(500, self._poll_embedding_progress)
+
+    def _complete_embedding_topics(self, output_dir: Path) -> None:
+        window = getattr(self, "_embedding_progress_window", None)
+        if window is not None and window.winfo_exists():
+            window.destroy()
+        self._embedding_progress_window = None
+        self._on_analysis_complete("Tópicos semânticos por embeddings", output_dir)
+
+    def _fail_embedding_topics(self, error: Exception) -> None:
+        window = getattr(self, "_embedding_progress_window", None)
+        if window is not None and window.winfo_exists():
+            window.destroy()
+        self._embedding_progress_window = None
+        self._enable_analysis_buttons(True)
+        if not isinstance(error, InterruptedError):
+            show_error(self, error=error)
+        self._set_status("Análise de embeddings cancelada" if isinstance(error, InterruptedError) else "Falha nos tópicos por embeddings", 0)
+
     def _corpus_has_multiword_expressions(self) -> bool:
         metadata = dict(getattr(self, "_last_import_metadata", {}) or {})
         if int(metadata.get("multiword_selected_count", 0) or 0) > 0:
@@ -7327,6 +7567,12 @@ Dúvidas? Consulte a documentação.
                 }
                 self._last_analysis_result = result
                 self._last_analysis_runner = dispatch_result.runner
+                bundle_path = self._prepare_interactive_bundle(
+                    result, dispatch_result.runner, self.corpus, output_dir,
+                    registry_key, context_params,
+                )
+                if bundle_path is not None:
+                    self._last_analysis_context["interactive_bundle_path"] = str(bundle_path)
 
                 # Prepara metadados pro historico via adapter
                 base_metadata = {
@@ -7337,6 +7583,8 @@ Dúvidas? Consulte a documentação.
                     extra_meta = entry.history_metadata_adapter(result)
                     if isinstance(extra_meta, dict):
                         base_metadata.update(extra_meta)
+                if bundle_path is not None:
+                    base_metadata["interactive_bundle_manifest"] = "_interactive/manifest.json"
 
                 saved_entry = self.analysis_history.save_result(
                     analysis_type=entry.report_mode,
@@ -7360,6 +7608,123 @@ Dúvidas? Consulte a documentação.
                 ))
 
         threading.Thread(target=run, daemon=True).start()
+
+    @staticmethod
+    def _prepare_interactive_bundle(
+        result: Any,
+        runner: Any,
+        corpus: Any,
+        output_dir: Path,
+        analysis_type: str,
+        params: Dict[str, Any],
+    ) -> Optional[Path]:
+        if corpus is None or result is None:
+            return None
+        if not (
+            (hasattr(result, "nodes_table") and hasattr(result, "edges_table"))
+            or getattr(result, "graph_data", None) is not None
+            or (hasattr(result, "profiles") and hasattr(result, "class_sizes"))
+            or getattr(result, "model_result", None) is not None
+        ):
+            return None
+        try:
+            from ..analysis.interactive_explorer import write_result_explorer_bundle
+            manifest = write_result_explorer_bundle(
+                Path(output_dir) / "_interactive", result, corpus,
+                analysis_type=str(analysis_type or "analysis"), runner=runner,
+                params=params if isinstance(params, dict) else {},
+            )
+            return manifest.parent
+        except Exception:
+            log.exception("Falha ao preparar pacote do explorador interativo (%s).", analysis_type)
+            return None
+
+    def _open_interactive_explorer(self, bundle_dir: str) -> None:
+        bundle = Path(bundle_dir).resolve()
+        if not (bundle / "manifest.json").is_file():
+            show_error(self, what="Pacote interativo não encontrado.",
+                       why="O resultado pode ter sido removido do histórico.",
+                       how="Execute novamente a análise para gerar um novo pacote.")
+            return
+        process = getattr(self, "_interactive_explorer_process", None)
+        if process is not None and process.poll() is None:
+            if getattr(self, "_interactive_explorer_bundle", None) == bundle:
+                self._focus_interactive_window(process.pid)
+                return
+            try:
+                process.terminate_tree()
+                process.wait(timeout=3)
+            except Exception:
+                log.warning("Falha ao substituir a janela do explorador anterior.", exc_info=True)
+        if getattr(sys, "frozen", False):
+            executable = Path(sys.executable).with_name("LabiiaLexInteractive.exe")
+            if not executable.is_file():
+                show_error(self, what="Componente do explorador interativo ausente.",
+                           why="A instalação atual não contém LabiiaLexInteractive.exe.",
+                           how="Reinstale usando o pacote completo do LabiiaLex.")
+                return
+            command = [str(executable), str(bundle)]
+            cwd = str(executable.parent)
+        else:
+            cwd_path = Path(__file__).resolve().parents[2]
+            command = [sys.executable, "-m", "src.interactive_explorer", str(bundle)]
+            cwd = str(cwd_path)
+        log_dir = Path(tempfile.gettempdir()) / "LabiiaLexInteractive"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = log_dir / "viewer.log"
+        try:
+            with log_path.open("ab") as log_file:
+                process = WindowsJobProcess(
+                    command, cwd=cwd, stdin=subprocess.PIPE, stdout=log_file,
+                    stderr=log_file, shell=False, creationflags=CREATE_NO_WINDOW,
+                )
+            process.stdin.close()
+            self._interactive_explorer_process = process
+            self._interactive_explorer_bundle = bundle
+            self.after(1400, lambda: self._check_interactive_explorer_start(process, log_path))
+        except Exception as exc:
+            log.exception("Não foi possível iniciar o explorador interativo.")
+            show_error(self, error=RuntimeError(f"Não foi possível abrir o explorador interativo: {exc}"))
+
+    def _check_interactive_explorer_start(self, process: WindowsJobProcess, log_path: Path) -> None:
+        if process is not getattr(self, "_interactive_explorer_process", None):
+            return
+        code = process.poll()
+        if code is None:
+            return
+        try:
+            details = log_path.read_text(encoding="utf-8", errors="replace")[-3000:]
+        except OSError:
+            details = ""
+        log.error("Explorador interativo encerrou na inicialização (%s): %s", code, details)
+        self._interactive_explorer_process = None
+        self._interactive_explorer_bundle = None
+        show_error(self, what="O explorador interativo não iniciou.",
+                   why=details or f"O componente encerrou com código {code}.",
+                   how="Verifique a instalação do WebView2 e tente novamente.")
+
+    @staticmethod
+    def _focus_interactive_window(process_id: int) -> None:
+        if sys.platform != "win32":
+            return
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        found = []
+        callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def inspect(hwnd, _parameter):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value == int(process_id) and user32.IsWindowVisible(hwnd):
+                found.append(hwnd)
+                return False
+            return True
+
+        user32.EnumWindows(callback_type(inspect), 0)
+        if found:
+            user32.ShowWindow(found[0], 9)
+            user32.SetForegroundWindow(found[0])
 
     def _execute_analysis_async(self, name: str, params: dict):
         """Executa analise em thread separada usando o dispatcher do core."""
@@ -7390,6 +7755,13 @@ Dúvidas? Consulte a documentação.
                     "name": name,
                     **dispatch_result.context,
                 }
+                bundle_path = self._prepare_interactive_bundle(
+                    dispatch_result.result, dispatch_result.runner, self.corpus,
+                    dispatch_result.output_dir, analysis_type_key,
+                    dispatch_result.context.get("params", request_params),
+                )
+                if bundle_path is not None:
+                    self._last_analysis_context["interactive_bundle_path"] = str(bundle_path)
 
                 # Atualizar UI na thread principal
                 self.after(
@@ -7821,6 +8193,9 @@ Dúvidas? Consulte a documentação.
         report_path = self._get_report_path_from_history_entry(entry)
         result_path_str = getattr(entry, "result_path", "")
         artifact_path = Path(result_path_str) if result_path_str else None
+        self.results_viewer.set_interactive_explorer_path(
+            self._interactive_bundle_from_history(entry, artifact_path)
+        )
         entry_params = getattr(entry, "params", {}) if isinstance(getattr(entry, "params", {}), dict) else {}
         if analysis_type_key == "similarity":
             similarity_output_dir = (
@@ -8934,6 +9309,9 @@ Dúvidas? Consulte a documentação.
                     self.results_viewer.tabview.set("Gráfico")
                 except Exception:
                     pass
+                self.results_viewer.set_interactive_explorer_path(
+                    context.get("interactive_bundle_path")
+                )
         except Exception:
             log.exception("Falha ao renderizar resultado imediato de %s", name)
 
@@ -9030,11 +9408,18 @@ Dúvidas? Consulte a documentação.
             output_dir_raw = str(context.get("output_dir", "") or "").strip()
             if output_dir_raw:
                 persisted_result_path = output_dir_raw
+        interactive_bundle = str(context.get("interactive_bundle_path", "") or "").strip()
+        if interactive_bundle and Path(interactive_bundle).is_dir():
+            output_dir_raw = str(context.get("output_dir", "") or "").strip()
+            if output_dir_raw and Path(output_dir_raw).is_dir():
+                persisted_result_path = output_dir_raw
 
         metadata: Dict[str, Any] = {
             "analysis_name": name,
             "has_visualization": bool(persisted_result_path and Path(persisted_result_path).exists()),
         }
+        if interactive_bundle and Path(interactive_bundle, "manifest.json").is_file():
+            metadata["interactive_bundle_manifest"] = "_interactive/manifest.json"
         last_report_path = state.get("_last_report_path")
         if last_report_path and Path(last_report_path).exists():
             metadata["report_path"] = str(last_report_path)
@@ -9297,6 +9682,27 @@ Dúvidas? Consulte a documentação.
             return None
 
     @staticmethod
+    def _interactive_bundle_from_history(entry: Any, result_path: Optional[Path]) -> Optional[Path]:
+        raw_metadata = getattr(entry, "metadata", {})
+        if isinstance(raw_metadata, str):
+            try:
+                raw_metadata = json.loads(raw_metadata)
+            except (TypeError, json.JSONDecodeError):
+                raw_metadata = {}
+        if not isinstance(raw_metadata, dict):
+            return None
+        relative = str(raw_metadata.get("interactive_bundle_manifest", "") or "").strip()
+        if not relative or Path(relative).is_absolute() or result_path is None:
+            return None
+        base = result_path if result_path.is_dir() else result_path.parent
+        manifest = (base / relative).resolve()
+        try:
+            manifest.relative_to(base.resolve())
+        except ValueError:
+            return None
+        return manifest.parent if manifest.is_file() else None
+
+    @staticmethod
     def _json_compatible_manifest_value(value: Any) -> Any:
         if value is None or isinstance(value, (str, int, float, bool)):
             return value
@@ -9543,6 +9949,30 @@ Dúvidas? Consulte a documentação.
 
     def _on_close(self):
         """Fecha aplicacao."""
+        self._closing = True
+        cancel_path = getattr(self, "_embedding_cancel_path", None)
+        if cancel_path is not None:
+            try:
+                cancel_path.write_text("cancel", encoding="ascii")
+            except OSError:
+                log.warning("Não foi possível solicitar o cancelamento do worker neural.", exc_info=True)
+        process = getattr(self, "_interactive_explorer_process", None)
+        if process is not None and process.poll() is None:
+            try:
+                process.terminate_tree()
+                process.wait(timeout=3)
+            except Exception:
+                log.warning("Não foi possível encerrar normalmente o visualizador interativo.", exc_info=True)
+        process = getattr(self, "_embedding_process", None)
+        if process is not None and process.poll() is None:
+            try:
+                process.terminate_tree()
+                process.wait(timeout=3)
+            except Exception:
+                log.warning("Não foi possível encerrar normalmente o worker neural.", exc_info=True)
+        worker_thread = getattr(self, "_embedding_thread", None)
+        if worker_thread is not None and worker_thread.is_alive():
+            worker_thread.join(timeout=3)
         if self._guided_tour and self._guided_tour.is_active:
             self._guided_tour.close("closed")
         try:

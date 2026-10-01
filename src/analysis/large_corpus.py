@@ -10,12 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import json
-import os
 from pathlib import Path
-import tempfile
 from typing import Any, Iterable, Iterator, Sequence, TypeVar
 
 from scipy import sparse
+from ..core.json_io import atomic_write_json
 
 
 T = TypeVar("T")
@@ -32,24 +31,6 @@ def iter_batches(items: Iterable[T], batch_size: int = 512) -> Iterator[list[T]]
             batch = []
     if batch:
         yield batch
-
-
-def atomic_write_json(path: str | Path, payload: Any) -> Path:
-    """Write JSON atomically so an interrupted run cannot publish half a file."""
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-    fd, temp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
-    temporary = Path(temp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, target)
-    finally:
-        temporary.unlink(missing_ok=True)
-    return target
 
 
 def write_sparse_bundle(

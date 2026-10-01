@@ -53,6 +53,7 @@ Name: "portuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na area de trabalho"; GroupDescription: "Atalhos:"; Flags: unchecked
+Name: "semantic_topics"; Description: "Instalar o worker CPU opcional de embeddings (requer modelo local)"; GroupDescription: "Componentes opcionais:"; Flags: unchecked
 
 [Dirs]
 Name: "{localappdata}\LabiiaLex"
@@ -63,7 +64,8 @@ Name: "{localappdata}\LabiiaLex\R\library"
 
 [Files]
 Source: "{#SourceDir}\installer\scripts\check_r.ps1"; Flags: dontcopy
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "extensions/semantic-topics/*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\extensions\semantic-topics\*"; DestDir: "{app}\extensions\semantic-topics"; Tasks: semantic_topics; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\labiia_lex\labiia_lex"; Filename: "{app}\LabiiaLex.exe"

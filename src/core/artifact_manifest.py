@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
-from ..analysis.large_corpus import atomic_write_json
+from .json_io import atomic_write_json
 
 
 SCHEMA_VERSION = 1

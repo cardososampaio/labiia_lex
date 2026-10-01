@@ -166,6 +166,32 @@ def _make_mock_corpus(n_ucis: int = 2, n_uces_per_uci: int = 3) -> MagicMock:
 
 class TestSemanticTextBundle:
 
+    def test_from_real_corpus_reads_metadata_from_etoiles(self):
+        from src.core.corpus_builder import CorpusBuilder
+
+        text = (
+            "**** *id_01 *sexo_F\n"
+            "governo aprovou medida teste analise social politica\n"
+            "**** *id_02 *sexo_M\n"
+            "governo pesquisa medida escola teste analise social politica"
+        )
+        with CorpusBuilder(strict=False, uce_size=20).build(text) as corpus:
+            bundle = SemanticTextBundle.from_corpus(
+                corpus, min_freq=1, use_lemmas=False, max_features=100
+            )
+
+            assert bundle.documents[0].metadata["sexo"] == "F"
+            assert bundle.documents[1].metadata["sexo"] == "M"
+            assert bundle.documents[0].label == f"Doc_{corpus.ucis[0].ident}"
+
+            # The real UCI stores paragraph tags as a list; they are not a
+            # dictionary of document metadata.
+            corpus.ucis[0].paras = ["*tema_educacao"]
+            updated = SemanticTextBundle.from_corpus(
+                corpus, min_freq=1, use_lemmas=False, max_features=100
+            )
+            assert updated.documents[0].metadata["sexo"] == "F"
+
     def test_from_corpus_null_raises(self):
         with pytest.raises(SemanticAnalysisError, match="Corpus nulo"):
             SemanticTextBundle.from_corpus(None)
