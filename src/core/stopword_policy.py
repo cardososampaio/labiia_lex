@@ -205,7 +205,14 @@ def _resolve_gate_language(language: Optional[str]) -> str:
 
 def normalize_policy_token(value: object) -> str:
     """Normalize token for policy lookup while preserving underscores."""
-    text = str(value or "").strip().lower()
+    return _normalize_policy_token_cached(str(value or ""))
+
+
+@lru_cache(maxsize=262144)
+def _normalize_policy_token_cached(raw: str) -> str:
+    # Chamado por ocorrencia de token nas analises; o cache troca trabalho
+    # por ocorrencia por trabalho por tipo.
+    text = raw.strip().lower()
     if not text:
         return ""
     text = text.strip(".,;:!?\"'()[]{}<>|/\\")
@@ -215,7 +222,12 @@ def normalize_policy_token(value: object) -> str:
 
 def fold_policy_token(value: object) -> str:
     """Accent-fold normalized token for accent-insensitive comparisons."""
-    normalized = normalize_policy_token(value)
+    return _fold_policy_token_cached(str(value or ""))
+
+
+@lru_cache(maxsize=262144)
+def _fold_policy_token_cached(raw: str) -> str:
+    normalized = _normalize_policy_token_cached(raw)
     if not normalized:
         return ""
     decomposed = unicodedata.normalize("NFD", normalized)
@@ -317,6 +329,15 @@ def is_content_term(
     return True
 
 
+@lru_cache(maxsize=8)
+def _visual_stopwords(language: str) -> frozenset[str]:
+    """Union reused by the visual gate; rebuilt per call before."""
+    return frozenset(
+        default_stopwords(language)
+        | {fold_policy_token(item) for item in VISUAL_EXTRA_STOPWORDS}
+    )
+
+
 def _visual_parts(token: str) -> list[str]:
     return [part for part in re.split(r"[_-]+", token) if part]
 
@@ -345,9 +366,7 @@ def is_visual_content_term(
         return False
     if not _TOKEN_CHARS.match(normalized):
         return False
-    visual_stops = default_stopwords(language) | {
-        fold_policy_token(item) for item in VISUAL_EXTRA_STOPWORDS
-    }
+    visual_stops = _visual_stopwords(language)
     if folded in visual_stops or normalized in visual_stops:
         return False
     if language == "pt" and lexicon is not None and lexicon.repair_fused_token(normalized) is not None:

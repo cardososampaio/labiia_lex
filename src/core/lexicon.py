@@ -422,7 +422,13 @@ def resolve_expression_path(language: str) -> Path:
 
 def _strip_accents(value: str) -> str:
     """Remove accents from one token preserving alphanumeric chars."""
-    normalized = unicodedata.normalize("NFD", value or "")
+    return _strip_accents_cached(value or "")
+
+
+@lru_cache(maxsize=262144)
+def _strip_accents_cached(value: str) -> str:
+    # Tokens repetem muito no corpus; o cache evita refazer NFD por ocorrencia.
+    normalized = unicodedata.normalize("NFD", value)
     return "".join(char for char in normalized if unicodedata.category(char) != "Mn")
 
 

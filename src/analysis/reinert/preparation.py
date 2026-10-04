@@ -32,6 +32,7 @@ def prepare_corpus(
     options = MinimalPreparationOptions()
     uce_ids = [int(uce.ident) for uci in corpus.ucis for uce in uci.uces]
     use_index = _has_reliable_uce_index(corpus, uce_ids)
+    uce_token_index = _build_uce_token_index(corpus) if use_index else {}
 
     prepared_uces: List[PreparedUce] = []
     row_index = 0
@@ -41,7 +42,7 @@ def prepare_corpus(
             raw_text = str(text_lookup.get(uce.ident, "") or "")
             tokens: tuple[str, ...] = ()
             if use_index:
-                tokens = tuple(_tokens_from_index(corpus, int(uce.ident)))
+                tokens = tuple(uce_token_index.get(int(uce.ident), ()))
             if tokens:
                 prepared_text = " ".join(tokens)
             else:
@@ -95,6 +96,46 @@ def _has_reliable_uce_index(corpus: Corpus, uce_ids: Sequence[int]) -> bool:
     if len(expected) <= 2:
         return covered == len(expected)
     return covered / max(1, len(expected)) >= 0.8
+
+
+def _build_uce_token_index(corpus: Corpus) -> Dict[int, List[str]]:
+    """Invert the word index once: UCE id -> gated active terms.
+
+    Equivalent to calling ``_tokens_from_index`` for every UCE (same terms,
+    same ascending forme-id order), but scans the vocabulary a single time
+    instead of once per UCE, and gates each distinct term only once.
+    """
+    index = getattr(corpus, "idformesuces", None) or {}
+    out: Dict[int, List[str]] = {}
+    if not index:
+        return out
+    idformes = corpus.make_idformes()
+    gate_cache: Dict[str, bool] = {}
+    for forme_id, uce_counts in sorted(index.items(), key=lambda item: int(item[0])):
+        word = idformes.get(int(forme_id))
+        if word is None:
+            continue
+        if int(getattr(word, "act", 1)) != 1:
+            continue
+        token = str(getattr(word, "lem", None) or getattr(word, "forme", "") or "").strip().lower()
+        allowed = gate_cache.get(token)
+        if allowed is None:
+            allowed = _is_reinert_content_token(token, corpus=corpus)
+            gate_cache[token] = allowed
+        if not allowed:
+            continue
+        for uce_key, raw_count in (uce_counts or {}).items():
+            # A busca original usava get(int(uce_id)): so chaves inteiras casam.
+            if not isinstance(uce_key, int):
+                continue
+            try:
+                count = int(raw_count or 0)
+            except Exception:
+                count = 0
+            if count <= 0:
+                continue
+            out.setdefault(uce_key, []).append(token)
+    return out
 
 
 def _tokens_from_index(corpus: Corpus, uce_id: int) -> Iterable[str]:
