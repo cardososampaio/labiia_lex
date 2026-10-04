@@ -7,8 +7,9 @@ Extrai parágrafos e texto de tabelas.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 from .base_importer import BaseImporter, ImportResult, ImporterError
 from ..utils.logger import get_logger
@@ -114,6 +115,7 @@ class DOCXImporter(BaseImporter):
         # fronteira observável entre parágrafos e tabelas.
         document_blocks = []
         paragraphs_text = []
+        heading_lines = []
         table_count = 0
 
         for block_type, block in self._iter_document_blocks(doc):
@@ -122,6 +124,9 @@ class DOCXImporter(BaseImporter):
                 if text:
                     paragraphs_text.append(text)
                     document_blocks.append(text)
+                    level = self._heading_level(block)
+                    if level is not None:
+                        heading_lines.append([level, text])
                 continue
 
             table_count += 1
@@ -156,6 +161,9 @@ class DOCXImporter(BaseImporter):
             'table_count': table_count,
             'block_count': len(document_blocks),
             'document_boundary': 'paragraph/table block order',
+            # Títulos do Word (nível, texto) para detectar documentos em um
+            # arquivo único; o estilo se perde na extração de texto puro.
+            'heading_lines': heading_lines,
             'word_count': len(words),
             'char_count': len(text),
             'file_size': self._get_file_size(file_path),
@@ -175,6 +183,31 @@ class DOCXImporter(BaseImporter):
             warnings=warnings,
             metadata=metadata,
         )
+
+    _HEADING_STYLE = re.compile(r"^(?:heading|t[ií]tulo|titre|encabezado|[uü]berschrift)\s*(\d)$", re.IGNORECASE)
+    _TITLE_STYLE = re.compile(r"^(?:title|t[ií]tulo|titre)$", re.IGNORECASE)
+
+    @classmethod
+    def _heading_level(cls, paragraph) -> Optional[int]:
+        """Nível do estilo de título do parágrafo (0 = Título), ou ``None``."""
+        try:
+            style = paragraph.style
+        except Exception:
+            return None
+        candidates = [
+            str(getattr(style, "name", "") or "").strip(),
+            str(getattr(style, "style_id", "") or "").strip(),
+        ]
+        for value in candidates:
+            match = cls._HEADING_STYLE.match(value.replace("_", " "))
+            if match:
+                return int(match.group(1))
+            compact = re.match(r"^(?:Heading|Ttulo|Titulo)(\d)$", value)
+            if compact:
+                return int(compact.group(1))
+            if cls._TITLE_STYLE.match(value):
+                return 0
+        return None
 
     @staticmethod
     def _iter_document_blocks(doc):

@@ -11,7 +11,7 @@ import csv
 import re
 import unicodedata
 from pathlib import Path
-from typing import List, Sequence, Set
+from typing import List, Optional, Sequence, Set
 
 from .base_importer import BaseImporter, ImportResult, ImporterError
 from ..utils.logger import get_logger
@@ -359,6 +359,7 @@ class XLSXImporter(BaseImporter):
             for idx, name in enumerate(normalized_header)
             if name in self.TEXT_COLUMN_HINTS
         }
+        text_columns |= self._infer_text_columns(data_rows, normalized_header)
         variable_columns = self._infer_variable_columns(
             data_rows=data_rows,
             normalized_header=normalized_header,
@@ -367,33 +368,69 @@ class XLSXImporter(BaseImporter):
 
         source_token = self._slugify(source_label, default="planilha", max_len=24)
         documents: List[str] = []
+        ordered_text_columns = sorted(text_columns)
+        multiple_text_columns = len(ordered_text_columns) > 1
 
         for row_index, row in enumerate(data_rows, start=1):
             aligned_row = list(row) + [""] * (len(normalized_header) - len(row))
             aligned_row = aligned_row[:len(normalized_header)]
 
-            text_parts = [aligned_row[idx] for idx in text_columns if aligned_row[idx]]
-            if not text_parts:
-                text_parts = [value for value in aligned_row if value]
+            # Cada célula de texto é um caso (como no IRaMuTeQ: uma linha por
+            # texto). Com várias colunas de texto, cada uma vira um caso
+            # separado e o título da coluna entra como variável *coluna_.
+            cases: List[tuple[Optional[int], str]] = [
+                (idx, aligned_row[idx].strip())
+                for idx in ordered_text_columns
+                if aligned_row[idx].strip()
+            ]
+            if not ordered_text_columns:
+                fallback = " ".join(value for value in aligned_row if value).strip()
+                cases = [(None, fallback)] if fallback else []
 
-            body = " ".join(text_parts).strip()
-            if not body:
-                continue
-
-            variables: List[str] = [f"*doc_{row_index}", f"*fonte_{source_token}"]
+            row_variables: List[str] = []
             for idx, value in enumerate(aligned_row):
                 if not value or idx in text_columns or idx not in variable_columns:
                     continue
                 value_token = self._slugify(value, default="", max_len=36)
                 if not value_token:
                     continue
-                variables.append(f"*{normalized_header[idx]}_{value_token}")
+                row_variables.append(f"*{normalized_header[idx]}_{value_token}")
 
-            variables = list(dict.fromkeys(variables))
-            command_line = f"**** {' '.join(variables)}"
-            documents.append(f"{command_line}\n{body}")
+            for column_idx, body in cases:
+                variables: List[str] = [f"*doc_{row_index}", f"*fonte_{source_token}"]
+                if multiple_text_columns and column_idx is not None:
+                    variables.append(f"*coluna_{normalized_header[column_idx]}")
+                variables.extend(row_variables)
+                variables = list(dict.fromkeys(variables))
+                command_line = f"**** {' '.join(variables)}"
+                documents.append(f"{command_line}\n{body}")
 
         return "\n\n".join(documents)
+
+    @staticmethod
+    def _infer_text_columns(
+        data_rows: Sequence[Sequence[str]],
+        normalized_header: Sequence[str],
+    ) -> Set[int]:
+        """Colunas de texto livre pelo conteúdo, quando o nome não as indica.
+
+        Postagens, respostas abertas e falas têm várias palavras por célula;
+        categorias, datas e códigos têm uma ou duas. Uma coluna é texto quando
+        a média de palavras por célula preenchida chega a 5.
+        """
+        selected: Set[int] = set()
+        for col_idx in range(len(normalized_header)):
+            values = [
+                row[col_idx].strip()
+                for row in data_rows
+                if col_idx < len(row) and str(row[col_idx]).strip()
+            ]
+            if not values:
+                continue
+            mean_words = sum(len(value.split()) for value in values) / len(values)
+            if mean_words >= 5:
+                selected.add(col_idx)
+        return selected
 
     @staticmethod
     def _deduplicate_headers(headers: Sequence[str]) -> List[str]:
@@ -492,6 +529,16 @@ class XLSXImporter(BaseImporter):
         next_values = [value.strip() for value in next_row if value and value.strip()]
         if not next_values:
             return False
+
+        # Títulos curtos ("Fase inicial") sobre uma coluna de texto livre:
+        # o contraste coluna a coluna indica cabeçalho mesmo com espaços.
+        if all(len(value.split()) <= 4 and not any(ch.isdigit() for ch in value) for value in values):
+            for head_cell, data_cell in zip(row, next_row):
+                if (
+                    str(head_cell or "").strip()
+                    and len(str(data_cell or "").split()) >= 5
+                ):
+                    return True
 
         short_label_like = sum(
             1

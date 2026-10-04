@@ -4168,6 +4168,8 @@ Dúvidas? Consulte a documentação.
                     candidate_source,
                     source_file=str(source_path) if source_path else "",
                     source_label=Path(source_path).stem if source_path else "",
+                    heading_lines=metadata.get("heading_lines"),
+                    auto_split=bool(metadata.get("auto_split_documents", True)),
                 )
 
                 cleaner = None
@@ -4219,6 +4221,8 @@ Dúvidas? Consulte a documentação.
                         fallback_source,
                         source_file=str(source_path) if source_path else "",
                         source_label=Path(source_path).stem if source_path else "",
+                        heading_lines=metadata.get("heading_lines"),
+                        auto_split=bool(metadata.get("auto_split_documents", True)),
                     )
                     if cleaner is None:
                         text = fallback_text
@@ -4342,14 +4346,21 @@ Dúvidas? Consulte a documentação.
     def _build_traditional_collection_text(text: str, metadata: Optional[Dict[str, Any]]) -> str:
         """Reconstrói coleção multi-arquivo em texto com marcadores de documento."""
         if not isinstance(metadata, dict) or not metadata.get("collection_mode"):
-            from ..importers.iramuteq_adapter import (
-                markdown_documents_to_iramuteq,
-                split_markdown_documents,
+            from ..importers.document_segmentation import (
+                detect_documents,
+                segmentation_to_iramuteq,
             )
 
-            markdown_docs = split_markdown_documents(text)
-            if markdown_docs:
-                return markdown_documents_to_iramuteq(markdown_docs)
+            meta = metadata if isinstance(metadata, dict) else {}
+            # Planilhas (CSV/XLSX) já chegam com um caso por linha/coluna de
+            # texto; o modo tradicional não pode colapsá-las num documento.
+            table_cases = str(meta.get("iramuteq_text") or "").strip()
+            if table_cases:
+                return table_cases
+            if meta.get("auto_split_documents", True):
+                segmentation = detect_documents(text, heading_lines=meta.get("heading_lines"))
+                if segmentation is not None:
+                    return segmentation_to_iramuteq(segmentation.documents)
             return text
 
         documents = metadata.get("documents", [])

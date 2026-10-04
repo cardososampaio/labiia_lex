@@ -374,6 +374,22 @@ class ImportDialog(ctk.CTkToplevel):
             "O formato clássico onde cada texto começa com '****' e pode incluir metadados/variáveis (ex: *sexo_f)."
         ).pack(side="left", padx=(6, 0))
 
+        self.auto_split_var = ctk.BooleanVar(value=True)
+        split_row = ctk.CTkFrame(modes_row, fg_color="transparent")
+        split_row.pack(anchor="w", padx=16, pady=(6, 2))
+        ctk.CTkCheckBox(
+            split_row,
+            text="Detectar documentos dentro de um arquivo único",
+            variable=self.auto_split_var,
+        ).pack(side="left")
+        self._create_help_icon(
+            split_row,
+            "Divide um arquivo único em documentos quando encontra títulos (Markdown "
+            "ou estilos de título do Word), rótulos numerados (ex.: Entrevista 1, "
+            "Entrevista 2) ou linhas separadoras (---). A prévia mostra o que foi "
+            "detectado; desmarque se a divisão não fizer sentido."
+        ).pack(side="left", padx=(6, 0))
+
         # === Seção 5: Segmentação ===
         options_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
         options_frame.pack(fill="x", pady=(0, 8))
@@ -879,15 +895,22 @@ class ImportDialog(ctk.CTkToplevel):
     def _build_traditional_collection_text(text: str, metadata: Optional[Dict[str, Any]]) -> str:
         """Reconstrói coleção em texto com marcadores de documento para modo tradicional."""
         if not isinstance(metadata, dict) or not metadata.get("collection_mode"):
-            from ...importers.iramuteq_adapter import (
-                markdown_documents_to_iramuteq,
-                split_markdown_documents,
+            from ...importers.document_segmentation import (
+                detect_documents,
+                segmentation_to_iramuteq,
             )
 
             body = str(text or "").strip()
-            markdown_docs = split_markdown_documents(body)
-            if markdown_docs:
-                return markdown_documents_to_iramuteq(markdown_docs)
+            meta = metadata if isinstance(metadata, dict) else {}
+            # Planilhas (CSV/XLSX) já chegam com um caso por linha/coluna de
+            # texto; o modo tradicional não pode colapsá-las num documento.
+            table_cases = str(meta.get("iramuteq_text") or "").strip()
+            if table_cases:
+                return table_cases
+            if meta.get("auto_split_documents", True):
+                segmentation = detect_documents(body, heading_lines=meta.get("heading_lines"))
+                if segmentation is not None:
+                    return segmentation_to_iramuteq(segmentation.documents)
             return f"**** *doc_1\n{body}" if body else ""
 
         documents = metadata.get("documents", [])
@@ -1057,13 +1080,18 @@ class ImportDialog(ctk.CTkToplevel):
                 if hasattr(pipeline, "script_hash")
                 else pipeline.__class__.__name__
             )
+            auto_split_var = getattr(self, "auto_split_var", None)
+            auto_split = bool(auto_split_var.get()) if auto_split_var is not None else True
+            # A divisão em documentos muda o texto-fonte; entra na chave para
+            # que marcar/desmarcar a opção não reaproveite a versão anterior.
+            cache_mode = f"{selected_mode}|split={int(auto_split)}"
             extraction_key = cache.build_extraction_key(
                 source_paths=source_paths,
-                mode=selected_mode,
+                mode=cache_mode,
             )
             preparation_key = cache.build_preparation_key(
                 source_paths=source_paths,
-                mode=selected_mode,
+                mode=cache_mode,
                 options=phase1_options,
                 stopwords=extra_stopwords,
                 pipeline_hash=pipeline_hash,
@@ -1100,6 +1128,20 @@ class ImportDialog(ctk.CTkToplevel):
                 _progress_callback(0.82, "Aplicando limpeza estrutural...")
                 is_collection = bool(import_metadata.get("collection_mode", False))
 
+                import_metadata["auto_split_documents"] = auto_split
+                if auto_split and not is_collection and not import_metadata.get("iramuteq_text"):
+                    from ...importers.document_segmentation import (
+                        detect_documents,
+                        segmentation_metadata,
+                    )
+
+                    segmentation = detect_documents(
+                        extracted_text,
+                        heading_lines=import_metadata.get("heading_lines"),
+                    )
+                    if segmentation is not None:
+                        import_metadata["document_segmentation"] = segmentation_metadata(segmentation)
+
                 if selected_mode == "iramuteq":
                     if is_collection:
                         source_text = import_metadata.get("iramuteq_text") or extracted_text
@@ -1110,6 +1152,8 @@ class ImportDialog(ctk.CTkToplevel):
                             source_text,
                             source_file=str(self._file_path),
                             source_label=self._file_path.stem,
+                            heading_lines=import_metadata.get("heading_lines"),
+                            auto_split=auto_split,
                         )
                 else:
                     source_text = self._build_traditional_collection_text(extracted_text, import_metadata)
@@ -1221,6 +1265,10 @@ class ImportDialog(ctk.CTkToplevel):
                     f"{'='*40}\n\n"
                 )
                 preview_full = collection_summary + preview_full
+            elif import_metadata.get("document_segmentation"):
+                from ...importers.document_segmentation import describe_segmentation
+
+                preview_full = describe_segmentation(import_metadata["document_segmentation"]) + preview_full
 
             preview = preview_full[:2000]
             if len(preview_full) > 2000:

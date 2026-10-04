@@ -764,6 +764,58 @@ class TestXLSXImporter(unittest.TestCase):
     def test_extract_csv_ignores_id_like_column_as_variable(self) -> None:
         """Coluna identificadora de alta cardinalidade nao vira variavel lexical."""
         from src.importers.xlsx_importer import XLSXImporter
+    def test_extract_csv_multiple_text_columns_become_separate_cases(self) -> None:
+        """Cada coluna de texto vira um caso; o titulo da coluna vira *coluna_."""
+        from src.importers.xlsx_importer import XLSXImporter
+        from src.ui.dialogs.import_dialog import ImportDialog
+
+        with tempfile.NamedTemporaryFile(
+            mode='w', suffix='.csv', delete=False, encoding='utf-8'
+        ) as f:
+            f.write("Escola,Fase inicial,Fase final\n")
+            f.write("Norte,os alunos chegaram desconfiados da proposta,ao final todos queriam continuar o projeto\n")
+            f.write("Sul,a equipe nao tinha tempo para planejar as aulas,a coordenacao criou horarios fixos de planejamento\n")
+            f.write("Leste,,so houve registro no fim do semestre letivo\n")
+            temp_path = f.name
+
+        try:
+            result = XLSXImporter().extract(temp_path)
+            iramuteq_text = result.metadata["iramuteq_text"]
+            headers = [line for line in iramuteq_text.splitlines() if line.startswith("****")]
+
+            self.assertEqual(len(headers), 5)
+            self.assertIn("*coluna_fase_inicial", headers[0])
+            self.assertIn("*coluna_fase_final", headers[1])
+            self.assertTrue(all("*escola_" in header for header in headers))
+            self.assertNotIn("Norte", iramuteq_text.split("\n", 1)[1].split("\n")[0])
+            # Modo tradicional usa os mesmos casos, sem colapsar a planilha.
+            traditional = ImportDialog._build_traditional_collection_text(result.text, result.metadata)
+            self.assertEqual(traditional.count("**** "), 5)
+        finally:
+            Path(temp_path).unlink()
+
+    def test_extract_csv_infers_text_column_without_known_name(self) -> None:
+        """Coluna de postagens sem nome conhecido e reconhecida pelo conteudo."""
+        from src.importers.xlsx_importer import XLSXImporter
+
+        with tempfile.NamedTemporaryFile(
+            mode='w', suffix='.csv', delete=False, encoding='utf-8'
+        ) as f:
+            f.write("Perfil,Post\n")
+            f.write("usuario_a,hoje a reuniao do conselho aprovou o novo regimento interno\n")
+            f.write("usuario_b,nao concordo com a forma como a votacao foi conduzida ontem\n")
+            temp_path = f.name
+
+        try:
+            iramuteq_text = XLSXImporter().extract(temp_path).metadata["iramuteq_text"]
+            docs = iramuteq_text.split("\n\n")
+            self.assertEqual(len(docs), 2)
+            self.assertIn("*perfil_usuario_a", docs[0])
+            self.assertNotIn("usuario_a", docs[0].split("\n", 1)[1])
+            self.assertNotIn("*coluna_", iramuteq_text)
+        finally:
+            Path(temp_path).unlink()
+
         importer = XLSXImporter()
 
         with tempfile.NamedTemporaryFile(
