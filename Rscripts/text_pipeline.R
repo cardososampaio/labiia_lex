@@ -366,75 +366,93 @@ process_text <- function(payload) {
   stopword_tokens <- stopword_tokens[nzchar(stopword_tokens)]
 
   selected_pairs <- extract_selected_pairs(payload$selected_bigrams %||% list())
-  output_lines <- character(0)
-  cleaned_content_lines <- character(0)
-  cleaned_content_doc_ids <- integer(0)
-  current_doc_id <- 0L
-
   lines <- unlist(strsplit(text, "\n", fixed = TRUE), use.names = FALSE)
   if (length(lines) == 0) {
     lines <- character(0)
   }
+  # Processamento vetorizado: uma unica chamada a quanteda::tokens para todas
+  # as linhas de conteudo (antes era uma chamada por linha, o que dominava o
+  # tempo em corpora grandes). A semantica linha a linha e preservada.
+  n_lines <- length(lines)
+  lines <- as.character(lines)
+  lines[is.na(lines)] <- ""
+  trimmed_all <- trimws(lines)
+  is_blank <- !nzchar(trimmed_all)
+  is_header <- !is_blank & startsWith(trimmed_all, "****")
+  doc_ids_all <- pmax(cumsum(is_header), 1L)
+  out_vec <- rep(NA_character_, n_lines)
+  out_vec[is_blank] <- ""
+  out_vec[is_header] <- trimmed_all[is_header]
 
-  for (raw in lines) {
-    line <- as.character(raw %||% "")
-    trimmed <- trimws(line)
-    if (!nzchar(trimmed)) {
-      output_lines <- c(output_lines, "")
-      next
-    }
-    if (startsWith(trimmed, "****")) {
-      current_doc_id <- current_doc_id + 1L
-      output_lines <- c(output_lines, trimmed)
-      next
-    }
-    if (current_doc_id == 0L) {
-      current_doc_id <- 1L
-    }
-
-    txt <- line
-    if (isTRUE(clean_web)) {
-      txt <- gsub("(https?://|www\\.)\\S+", " ", txt, perl = TRUE)
-      txt <- gsub("[[:alnum:]_.%+-]+@[[:alnum:].-]+\\.[[:alpha:]]{2,}", " ", txt, perl = TRUE)
-    }
-    if (isTRUE(lower)) {
-      txt <- tolower(txt)
-    }
-    if (isTRUE(remove_accents)) {
-      txt <- stringi::stri_trans_general(txt, "Latin-ASCII")
-    }
-    txt <- gsub("[\r\t]+", " ", txt, perl = TRUE)
-    txt <- gsub("[[:space:]]+", " ", txt, perl = TRUE)
-    txt <- trimws(txt)
-    if (!nzchar(txt)) {
-      next
-    }
-
-    tokens <- tokenize_line(txt)
-    if (length(tokens) == 0) {
-      next
-    }
-    tokens <- tokens[!vapply(tokens, is_noise_token, logical(1), remove_numbers = remove_numbers, aggressive_noise_filter = aggressive_noise_filter)]
-    if (length(tokens) == 0) {
-      next
-    }
-    tokens <- tokens[!tokens %in% stopword_tokens]
-    if (length(tokens) == 0) {
-      next
-    }
-
-    tokens <- apply_pairs_to_tokens(tokens, selected_pairs, stopword_tokens, allow_bridge = TRUE)
-    tokens <- tokens[nzchar(tokens)]
-    if (length(tokens) == 0) {
-      next
-    }
-
-    cleaned <- paste(tokens, collapse = " ")
-    output_lines <- c(output_lines, cleaned)
-    cleaned_content_lines <- c(cleaned_content_lines, cleaned)
-    cleaned_content_doc_ids <- c(cleaned_content_doc_ids, current_doc_id)
+  content_idx <- which(!is_blank & !is_header)
+  txt <- lines[content_idx]
+  if (isTRUE(clean_web)) {
+    txt <- gsub("(https?://|www\\.)\\S+", " ", txt, perl = TRUE)
+    txt <- gsub("[[:alnum:]_.%+-]+@[[:alnum:].-]+\\.[[:alpha:]]{2,}", " ", txt, perl = TRUE)
   }
+  if (isTRUE(lower)) {
+    txt <- tolower(txt)
+  }
+  if (isTRUE(remove_accents)) {
+    txt <- stringi::stri_trans_general(txt, "Latin-ASCII")
+  }
+  txt <- gsub("[\r\t]+", " ", txt, perl = TRUE)
+  txt <- gsub("[[:space:]]+", " ", txt, perl = TRUE)
+  txt <- trimws(txt)
+  keep_txt <- nzchar(txt)
+  content_idx <- content_idx[keep_txt]
+  txt <- txt[keep_txt]
 
+  cleaned_by_line <- character(0)
+  if (length(txt) > 0) {
+    toks <- quanteda::tokens(
+      unname(txt),
+      what = "word",
+      remove_punct = TRUE,
+      remove_symbols = TRUE,
+      remove_numbers = FALSE,
+      split_hyphens = TRUE,
+      include_docvars = FALSE
+    )
+    tok_list <- as.list(toks)
+    tok_lengths <- lengths(tok_list)
+    all_toks <- normalize_entry(unlist(tok_list, use.names = FALSE))
+    owner <- rep.int(seq_along(tok_list), tok_lengths)
+
+    noise <- !nzchar(all_toks) |
+      grepl("^[_]+$", all_toks, perl = TRUE) |
+      grepl("^[[:punct:]]+$", all_toks, perl = TRUE)
+    if (isTRUE(remove_numbers)) {
+      extra_noise <- grepl("[0-9]", all_toks, perl = TRUE) |
+        grepl("^[ivxlcdm]{1,6}$", all_toks, perl = TRUE)
+      if (isTRUE(aggressive_noise_filter)) {
+        tok_chars <- nchar(all_toks, allowNA = FALSE)
+        extra_noise <- extra_noise | tok_chars <= 1 |
+          (tok_chars <= 2 & !all_toks %in% c("ia", "ai", "uf", "br", "pt"))
+      }
+      noise <- noise | extra_noise
+    }
+    keep_tok <- !noise & !all_toks %in% stopword_tokens
+    per_line <- split(all_toks[keep_tok], factor(owner[keep_tok], levels = seq_along(tok_list)))
+    if (length(selected_pairs) > 0) {
+      per_line <- lapply(per_line, function(tokens) {
+        if (length(tokens) == 0) {
+          return(tokens)
+        }
+        apply_pairs_to_tokens(tokens, selected_pairs, stopword_tokens, allow_bridge = TRUE)
+      })
+    }
+    cleaned_by_line <- vapply(per_line, function(tokens) {
+      tokens <- tokens[nzchar(tokens)]
+      if (length(tokens) == 0) "" else paste(tokens, collapse = " ")
+    }, character(1), USE.NAMES = FALSE)
+  }
+  has_content <- nzchar(cleaned_by_line)
+  out_vec[content_idx[has_content]] <- cleaned_by_line[has_content]
+
+  output_lines <- out_vec[!is.na(out_vec)]
+  cleaned_content_lines <- cleaned_by_line[has_content]
+  cleaned_content_doc_ids <- as.integer(doc_ids_all[content_idx[has_content]])
   prepared_text <- paste(output_lines, collapse = "\n")
   prepared_text <- gsub("\n{3,}", "\n\n", prepared_text, perl = TRUE)
   prepared_text <- trimws(prepared_text)
