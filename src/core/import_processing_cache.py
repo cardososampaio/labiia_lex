@@ -16,7 +16,9 @@ from ..utils.paths import PathManager
 class ImportProcessingCache:
     """Disk-backed cache keyed by source files and preprocessing options."""
 
-    SCHEMA_VERSION = 2
+    # 4: arquivo unico com titulos Markdown passou a gerar varios documentos;
+    # entradas antigas guardavam o texto com um so "**** *doc_1".
+    SCHEMA_VERSION = 4
     DEFAULT_MAX_BYTES = 250 * 1024 * 1024
     DEFAULT_MAX_AGE_DAYS = 60
 
