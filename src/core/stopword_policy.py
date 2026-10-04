@@ -269,12 +269,25 @@ def resolve_stopword_policy_for_language(language: str) -> str:
 
 def expand_extra_stopwords(values: Optional[Iterable[object]]) -> Set[str]:
     """Normalize custom stopwords using the same policy as built-ins."""
+    return set(_expanded_extra_stopwords(values))
+
+
+def _expanded_extra_stopwords(values: Optional[Iterable[object]]) -> frozenset[str]:
+    # O resultado so depende do conjunto de entradas; os gates chamam isto por
+    # token com a mesma lista, entao a expansao fica em cache.
+    if not values:
+        return frozenset()
+    return _expand_extra_stopwords_cached(frozenset(str(value) for value in values))
+
+
+@lru_cache(maxsize=64)
+def _expand_extra_stopwords_cached(values: frozenset[str]) -> frozenset[str]:
     words: Set[str] = set()
-    for value in values or []:
-        for expanded in expand_stopword_entry(str(value)):
+    for value in values:
+        for expanded in expand_stopword_entry(value):
             words.add(normalize_policy_token(expanded))
             words.add(fold_policy_token(expanded))
-    return {word for word in words if word}
+    return frozenset(word for word in words if word)
 
 
 def is_stopword_like(
@@ -293,7 +306,7 @@ def is_stopword_like(
     stops = default_stopwords(language)
     if normalized in stops or folded in stops:
         return True
-    extras = expand_extra_stopwords(extra_stopwords)
+    extras = _expanded_extra_stopwords(extra_stopwords)
     if normalized in extras or folded in extras:
         return True
     if lexicon is not None and lexicon.is_stopword(normalized):
