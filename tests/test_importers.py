@@ -339,6 +339,50 @@ class TestIramuteqAutoAdapter(unittest.TestCase):
         self.assertIn("Segundo documento.", adapted)
 
 
+class TestMarkdownDocumentSplit(unittest.TestCase):
+    """Arquivo unico com titulos Markdown repetidos vira varios documentos."""
+
+    SAMPLE = (
+        "# Coletanea\n\nNota de abertura.\n\n"
+        "## Documento 1: `Norma_A.pdf`\n### Pagina 1\nTexto da norma A.\n\n"
+        "## Documento 2: `Norma_B.pdf`\nTexto da norma B.\n"
+        "```\n## nao e titulo\n```\n"
+    )
+
+    def test_splits_on_repeated_heading_level(self) -> None:
+        from src.importers.iramuteq_adapter import split_markdown_documents
+
+        docs = split_markdown_documents(self.SAMPLE)
+        self.assertIsNotNone(docs)
+        names = [name for name, _body in docs]
+        self.assertEqual(names, ["preambulo", "Documento 1: `Norma_A.pdf`", "Documento 2: `Norma_B.pdf`"])
+        self.assertIn("Pagina 1\nTexto da norma A.", docs[1][1])
+        self.assertIn("## nao e titulo", docs[2][1])
+
+    def test_traditional_builder_emits_one_header_per_document(self) -> None:
+        from src.ui.dialogs.import_dialog import ImportDialog
+
+        text = ImportDialog._build_traditional_collection_text(self.SAMPLE, {})
+        headers = [line for line in text.splitlines() if line.startswith("****")]
+        self.assertEqual(
+            headers,
+            ["**** *doc_preambulo", "**** *doc_documento_1_norma_a_pdf", "**** *doc_documento_2_norma_b_pdf"],
+        )
+
+    def test_keeps_single_document_without_repeated_headings(self) -> None:
+        from src.importers.iramuteq_adapter import split_markdown_documents
+        from src.ui.dialogs.import_dialog import ImportDialog
+
+        plain = "# Titulo unico\nCorpo do texto.\n\nOutro paragrafo."
+        self.assertIsNone(split_markdown_documents(plain))
+        self.assertIsNone(split_markdown_documents("**** *doc_1\n## A\nx\n## B\ny"))
+        self.assertTrue(ImportDialog._build_traditional_collection_text(plain, {}).startswith("**** *doc_1\n"))
+
+    def test_iramuteq_adapter_uses_markdown_documents(self) -> None:
+        adapted = IramuteqAutoAdapter().to_iramuteq(self.SAMPLE, source_file="normas.md")
+        self.assertEqual(adapted.count("**** "), 3)
+
+
 class TestBigramCompounds(unittest.TestCase):
     """Testes para sugestões de união de bigramas na importação."""
 

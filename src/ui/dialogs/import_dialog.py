@@ -879,7 +879,15 @@ class ImportDialog(ctk.CTkToplevel):
     def _build_traditional_collection_text(text: str, metadata: Optional[Dict[str, Any]]) -> str:
         """Reconstrói coleção em texto com marcadores de documento para modo tradicional."""
         if not isinstance(metadata, dict) or not metadata.get("collection_mode"):
+            from ...importers.iramuteq_adapter import (
+                markdown_documents_to_iramuteq,
+                split_markdown_documents,
+            )
+
             body = str(text or "").strip()
+            markdown_docs = split_markdown_documents(body)
+            if markdown_docs:
+                return markdown_documents_to_iramuteq(markdown_docs)
             return f"**** *doc_1\n{body}" if body else ""
 
         documents = metadata.get("documents", [])

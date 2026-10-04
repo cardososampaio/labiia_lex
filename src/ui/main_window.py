@@ -4342,6 +4342,14 @@ Dúvidas? Consulte a documentação.
     def _build_traditional_collection_text(text: str, metadata: Optional[Dict[str, Any]]) -> str:
         """Reconstrói coleção multi-arquivo em texto com marcadores de documento."""
         if not isinstance(metadata, dict) or not metadata.get("collection_mode"):
+            from ..importers.iramuteq_adapter import (
+                markdown_documents_to_iramuteq,
+                split_markdown_documents,
+            )
+
+            markdown_docs = split_markdown_documents(text)
+            if markdown_docs:
+                return markdown_documents_to_iramuteq(markdown_docs)
             return text
 
         documents = metadata.get("documents", [])

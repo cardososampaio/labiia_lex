@@ -74,6 +74,24 @@ def test_sparse_ca_matches_dense_ca_numerically():
     np.testing.assert_allclose(np.abs(col_sparse), np.abs(col_dense), atol=1e-6)
 
 
+def test_sparse_ca_handles_more_columns_than_rows():
+    """Corpora reais tem menos UCEs que formas; v0 deve ter tamanho min(M, N)."""
+    rng = np.random.default_rng(11)
+    dense = rng.integers(0, 4, size=(30, 70)).astype(float)
+    matrix = sparse.csr_matrix(dense)
+
+    row_sparse, col_sparse, values_sparse = correspondence_analysis(
+        matrix, n_components=2, method="sparse", max_dense_cells=1, random_state=0
+    )
+    row_dense, col_dense, values_dense = correspondence_analysis(
+        matrix, n_components=2, method="dense"
+    )
+
+    assert row_sparse.shape == (30, 2) and col_sparse.shape == (70, 2)
+    np.testing.assert_allclose(values_sparse, values_dense, atol=1e-8)
+    np.testing.assert_allclose(np.abs(row_sparse), np.abs(row_dense), atol=1e-6)
+
+
 def test_large_sparse_ca_does_not_call_toarray(monkeypatch):
     rows = np.arange(600)
     cols = rows % 180

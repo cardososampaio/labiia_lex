@@ -117,7 +117,9 @@ def _sparse_ca(
 
     operator = LinearOperator(reduced.shape, matvec=matvec, rmatvec=rmatvec, dtype=float)
     # ``svds`` is deterministic when given a deterministic starting vector.
-    initial = np.linspace(1.0, 2.0, reduced.shape[1], dtype=float)
+    # SciPy exige ``v0`` com tamanho min(M, N); usar sempre o numero de
+    # colunas quebrava toda matriz com menos linhas que colunas.
+    initial = np.linspace(1.0, 2.0, min(reduced.shape), dtype=float)
     initial /= np.linalg.norm(initial)
     try:
         u, singular_values, vt = svds(
