@@ -56,3 +56,18 @@ def test_import_result_repairs_text_table_and_headings():
 
 def test_combined_repair_counts_both_kinds():
     assert repair_extraction_artifacts("tamb ́em e comuni-\ndade") == ("também e comunidade", 2)
+
+
+def test_links_and_file_paths_are_removed_but_dates_kept():
+    from src.importers.accent_repair import strip_links_and_paths
+
+    text = (
+        "ver [doc](file:///C:/Users/cardo/Desktop/AI-educa%C3%A7%C3%A3o/x.pdf) "
+        "e https://ufrj.br/ia?x=1 ou www.gov.br/mec; resto Superior/Normas/Artigo%202/a.md "
+        "em 12/03/2024, ensino e/ou pesquisa"
+    )
+    cleaned, count = strip_links_and_paths(text)
+    for fragment in ("cardo", "C3", "ufrj", "gov.br", "Normas"):
+        assert fragment not in cleaned
+    assert "12/03/2024" in cleaned and "e/ou" in cleaned
+    assert count == 4  # o resto de caminho com %20 sai numa remoção só

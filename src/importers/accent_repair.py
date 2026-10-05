@@ -100,11 +100,43 @@ def repair_line_hyphenation(text: str) -> Tuple[str, int]:
     return _LINE_HYPHEN.sub(_join, source), count
 
 
+# Links e caminhos de arquivo não são texto do corpus: viram tokens como
+# "cardo" (de file:///C:/Users/cardo/...) ou "c3", "a7", "a3o" (acentos
+# codificados em URL, "%C3%A7%C3%A3o"). São removidos antes da tokenização.
+_LINK_OR_PATH = re.compile(
+    r"(?:\b(?:https?|ftp|file)://|\bwww\.)[^\s<>()\[\]{}\"']+"
+    r"|\b[A-Za-z]:[\\/][^\s<>()\[\]{}\"']+"
+    # Restos de caminho após um espaço no nome da pasta ("Ensino Superior/
+    # Normas/...") e qualquer trecho com acento codificado em URL (%C3%A7).
+    r"|[^\s<>()\[\]{}\"']*%[0-9A-Fa-f]{2}[^\s<>()\[\]{}\"']*"
+    r"|(?:[\w.\-]*[^\W\d_][\w.\-]*/){2,}[\w.\-]*"  # segmentos com letra: datas 12/03/2024 ficam
+)
+
+
+def strip_links_and_paths(text: str) -> Tuple[str, int]:
+    """Remove URLs e caminhos de arquivo; devolve (texto, número de remoções)."""
+    source = str(text or "")
+    count = 0
+
+    def _drop(_match: re.Match) -> str:
+        nonlocal count
+        count += 1
+        return " "
+
+    return _LINK_OR_PATH.sub(_drop, source), count
+
+
 def repair_extraction_artifacts(text: str) -> Tuple[str, int]:
-    """Acentos soltos e hifenização de fim de linha, nessa ordem."""
+    """Acentos soltos, hifenização de fim de linha e links/caminhos, nessa ordem."""
     repaired, accents = repair_detached_accents(text)
     repaired, hyphens = repair_line_hyphenation(repaired)
-    return repaired, accents + hyphens
+    repaired, links = strip_links_and_paths(repaired)
+    return repaired, accents + hyphens + links
 
 
-__all__ = ["repair_detached_accents", "repair_extraction_artifacts", "repair_line_hyphenation"]
+__all__ = [
+    "repair_detached_accents",
+    "repair_extraction_artifacts",
+    "repair_line_hyphenation",
+    "strip_links_and_paths",
+]

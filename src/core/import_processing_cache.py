@@ -19,7 +19,8 @@ class ImportProcessingCache:
     # 4: arquivo unico com titulos Markdown passou a gerar varios documentos;
     # entradas antigas guardavam o texto com um so "**** *doc_1".
     # 5: acentos soltos de PDF (LaTeX) recompostos na extracao.
-    SCHEMA_VERSION = 5
+    # 6: links e caminhos de arquivo removidos na extracao.
+    SCHEMA_VERSION = 6
     DEFAULT_MAX_BYTES = 250 * 1024 * 1024
     DEFAULT_MAX_AGE_DAYS = 60
 

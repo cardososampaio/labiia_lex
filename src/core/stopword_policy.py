@@ -290,6 +290,33 @@ def _expand_extra_stopwords_cached(values: frozenset[str]) -> frozenset[str]:
     return frozenset(word for word in words if word)
 
 
+# Ruído que não é vocabulário e deve ser ignorado como stopword em todas as
+# análises: algarismos romanos de incisos/capítulos ("ii", "iv", "xii"),
+# misturas de letra e dígito vindas de ordinais e de URLs com acento
+# codificado ("1o", "a7", "c3", "a3o" de "%C3%A7%C3%A3o") e fragmentos de
+# endereço web. Números puros seguem a opção "remover números".
+_ROMAN_NUMERAL = re.compile(
+    r"^(?=[ivxlcdm]{2,}$)m{0,4}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$"
+)
+_LETTER_DIGIT_MIX = re.compile(r"^(?=.*\d)(?=.*[^\W\d_])[\w]+$")
+WEB_FRAGMENT_STOPWORDS = frozenset({
+    "br", "org", "gov", "edu", "com", "net", "www", "http", "https",
+    "html", "htm", "php", "pdf", "url", "file", "mailto",
+})
+
+
+def is_noise_token(token: object) -> bool:
+    """True para romanos, letra+dígito e fragmentos web (ver acima)."""
+    folded = fold_policy_token(token)
+    if not folded:
+        return False
+    return bool(
+        folded in WEB_FRAGMENT_STOPWORDS
+        or _LETTER_DIGIT_MIX.match(folded)
+        or _ROMAN_NUMERAL.match(folded)
+    )
+
+
 def is_stopword_like(
     token: object,
     *,
@@ -302,6 +329,8 @@ def is_stopword_like(
     normalized = normalize_policy_token(token)
     folded = fold_policy_token(normalized)
     if not normalized:
+        return True
+    if is_noise_token(normalized):
         return True
     stops = default_stopwords(language)
     if normalized in stops or folded in stops:
@@ -369,6 +398,8 @@ def is_visual_content_term(
     if not normalized:
         return False
     if any(ch.isdigit() for ch in normalized):
+        return False
+    if is_noise_token(normalized):
         return False
     allowlist = resolve_visual_allowlist(language)
     if folded in allowlist:
