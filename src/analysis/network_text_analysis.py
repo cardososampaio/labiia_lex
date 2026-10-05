@@ -16,6 +16,7 @@ from scipy import sparse
 
 from ..core.text_processor import TextProcessor, TextProcessorError
 from .community_detection import detect_louvain_partition
+from .network_style import GEPHI_VISUAL_STYLE
 from .layout_backends import (
     GephiJavaBackendError,
     GephiJavaBackendResult,
@@ -487,6 +488,7 @@ class NetworkTextAnalysis:
                 tuned["gephi_node_reflow"] = False
                 tuned["label_reposition_on_overlap"] = False
                 tuned["noverlap_enabled"] = False
+                tuned.update(GEPHI_VISUAL_STYLE)
             return tuned
 
         total_tokens = int(
@@ -698,7 +700,9 @@ class NetworkTextAnalysis:
             # Critical: Disable Noverlap in Java runner because it uses default sizes=1.0.
             # We'll run exact visual Noverlap + LabelAdjust in Python.
             tuned["noverlap_enabled"] = False
-            
+            # Estilo visual único dos grafos Gephi (rótulos, cores e arestas).
+            tuned.update(GEPHI_VISUAL_STYLE)
+
         self._auto_tuning_notes = {
             "enabled": True,
             "phase": "pre_graph",
@@ -765,6 +769,10 @@ class NetworkTextAnalysis:
             target_avg_degree = 13.0
         else:
             target_avg_degree = 14.0
+        if bool(params.get("gephi_fidelity", False) or params.get("gephi_quality", False)):
+            # Os grafos do Gephi tiram a cor dos feixes densos de arestas;
+            # com grau médio ~14 a rede vira névoa. ~25 mantém os feixes.
+            target_avg_degree = max(target_avg_degree, float(params.get("gephi_target_avg_degree", 25.0)))
         target_edges = max(node_count * 2, int(round((target_avg_degree * node_count) / 2.0)))
 
         if edge_count <= target_edges:

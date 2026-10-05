@@ -19,30 +19,29 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from .gephi_label_adjust import GephiLabelAdjust, GephiNoverlap
+from .network_style import GEPHI_VISUAL_STYLE
 
 log = logging.getLogger(__name__)
 
+# Paleta saturada no estilo das comunidades do Gephi: cores vivas que
+# continuam fortes sobre fundo branco quando milhares de arestas se somam.
 COMMUNITY_PALETTE = [
-    "#E63946",  # Vermelho vibrante
-    "#1D8CF8",  # Azul elétrico
-    "#2DC653",  # Verde vivo
-    "#FF6D00",  # Laranja profundo
-    "#AA46BE",  # Roxo rico
-    "#00BCD4",  # Ciano / Teal
-    "#FF2D87",  # Rosa quente
-    "#FFB400",  # Âmbar dourado
-    "#7B61FF",  # Violeta índigo
-    "#00E676",  # Verde neon
-    "#FF5252",  # Coral
-    "#448AFF",  # Cerúleo brilhante
-    "#E040FB",  # Magenta
-    "#76FF03",  # Lima
-    "#FF6E40",  # Pêssego profundo
-    "#18FFFF",  # Aqua
-    "#B388FF",  # Lavanda
-    "#FFD740",  # Ouro claro
-    "#69F0AE",  # Menta
-    "#F50057",  # Carmim
+    "#8E24AA",  # Roxo
+    "#2E9E3F",  # Verde
+    "#1E78D2",  # Azul
+    "#F07F0A",  # Laranja
+    "#D7263D",  # Vermelho
+    "#0097A7",  # Ciano escuro
+    "#C2187A",  # Magenta
+    "#7CA81B",  # Oliva/lima
+    "#5B3FD1",  # Índigo
+    "#E0561C",  # Vermelhão
+    "#00897B",  # Verde-azulado
+    "#B7860B",  # Ocre
+    "#3F51B5",  # Azul-anil
+    "#AD1457",  # Framboesa
+    "#558B2F",  # Verde-musgo
+    "#6D4C41",  # Marrom
 ]
 
 
@@ -58,39 +57,7 @@ def get_community_color(community_id: int, alpha: float = 1.0):
 def _apply_gephi_quality_preset(params: Dict[str, Any]) -> Dict[str, Any]:
     """Preset visual Gephi-quality que aplica defaults de render mais fiéis."""
     p = dict(params or {})
-    preset = {
-        "curved_edges": True,
-        "edge_alpha": 0.28,
-        "edge_min_alpha": 0.10,
-        "edge_min_width": 0.20,
-        "edge_max_width": 0.80,
-        "edge_curve_ratio": 0.2,
-        "edge_curve_points": 20,
-        "edge_use_community_color": True,
-        "label_min_size": 4.5,
-        "label_max_size": 32.0,
-        "label_size_gamma": 1.5,
-        "label_size_boost": 0.0,
-        "label_outline_width": 0.0,
-        "label_use_community_color": True,
-        "label_density": 0.85,
-        "label_max_count": 300,
-        "label_hide_overlap": True,
-        "label_overlap_target": 0.08,
-        "label_bbox_expand_x": 1.12,
-        "label_bbox_expand_y": 1.18,
-        "label_reposition_on_overlap": False,
-        "label_min_keep": 6,
-        "ellipse_power": 0.65,
-        "show_halos": False,
-        "show_nodes": False,
-        "gephi_node_reflow": False,
-        "label_anchor_lines": False,
-        "view_trim_quantile": 0.01,
-        "view_pad_ratio_initial": 0.10,
-        "view_pad_ratio_final": 0.06,
-        "render_quality_passes": 3,
-    }
+    preset = dict(GEPHI_VISUAL_STYLE)
     for key, value in preset.items():
         if key in {"gephi_node_reflow", "label_reposition_on_overlap"} and key in p:
             # Keep explicit compatibility toggles when caller sets them.
@@ -320,29 +287,50 @@ def render_network(
         )
 
         if should_apply_node_reflow and text_items:
-            fig.canvas.draw()
-            renderer = fig.canvas.get_renderer()
-            inv = ax.transData.inverted()
-            
-            label_sizes = {}
-            for node, text in text_items:
-                bbox = text.get_window_extent(renderer=renderer)
-                p0 = inv.transform((bbox.x0, bbox.y0))
-                p1 = inv.transform((bbox.x1, bbox.y1))
-                label_sizes[node] = (abs(p1[0] - p0[0]), abs(p1[1] - p0[1]))
-            
             adjuster = GephiLabelAdjust(
                 speed=float(local_params.get("label_adjust_speed", 1.5)),
                 max_iterations=int(local_params.get("label_adjust_iterations", 800)),
                 margin=float(local_params.get("label_adjust_margin", 4.0))
             )
-            anchor_positions = adjuster.run(anchor_positions, label_sizes)
+            target_aspect = float(local_params.get("gephi_target_aspect", width_px / max(height_px, 1)))
+            # Medir -> afastar -> reenquadrar, algumas vezes: ao reenquadrar,
+            # a escala dos dados muda e os tamanhos dos rótulos precisam ser
+            # medidos de novo para o Label Adjust convergir na escala final.
+            for _round in range(max(1, int(local_params.get("label_adjust_rounds", 3)))):
+                fig.canvas.draw()
+                renderer = fig.canvas.get_renderer()
+                inv = ax.transData.inverted()
+                label_sizes = {}
+                for node, text in text_items:
+                    bbox = text.get_window_extent(renderer=renderer)
+                    p0 = inv.transform((bbox.x0, bbox.y0))
+                    p1 = inv.transform((bbox.x1, bbox.y1))
+                    label_sizes[node] = (abs(p1[0] - p0[0]), abs(p1[1] - p0[1]))
+                anchor_positions = adjuster.run(anchor_positions, label_sizes)
+                # O Label Adjust arredonda a nuvem; os grafos do Gephi são uma
+                # elipse deitada. Esticar só o eixo x até a proporção da tela
+                # apenas abre espaço e devolve a forma de lente.
+                xs = [p[0] for p in anchor_positions.values()]
+                ys = [p[1] for p in anchor_positions.values()]
+                x_span = (max(xs) - min(xs)) if xs else 0.0
+                y_span = (max(ys) - min(ys)) if ys else 0.0
+                if x_span > 1e-9 and y_span > 1e-9 and x_span / y_span < target_aspect:
+                    stretch_x = target_aspect / (x_span / y_span)
+                    cx = (max(xs) + min(xs)) / 2.0
+                    anchor_positions = {
+                        node: (cx + (x - cx) * stretch_x, y)
+                        for node, (x, y) in anchor_positions.items()
+                    }
+                _set_axis_limits_from_points(
+                    ax,
+                    list(anchor_positions.values()),
+                    pad_ratio=initial_pad_ratio,
+                    trim_quantile=0.0,
+                )
+                for node, text in text_items:
+                    text.set_position(anchor_positions[node])
             node_reflow_applied = True
-            
-            # Update label positions to match new anchors
-            for node, text in text_items:
-                text.set_position(anchor_positions[node])
-                
+
         elif bool(local_params.get("label_adjust", True)) and text_items and not gephi_mode:
             _adjust_label_overlap(text_items, ax, local_params)
 
@@ -701,6 +689,11 @@ def _draw_edges(
     if not edges:
         return
 
+    # Arestas fracas primeiro: as fortes ficam por cima, como no Gephi.
+    order = np.argsort(weights, kind="stable")
+    edges = [edges[int(i)] for i in order]
+    weights = weights[order]
+
     w_min = float(np.min(weights))
     w_max = float(np.max(weights))
     w_range = max(w_max - w_min, 1e-9)
@@ -794,6 +787,8 @@ def _draw_edges(
             linewidths=widths_arr,
             capstyle="round",
             zorder=1,
+            # Curvas que passam da borda do eixo não são cortadas em retângulo.
+            clip_on=False,
         )
         ax.add_collection(lc)
 
@@ -811,7 +806,7 @@ def _draw_labels(ax, graph, positions, nodes_table, params: Dict[str, Any]):
 
     label_threshold = float(params.get("label_threshold", 0.08))
     label_density = float(params.get("label_density", 0.42))
-    gamma = max(0.6, min(2.4, float(params.get("label_size_gamma", 1.2))))
+    gamma = max(0.3, min(2.4, float(params.get("label_size_gamma", 1.2))))
     label_density = max(0.02, min(1.0, label_density))
     label_threshold = max(0.0, min(1.0, label_threshold))
 
