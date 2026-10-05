@@ -40,6 +40,127 @@ def test_network_graph_keeps_ids_weights_metrics_and_positions():
     assert graph["provenance"]["backend"] == "test-layout"
 
 
+def test_explorer_fits_initial_view_after_render_and_state_restore():
+    from src.interactive_explorer import render_explorer_html
+
+    graph = build_graph_payload(
+        [{"id": "word:governo", "label": "governo", "node_type": "word"}],
+        [],
+        analysis_id="initial-fit",
+        analysis_type="network_text",
+    )
+    html = render_explorer_html(graph)
+
+    assert 'network.on("afterDrawing", fitInitialViewIfReady)' in html
+    assert "network.fit({animation: false})" in html
+    assert "initialFitPending = true;\n          redraw();" in html
+    assert "waitForInitialView" not in html
+
+
+def test_similarity_explorer_has_zoom_controls_and_readable_initial_scale():
+    from src.interactive_explorer import render_explorer_html
+
+    graph = build_graph_payload(
+        [
+            {"id": "term:a", "label": "a", "node_type": "term", "position": {"x": -25, "y": 0}},
+            {"id": "term:b", "label": "b", "node_type": "term", "position": {"x": 25, "y": 0}},
+        ],
+        [],
+        analysis_id="similarity-zoom",
+        analysis_type="similarity",
+    )
+    html = render_explorer_html(graph)
+
+    assert 'class="zoom-controls" role="group" aria-label="Zoom da rede"' in html
+    assert 'id="zoom-out"' in html and 'id="zoom-in"' in html
+    assert 'const positionScale = graph.analysis_type === "similarity" ? 20 : isAfcMap ? 300 : 100;' in html
+    assert 'byId("zoom-in").addEventListener("click"' in html
+    assert 'byId("zoom-out").addEventListener("click"' in html
+    assert 'position_scale: positionScale' in html
+
+
+def test_similarity_interactive_bundle_uses_graph_from_legacy_result_adapter(tmp_path, monkeypatch):
+    import networkx as nx
+    import numpy as np
+
+    from src.analysis.similarity import SimilarityAnalysis
+    from src.core.corpus_builder import CorpusBuilder
+    from src.ui.main_window import MainWindow
+
+    graph = nx.Graph()
+    graph.add_edge("governo", "medida", weight=0.75)
+    graph_data = SimpleNamespace(
+        graph=graph,
+        vocabulary=["governo", "medida"],
+        communities={"governo": 1, "medida": 1},
+        metrics={"governo": {"weighted_degree": 0.75}, "medida": {"weighted_degree": 0.75}},
+        term_frequencies=np.array([3, 2]),
+        positions={"governo": (0.0, 1.0), "medida": (1.0, 0.0)},
+        is_mst=True,
+        config=SimpleNamespace(coefficient="jaccard"),
+    )
+    engine_result = SimpleNamespace(
+        graph_path=tmp_path / "similitude.png",
+        adjacency_matrix=None,
+        communities=graph_data.communities,
+        centrality={},
+        graph_data=graph_data,
+    )
+
+    class _SimilitudeAnalysis:
+        def __init__(self, _corpus, _output_dir):
+            pass
+
+        def run(self, _params):
+            return engine_result
+
+    monkeypatch.setattr("src.analysis.similitude.SimilitudeAnalysis", _SimilitudeAnalysis)
+    with CorpusBuilder(strict=False, uce_size=20).build(
+        "**** *id_01\ngoverno aprovou medida social escola"
+    ) as corpus:
+        runner = SimilarityAnalysis.__new__(SimilarityAnalysis)
+        runner.corpus = corpus
+        runner.output_dir = tmp_path / "similitude"
+        result = runner._run_new_engine({"strict_iramuteq_style": False})
+
+        bundle = MainWindow._prepare_interactive_bundle(
+            result, runner, corpus, tmp_path / "similitude", "similarity", {}
+        )
+
+    assert bundle is not None
+    assert (bundle / "manifest.json").is_file()
+    saved_graph = json.loads((bundle / "graph.json").read_text(encoding="utf-8"))
+    assert saved_graph["graph_kind"] == "similitude_mst"
+    assert {node["label"] for node in saved_graph["nodes"]} == {"governo", "medida"}
+
+
+def test_missing_pywebview_error_gives_source_install_instructions(tmp_path, monkeypatch):
+    import src.ui.main_window as main_window
+
+    from src.ui.main_window import MainWindow
+
+    shown = {}
+    monkeypatch.setattr(main_window, "show_error", lambda _parent, **kwargs: shown.update(kwargs))
+
+    class _ExitedProcess:
+        def poll(self):
+            return 1
+
+    window = MainWindow.__new__(MainWindow)
+    window._interactive_explorer_process = _ExitedProcess()
+    window._interactive_explorer_bundle = tmp_path
+    log_path = tmp_path / "viewer.log"
+    log_path.write_text(
+        "ModuleNotFoundError: No module named 'webview'", encoding="utf-8"
+    )
+
+    MainWindow._check_interactive_explorer_start(window, window._interactive_explorer_process, log_path)
+
+    assert "pywebview" in shown["why"].casefold()
+    assert "traceback" not in shown["why"].casefold()
+    assert "requirements_interactive.txt" in shown["how"]
+
+
 def test_graph_payload_rejects_nonfinite_weights_and_dangling_edges():
     node = {"id": "word:a", "label": "a", "node_type": "word"}
     with pytest.raises(ValueError, match="finite"):
@@ -81,6 +202,25 @@ def test_bundle_publishes_portable_graph_and_indexed_text_evidence(tmp_path):
     assert stored_hash == _graph_digest(persisted)
     assert persisted["provenance"]["corpus_sha256"]
     assert next(node for node in persisted["nodes"] if node["id"] == "word:governo")["frequency_units"] == 2
+
+    bridge = ExplorerBridge(manifest_path.parent, dialogs=False)
+    view_state = {
+        "schema_version": 1,
+        "graph_hash": stored_hash,
+        "position_scale": 20,
+        "positions": {"word:governo": {"x": 20, "y": -10}},
+    }
+    assert bridge.save_view(view_state)
+    assert bridge.get_view()["position_scale"] == 20
+    with pytest.raises(ValueError, match="escala das posições"):
+        bridge.save_view({**view_state, "position_scale": 10})
+    # Mapa AFC: escala própria e apenas rótulos arrastados pela pessoa.
+    assert bridge.save_view({**view_state, "position_scale": 300, "afc_layout_version": 2,
+                             "moved": ["word:governo", "word:inexistente"]})
+    afc_view = bridge.get_view()
+    assert afc_view["position_scale"] == 300
+    assert afc_view["afc_layout_version"] == 2
+    assert afc_view["moved"] == ["word:governo"]
 
     with sqlite3.connect(tmp_path / "interactive" / "evidence.sqlite") as connection:
         assert connection.execute("SELECT COUNT(*) FROM units").fetchone()[0] > 0

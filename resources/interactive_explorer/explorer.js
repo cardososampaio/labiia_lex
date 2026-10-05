@@ -4,6 +4,9 @@
   const graph = INITIAL_GRAPH;
   const sourceNodes = graph.nodes || [];
   const sourceEdges = graph.edges || [];
+  // Mapa AFC da CHD: termos nas coordenadas do AFC2DL, como rótulos arrastáveis.
+  const isAfcMap = graph.graph_kind === "afc_map";
+  const positionScale = graph.analysis_type === "similarity" ? 20 : isAfcMap ? 300 : 100; // similitude: faixa normalizada de ~50 unidades
   const nodeById = new Map(sourceNodes.map(node => [node.id, node]));
   const nodeData = new vis.DataSet();
   const edgeData = new vis.DataSet();
@@ -40,14 +43,121 @@
     if (node.node_type === "metadata_category") return {background: "#e8c84a", border: "#6c5913"};
     return {background: palette[Math.abs(Number(node.community || 0)) % palette.length], border: "#fff"};
   };
+  const restorePositions = state => {
+    const previousScale = [20, 100, 300].includes(Number(state.position_scale)) ? Number(state.position_scale) : 100;
+    const factor = positionScale / previousScale;
+    let entries = Object.entries(state.positions || {});
+    if (isAfcMap) {
+      // No mapa AFC só os rótulos arrastados pela pessoa são restaurados; os
+      // demais seguem o posicionamento sem sobreposição. Estados salvos por
+      // versões anteriores (sem a lista de arrastados) são descartados.
+      movedNodes = new Set(state.afc_layout_version === AFC_LAYOUT_VERSION ? (state.moved || []) : []);
+      entries = entries.filter(([id]) => movedNodes.has(id));
+    }
+    savedPositions = Object.fromEntries(entries.map(([id, position]) => [id, {
+      x: Number(position.x) * factor, y: Number(position.y) * factor
+    }]));
+    return factor;
+  };
+  const AFC_LAYOUT_VERSION = 2;
+  let movedNodes = new Set();
+  // --- Mapa AFC: espelho do AFC2DL do IRaMuTeQ ---
+  // Como PlotAfc2dCoul/stopoverlap no R: (1) cada eixo é esticado para
+  // preencher um quadrado (o R desenha num PNG quadrado), com a mesma folga
+  // de max(cex)/10; (2) os termos de maior qui2 entram primeiro; (3) quem
+  // colide procura, em espiral fina, o lugar livre mais próximo, usando a
+  // caixa justa do texto; (4) quem não cabe no raio máximo é omitido.
+  const AFC_SIZE = 2400;          // lado do quadrado, como o PNG de 2500 px
+  const AFC_FONT_RATIO = 1.75;    // fonte em relação ao controle "Fonte"
+  const AFC_MAX_RADIUS = 0.07;    // raio máximo da espiral (fração do lado), como sqrt(.5) no R
+  const afcFontSize = node => {
+    const scale = Math.max(0.8, Number((node.metrics || {}).label_scale || 1));
+    return Math.round(labelFont * AFC_FONT_RATIO * scale);
+  };
+  const afcProjection = (() => {
+    if (!isAfcMap) return null;
+    const terms = sourceNodes.filter(node => node.node_type === "term" && node.position);
+    if (!terms.length) return null;
+    const maxCex = Math.max(...terms.map(node => Number((node.metrics || {}).label_scale || 1)));
+    const expand = values => {
+      const lo = Math.min(...values), hi = Math.max(...values);
+      const range = [lo + (maxCex / 10) * lo, hi + (maxCex / 10) * hi];
+      return range[1] > range[0] ? range : [lo - 1, hi + 1];
+    };
+    const [x0, x1] = expand(terms.map(node => node.position.x));
+    const [y0, y1] = expand(terms.map(node => node.position.y));
+    return node => ({
+      x: ((node.position.x - x0) / (x1 - x0) - 0.5) * AFC_SIZE,
+      y: ((node.position.y - y0) / (y1 - y0) - 0.5) * AFC_SIZE,
+      origin: {x: ((0 - x0) / (x1 - x0) - 0.5) * AFC_SIZE, y: ((0 - y0) / (y1 - y0) - 0.5) * AFC_SIZE},
+    });
+  })();
+  let afcLayout = {positions: {}, hidden: new Set()};
+  const measureCanvas = document.createElement("canvas").getContext("2d");
+  const measureAfcLabel = (size, label) => {
+    measureCanvas.font = `${size}px Arial`;
+    const metrics = measureCanvas.measureText(label);
+    // Caixa justa, como strwidth/strheight do R (sem a margem do vis-network).
+    return {w: metrics.width, h: size * 0.82};
+  };
+  const computeAfcLayout = (candidates = sourceNodes) => {
+    const positions = {};
+    const hidden = new Set();
+    const boxes = [];
+    const overlaps = (x, y, w, h) => boxes.some(b => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y);
+    const ordered = [...candidates].filter(node => node.node_type === "term" && node.position).sort((a, b) =>
+      Number((b.metrics || {}).label_scale || 0) - Number((a.metrics || {}).label_scale || 0) || a.id.localeCompare(b.id));
+    const maxRadius = AFC_MAX_RADIUS * AFC_SIZE;
+    for (const node of ordered) {
+      const size = afcFontSize(node);
+      const {w, h} = measureAfcLabel(size, node.label);
+      const saved = savedPositions[node.id];
+      if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+        // Rótulo arrastado pela pessoa: fica onde ela pôs e os outros desviam.
+        boxes.push({x: saved.x - w / 2, y: saved.y - h / 2, w, h});
+        positions[node.id] = {x: saved.x, y: saved.y};
+        continue;
+      }
+      const start = afcProjection(node);
+      let placed = false;
+      // Espiral fina e determinística (no R o ângulo inicial é sorteado).
+      for (let theta = 0, r = 0; r <= maxRadius; theta += 0.1, r = 2.6 * theta) {
+        const x = start.x + r * Math.cos(theta);
+        const y = start.y + r * Math.sin(theta);
+        if (!overlaps(x - w / 2, y - h / 2, w, h)) {
+          boxes.push({x: x - w / 2, y: y - h / 2, w, h});
+          positions[node.id] = {x, y};
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) hidden.add(node.id);
+    }
+    afcLayout = {positions, hidden};
+    const shown = ordered.length - hidden.size;
+    setMessage(hidden.size ? `${shown} termos exibidos; ${hidden.size} omitidos por falta de espaço, como no AFC2DL (reduza a fonte para ver mais).` : "");
+  };
+  const makeAfcNode = (node, base) => {
+    const rColor = (node.metadata || {}).color || colorFor(node).background;
+    const auto = afcLayout.positions[node.id];
+    const saved = savedPositions[node.id];
+    const placement = saved && Number.isFinite(saved.x) ? {} : auto ? {x: auto.x, y: auto.y} : {};
+    const hidden = !saved && afcLayout.hidden.has(node.id);
+    return {...base, ...placement, hidden, shape: "text", value: undefined, margin: 1,
+      font: {size: afcFontSize(node), face: "Arial", color: rColor}};
+  };
   const makeNode = node => {
     const position = node.position || {};
+    const base = makeBaseNode(node, position);
+    return isAfcMap ? makeAfcNode(node, base) : base;
+  };
+  const makeBaseNode = (node, position) => {
     return {
       id: node.id, label: byId("labels").checked ? (topicLabels[node.id] || node.label) : "", group: groupFor(node),
       value: sizeValue(node, byId("size-metric").value),
       color: colorFor(node), shape: node.node_type === "topic" ? "box" : node.node_type === "metadata_category" ? "diamond" : "dot",
-      x: Number.isFinite((savedPositions[node.id] || {}).x) ? savedPositions[node.id].x : Number.isFinite(position.x) ? position.x * 100 : undefined,
-      y: Number.isFinite((savedPositions[node.id] || {}).y) ? savedPositions[node.id].y : Number.isFinite(position.y) ? position.y * 100 : undefined,
+      x: Number.isFinite((savedPositions[node.id] || {}).x) ? savedPositions[node.id].x : Number.isFinite(position.x) ? position.x * positionScale : undefined,
+      y: Number.isFinite((savedPositions[node.id] || {}).y) ? savedPositions[node.id].y : Number.isFinite(position.y) ? position.y * positionScale : undefined,
       fixed: fixedNodes.has(node.id) ? {x: true, y: true} : undefined,
       font: {size: labelFont, face: "Segoe UI", color: "#202733"},
       title: ""
@@ -85,6 +195,42 @@
     edges: {width: 1.2, scaling: {min: 1, max: 8}, arrows: {to: {enabled: false}}},
     groups: {topic: {shape: "box"}, metadata_category: {shape: "diamond"}}
   });
+  const updateZoomLevel = () => { byId("zoom-level").textContent = `${Math.round(network.getScale() * 100)}%`; };
+  const zoomBy = factor => {
+    network.moveTo({
+      position: network.getViewPosition(),
+      scale: Math.max(0.05, Math.min(4, network.getScale() * factor)),
+      animation: {duration: 160}
+    });
+    updateZoomLevel();
+  };
+  const fitInitialView = () => { network.fit({animation: false}); updateZoomLevel(); };
+  let initialFitPending = true;
+  const fitInitialViewIfReady = () => {
+    if (!initialFitPending) return;
+    const ids = nodeData.getIds();
+    const host = byId("network");
+    if (!ids.length || Object.keys(network.getPositions()).length !== ids.length || !host.clientWidth || !host.clientHeight) return;
+    initialFitPending = false;
+    fitInitialView();
+  };
+  network.on("afterDrawing", fitInitialViewIfReady);
+  if (isAfcMap) {
+    // Eixos tracejados em zero, como no AFC2DL do IRaMuTeQ.
+    network.on("beforeDrawing", ctx => {
+      const extent = 1e6;
+      ctx.save();
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = "#444";
+      ctx.lineWidth = 1 / Math.max(network.getScale(), 0.05);
+      ctx.beginPath();
+      const o = afcProjection ? afcProjection({position: {x: 0, y: 0}}).origin : {x: 0, y: 0};
+      ctx.moveTo(-extent, o.y); ctx.lineTo(extent, o.y);
+      ctx.moveTo(o.x, -extent); ctx.lineTo(o.x, extent);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
   byId("graph-count").textContent = `${sourceNodes.length} nós e ${sourceEdges.length} ligações`;
 
   const filteredIds = () => {
@@ -108,10 +254,17 @@
   };
   const redraw = () => {
     const visible = filteredIds();
-    const rows = sourceNodes.filter(node => visible.has(node.id));
+    // No mapa AFC as classes não aparecem como caixas (como no AFC2DL).
+    const rows = sourceNodes.filter(node => visible.has(node.id) && !(isAfcMap && node.node_type === "topic"));
     const edges = sourceEdges.filter(edge => visible.has(edge.source) && visible.has(edge.target)).slice(0, 5000);
     nodeData.clear(); edgeData.clear();
+    if (isAfcMap) afcLayout = {positions: {}, hidden: new Set()};
     nodeData.add(rows.map(makeNode)); edgeData.add(edges.map(makeEdge));
+    if (isAfcMap) {
+      // Mede os rótulos já criados e só então os afasta sem sobreposição.
+      computeAfcLayout(rows);
+      nodeData.update(rows.map(makeNode));
+    }
     byId("graph-count").textContent = `${sourceNodes.length} nós / ${sourceEdges.length} ligações · ${rows.length} / ${edges.length} visíveis`;
     if (selectedNode && !visible.has(selectedNode)) clearSelection();
   };
@@ -237,10 +390,11 @@
   };
   const saveView = async () => {
     const api = bridge(); if (!api) return;
-    const state = {schema_version: 1, graph_hash: graph.graph_hash, camera: network.getViewPosition(), scale: network.getScale(),
+    const state = {schema_version: 1, graph_hash: graph.graph_hash, position_scale: positionScale, camera: network.getViewPosition(), scale: network.getScale(),
       positions: network.getPositions(), fixed: [...fixedNodes], selected_node: selectedNode,
       community: activeCommunity, only_neighbors: onlyNeighbors, labels: byId("labels").checked,
-      weights: byId("weights").checked, font_size: labelFont, topic_labels: topicLabels};
+      weights: byId("weights").checked, font_size: labelFont, topic_labels: topicLabels,
+      afc_layout_version: AFC_LAYOUT_VERSION, moved: [...movedNodes]};
     try { await api.save_view(state); } catch (_) { notify("Não foi possível salvar o estado visual."); }
   };
   const scheduleSaveView = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveView, 500); };
@@ -281,11 +435,22 @@
     }
     clearSelection();
   });
-  network.on("dragEnd", scheduleSaveView); network.on("zoom", scheduleSaveView);
+  network.on("dragEnd", params => {
+    if (isAfcMap && params && params.nodes && params.nodes.length) {
+      const moved = network.getPositions(params.nodes);
+      for (const id of params.nodes) { movedNodes.add(id); savedPositions[id] = moved[id]; }
+    }
+    scheduleSaveView();
+  });
+  network.on("zoom", () => { updateZoomLevel(); scheduleSaveView(); });
+  network.on("animationFinished", updateZoomLevel);
   network.once("stabilizationIterationsDone", () => { network.stopSimulation(); paused = true; byId("pause").textContent = "Iniciar movimento"; });
   byId("find").addEventListener("click", centerNode);
   byId("search").addEventListener("keydown", event => { if (event.key === "Enter") centerNode(); });
-  byId("fit").addEventListener("click", () => network.fit({animation: {duration: 350}}));
+  byId("fit").addEventListener("click", () => { network.fit({animation: {duration: 350}}); updateZoomLevel(); });
+  byId("zoom-in").addEventListener("click", () => zoomBy(1.25));
+  byId("zoom-out").addEventListener("click", () => zoomBy(0.8));
+  updateZoomLevel();
   byId("pause").addEventListener("click", () => {
     paused = !paused; network.setOptions({physics: {enabled: !paused}});
     byId("pause").textContent = paused ? "Iniciar movimento" : "Pausar movimento";
@@ -312,7 +477,7 @@
   byId("size-metric").addEventListener("change", redraw);
   byId("labels").addEventListener("change", () => { redraw(); scheduleSaveView(); });
   byId("weights").addEventListener("change", redraw);
-  byId("font-size").addEventListener("input", event => { labelFont = Number(event.target.value); nodeData.forEach(node => nodeData.update({id: node.id, font: {size: labelFont}})); scheduleSaveView(); });
+  byId("font-size").addEventListener("input", event => { labelFont = Number(event.target.value); if (isAfcMap) { redraw(); scheduleSaveView(); return; } nodeData.forEach(node => nodeData.update({id: node.id, font: {size: labelFont}})); scheduleSaveView(); });
   byId("separation").addEventListener("input", event => network.setOptions({physics: {forceAtlas2Based: {avoidOverlap: Number(event.target.value) / 100}}}));
   byId("gravity").addEventListener("input", event => network.setOptions({physics: {forceAtlas2Based: {gravitationalConstant: Number(event.target.value)}}}));
   byId("center-gravity").addEventListener("input", event => network.setOptions({physics: {forceAtlas2Based: {centralGravity: Number(event.target.value) / 100}}}));
@@ -341,16 +506,20 @@
     const api = bridge(); if (!api) return notify("Importação de posições exige o aplicativo.");
     try {
       const state = await api.import_layout(); if (!state) return;
-      savedPositions = state.positions || {}; fixedNodes.clear();
+      const positionFactor = restorePositions(state); fixedNodes.clear();
       for (const id of state.fixed || []) if (nodeById.has(id)) fixedNodes.add(id);
       redraw();
       const camera = state.camera || state.view;
-      if (camera && Number.isFinite(camera.x) && Number.isFinite(camera.y)) network.moveTo({position: camera, scale: state.scale || 1, animation: false});
+      if (camera && Number.isFinite(camera.x) && Number.isFinite(camera.y)) network.moveTo({
+        position: {x: camera.x * positionFactor, y: camera.y * positionFactor},
+        scale: (state.scale || 1) / positionFactor, animation: false
+      });
+      updateZoomLevel();
       saveView(); notify("Posições importadas.");
     } catch (_) { notify("Arquivo de posições inválido ou incompatível."); }
   });
   byId("save-html").addEventListener("click", async () => { const api = bridge(); if (api) await api.export_html(); else notify("O HTML exportado mantém a rede e as evidências incluídas."); });
-  async function saveViewPayload() { return {schema_version: 1, graph_hash: graph.graph_hash, positions: network.getPositions(), camera: network.getViewPosition(), fixed: [...fixedNodes], scale: network.getScale(), selected_node: selectedNode, topic_labels: topicLabels}; }
+  async function saveViewPayload() { return {schema_version: 1, graph_hash: graph.graph_hash, position_scale: positionScale, positions: network.getPositions(), camera: network.getViewPosition(), fixed: [...fixedNodes], scale: network.getScale(), selected_node: selectedNode, topic_labels: topicLabels}; }
 
   if (bridge()) {
     window.addEventListener("pywebviewready", async () => {
@@ -359,13 +528,13 @@
         if (state && state.graph_hash === graph.graph_hash) {
           Object.assign(topicLabels, state.topic_labels || {});
           activeCommunity = state.community || "all"; onlyNeighbors = Boolean(state.only_neighbors); labelFont = Number(state.font_size || 16);
-          savedPositions = state.positions || {};
+          restorePositions(state);
           for (const id of state.fixed || []) if (nodeById.has(id)) fixedNodes.add(id);
           byId("community").value = communities.includes(activeCommunity) ? activeCommunity : "all";
           byId("neighbors").checked = onlyNeighbors; byId("labels").checked = state.labels !== false; byId("weights").checked = Boolean(state.weights);
           byId("font-size").value = String(labelFont);
+          initialFitPending = true;
           redraw();
-          if (state.scale && state.camera) network.moveTo({position: state.camera, scale: state.scale, animation: false});
           if (state.positions) { network.setOptions({physics: {enabled: false}}); paused = true; }
           if (state.selected_node && nodeById.has(state.selected_node)) { selectedNode = state.selected_node; network.selectNodes([selectedNode]); showNode(selectedNode); }
         }

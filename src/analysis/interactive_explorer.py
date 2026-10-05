@@ -199,7 +199,8 @@ def build_similitude_graph(result: Any, *, analysis_id: str) -> dict[str, Any]:
         raise ValueError("o resultado de similitude não contém o grafo calculado")
     communities = getattr(data, "communities", {}) or {}
     metrics = getattr(data, "metrics", {}) or {}
-    frequencies = list(getattr(data, "term_frequencies", []) or [])
+    raw_frequencies = getattr(data, "term_frequencies", None)
+    frequencies = list(raw_frequencies) if raw_frequencies is not None else []
     vocabulary = list(getattr(data, "vocabulary", []) or [])
     nodes = []
     for index, term in enumerate(vocabulary):

@@ -317,6 +317,15 @@ class ExplorerBridge:
         if state.get("graph_hash") != self.graph["graph_hash"]:
             raise ValueError("estado pertence a outra rede")
         clean: dict[str, Any] = {"schema_version": 1, "graph_hash": self.graph["graph_hash"]}
+        if "position_scale" in state:
+            try:
+                position_scale = float(state["position_scale"])
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError("escala das posições inválida") from exc
+            # 300: mapa AFC da CHD (coordenadas da AFC em unidades pequenas).
+            if not math.isfinite(position_scale) or position_scale not in {20, 100, 300}:
+                raise ValueError("escala das posições inválida")
+            clean["position_scale"] = int(position_scale)
         camera = state.get("camera")
         if isinstance(camera, Mapping) and all(axis in camera for axis in ("x", "y")):
             pair = {axis: float(camera[axis]) for axis in ("x", "y")}
@@ -352,6 +361,12 @@ class ExplorerBridge:
                 clean[key] = bool(state[key])
         if "font_size" in state:
             clean["font_size"] = max(10, min(32, int(state["font_size"])))
+        # Mapa AFC: só os rótulos arrastados pela pessoa voltam ao reabrir.
+        if isinstance(state.get("afc_layout_version"), int):
+            clean["afc_layout_version"] = int(state["afc_layout_version"])
+        moved = state.get("moved")
+        if isinstance(moved, list):
+            clean["moved"] = [str(node_id) for node_id in moved if str(node_id) in self._node_ids][:100_000]
         topic_ids = {str(node["id"]) for node in self.graph["nodes"] if node["node_type"] == "topic"}
         labels = state.get("topic_labels")
         if isinstance(labels, Mapping):
