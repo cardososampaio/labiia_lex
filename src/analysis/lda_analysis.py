@@ -642,29 +642,35 @@ class LDAAnalysis:
             with_legend_panel=True,
             legend_entries=legend_entries,
             legend_gap=0.18,
+            legend_width_scale=1.6,
         )
 
         vmin, vmax = float(np.min(mat)), float(np.max(mat))
         im = ax.imshow(mat, cmap=get_sequential_cmap(), aspect="auto", vmin=vmin, vmax=vmax)
 
         ax.set_xticks(np.arange(n_topics))
-        ax.set_xticklabels(x_labels, fontsize=12, fontweight="bold", rotation=0)
+        # Fontes maiores: o heatmap é lido em tela cheia e no relatório.
+        cell_font = 12 if n_docs <= 25 else (10 if n_docs <= 45 else 8)
+        ax.set_xticklabels(x_labels, fontsize=16, fontweight="bold", rotation=0)
         ax.set_yticks(np.arange(n_docs))
-        ax.set_yticklabels([lbl[:28] for lbl in doc_labels], fontsize=8)
+        ax.set_yticklabels([lbl[:28] for lbl in doc_labels], fontsize=cell_font + 1)
         ax.tick_params(length=0)
-        ax.set_title(f"Heatmap Doc-Tópico{title_suffix}")
+        ax.set_title(f"Heatmap Doc-Tópico{title_suffix}", fontsize=18, fontweight="bold")
         style_axes(ax, grid_axis="none", spines=())
+        # style_axes reaplica o tamanho padrão dos ticks; o heatmap usa fontes maiores.
+        ax.tick_params(axis="x", labelsize=16)
+        ax.tick_params(axis="y", labelsize=cell_font + 1)
 
         for i in range(n_docs):
             for j in range(n_topics):
                 val = mat[i, j]
                 tc = heatmap_text_color(val, vmin, vmax)
-                ax.text(j, i, f"{val:.2f}", ha="center", va="center", fontsize=8, color=tc)
+                ax.text(j, i, f"{val:.2f}", ha="center", va="center", fontsize=cell_font, color=tc)
 
         cbar = fig.colorbar(im, ax=ax, fraction=0.035, pad=0.02)
-        cbar.set_label("P(Tópico | Doc)", fontsize=9)
-        cbar.ax.tick_params(labelsize=8)
-        draw_legend_panel(ax_leg, legend_entries, colors)
+        cbar.set_label("P(Tópico | Doc)", fontsize=14)
+        cbar.ax.tick_params(labelsize=12)
+        draw_legend_panel(ax_leg, legend_entries, colors, font_scale=1.6, compact=True)
         save_figure(fig, path)
 
     def _write_timeline(self, model_result: LDAModelResult, dates_by_doc: dict, path: Path) -> None:

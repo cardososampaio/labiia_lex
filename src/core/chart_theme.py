@@ -168,6 +168,7 @@ def create_figure(
     with_legend_panel: bool = False,
     legend_entries: Optional[list[tuple[str, str]]] = None,
     legend_gap: float = 0.04,
+    legend_width_scale: float = 1.0,
 ) -> tuple[Figure, Axes, Optional[Axes]]:
     """
     Cria figura pre-estilizada, opcionalmente com painel de legenda direito.
@@ -185,6 +186,8 @@ def create_figure(
     apply_theme()
     if with_legend_panel:
         leg_w = _legend_width_for(legend_entries or [("T1", "placeholder_longo")])
+        # Legendas com fonte ampliada precisam de painel proporcionalmente largo.
+        leg_w = min(10.0, leg_w * max(1.0, float(legend_width_scale)))
         fig = plt.figure(figsize=(width + leg_w, height),
                          facecolor=_THEME["bg_figure"])
         gs = fig.add_gridspec(
@@ -279,14 +282,40 @@ def fit_network_axes(ax: Axes, pos: dict, margin: float = 0.20) -> None:
 
 # ─── Legenda Elegante ─────────────────────────────────────────────────────────
 
+def _wrap_term_label(label: str, chars_per_line: int) -> str:
+    """Quebra rótulos "a / b / c" por termo, com ao menos dois na 1ª linha.
+
+    Uma primeira linha com um termo só ("inteligência /") deixa o painel
+    desequilibrado; os termos seguintes são agrupados por largura normal.
+    """
+    terms = [term.strip() for term in str(label).split(" / ") if term.strip()]
+    if len(terms) < 2:
+        return textwrap.fill(str(label), width=chars_per_line)
+    lines = [f"{terms[0]} / {terms[1]}"]
+    for term in terms[2:]:
+        candidate = f"{lines[-1]} / {term}"
+        if len(candidate) <= chars_per_line:
+            lines[-1] = candidate
+        else:
+            lines[-1] += " /"
+            lines.append(term)
+    return "\n".join(lines)
+
+
 def draw_legend_panel(
     ax_leg: Axes,
     entries: list[tuple[str, str]],
     colors: list[str],
     title: str = "Tópicos",
+    *,
+    font_scale: float = 1.0,
+    compact: bool = False,
 ) -> None:
     """
     Desenha painel de legenda elegante no axes fornecido.
+
+    ``font_scale`` aumenta as fontes; ``compact`` faz cada item ocupar só a
+    altura das suas linhas (em vez de esticar os itens pela altura toda).
 
     Caracteristicas:
     - Caixa sutil com fundo levemente azulado e borda cinza clara.
@@ -307,7 +336,7 @@ def draw_legend_panel(
     panel_w_in = ax_leg.get_position().width * fig.get_figwidth()
     # Zona de texto = x 0.38..0.94. Usar largura conservadora evita que
     # labels longos de topicos ultrapassem a caixa lateral em PNGs empacotados.
-    chars_per_line = max(12, int(panel_w_in * 0.56 / 0.095))
+    chars_per_line = max(10, int(panel_w_in * 0.56 / (0.095 * max(font_scale, 1.0))))
 
     # Caixa externa sutil
     outer = mpatches.FancyBboxPatch(
@@ -322,7 +351,7 @@ def draw_legend_panel(
     ax_leg.text(
         0.50, 0.956, title,
         transform=ax_leg.transAxes,
-        fontsize=_FONT["legend_title_size"],
+        fontsize=float(_FONT["legend_title_size"]) * font_scale,
         fontweight=_FONT["legend_title_weight"],
         ha="center", va="top",
         color=_FONT["legend_title_color"],
@@ -344,7 +373,7 @@ def draw_legend_panel(
     # depois do wrap, nao apenas o numero de itens. Com muitas comunidades
     # (C0..C23) e rotulos de duas linhas, dividir "usable / n" dava a todos a
     # altura de uma linha e os textos de itens vizinhos se sobrepunham.
-    wrapped_labels = [textwrap.fill(label, width=chars_per_line) for _, label in entries]
+    wrapped_labels = [_wrap_term_label(label, chars_per_line) for _, label in entries]
     line_counts = [w.count("\n") + 1 for w in wrapped_labels]
     total_lines = max(sum(line_counts), 1)
 
@@ -352,14 +381,19 @@ def draw_legend_panel(
     # 1.35 aproxima o entrelinha do matplotlib; 72 converte pontos->polegadas.
     panel_h_in = ax_leg.get_position().height * fig.get_figheight()
     fitting_size = (usable * panel_h_in) * 72.0 / (total_lines * 1.35)
-    text_size = max(5.0, min(float(_FONT["legend_text_size"]), fitting_size))
-    code_size = max(5.0, min(float(_FONT["legend_title_size"]), fitting_size))
+    text_size = max(5.0, min(float(_FONT["legend_text_size"]) * font_scale, fitting_size))
+    code_size = max(5.0, min(float(_FONT["legend_title_size"]) * font_scale, fitting_size))
 
     # Altura por linha, usada para dar a cada item um bloco proporcional.
     line_h = usable / total_lines
+    if compact:
+        # Linha da fonte + respiro entre itens, sem esticar pelo painel.
+        natural_h = (text_size * 1.35 / 72.0) / max(panel_h_in, 1e-6)
+        line_h = min(line_h, natural_h * 1.25)
     swatch_h = min(line_h * 0.72, 0.055)
 
     y_cursor = margin_top
+    label_texts = []
     for i, ((code, label), color) in enumerate(zip(entries, colors)):
         block = line_h * line_counts[i]
         y_c = y_cursor - block * 0.5
@@ -386,7 +420,7 @@ def draw_legend_panel(
         )
 
         # Label completo — sem truncacao, com word-wrap ja calculado acima
-        ax_leg.text(
+        label_text = ax_leg.text(
             0.38, y_c, wrapped_labels[i],
             transform=ax_leg.transAxes,
             fontsize=text_size,
@@ -395,6 +429,20 @@ def draw_legend_panel(
             clip_on=True,
             zorder=2,
         )
+        label_texts.append(label_text)
+
+    # A 1ª linha leva sempre dois termos; se o rótulo mais largo passar da
+    # área de texto do painel, todos encolhem pelo mesmo fator (tamanho único).
+    try:
+        renderer = fig.canvas.get_renderer()
+        zone_px = ax_leg.bbox.width * (0.95 - 0.38)
+        widest = max(t.get_window_extent(renderer=renderer).width for t in label_texts)
+        if widest > zone_px > 0:
+            fitted = max(5.0, text_size * zone_px / widest * 0.97)
+            for t in label_texts:
+                t.set_fontsize(fitted)
+    except Exception:
+        pass
 
 
 # ─── Labels de Valor em Barras ────────────────────────────────────────────────
