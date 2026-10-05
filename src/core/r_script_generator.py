@@ -323,7 +323,8 @@ png(bar_out,
     height = height_px,
     res    = 150,
     type   = "cairo")
-par(mar = c(7, 5, 4, 4))
+par(mar = c(7, 5, 4, 4), family = "Arial", col.axis = "#111111", col.lab = "#111111",
+    col.main = "#111111", font.lab = 2)  # fonte firme: o padrao Cairo saia palida
 emo_labels_pt <- c(${emo_labels_r})
 emo_colors <- c(
     anger = "#e53e3e", anticipation = "#dd6b20", disgust = "#805ad5",
@@ -343,12 +344,13 @@ bp <- barplot(
     main      = "${title_emotions}",
     ylab      = "${ylab_frequency}",
     ylim      = c(0, bar_ylim_max),
-    cex.names = 0.80,
-    cex.axis  = 0.8
+    cex.names = 1.0,
+    cex.axis  = 0.95,
+    font.axis = 2
 )
 text(bp, bar_vals + max(bar_vals) * 0.06 + 1,
      labels = paste0(formatC(emotion_pct[emotion_cols], format = "f", digits = 2), "%"),
-     cex = 0.75, col = "#333333", xpd = NA)
+     cex = 0.95, font = 2, col = "#111111", xpd = NA)
 dev.off()
 
 # ----- gráfico radar (fmsb ou base) ------------------------------
@@ -476,7 +478,8 @@ png(polarity_out,
     height = height_px,
     res    = 150,
     type   = "cairo")
-par(mar = c(7, 5, 4, 4))
+par(mar = c(7, 5, 4, 4), family = "Arial", col.axis = "#111111", col.lab = "#111111",
+    col.main = "#111111", font.lab = 2)  # fonte firme: o padrao Cairo saia palida
 polarity_labels_pt <- c(${polarity_labels_r})
 polarity_colors <- c(positive = "#2f855a", negative = "#c53030")
 polarity_vals <- polarities[c("positive", "negative")]
@@ -491,15 +494,17 @@ bp_polarity <- barplot(
     main      = "${title_polarity}",
     ylab      = "${ylab_frequency}",
     ylim      = c(0, polarity_ylim_max),
-    cex.names = 0.9,
-    cex.axis  = 0.8
+    cex.names = 1.05,
+    cex.axis  = 0.95,
+    font.axis = 2
 )
 text(
     bp_polarity,
     polarity_vals + max(polarity_vals) * 0.06 + 1,
     labels = paste0(formatC(polarity_pct_vals, format = "f", digits = 2), "%"),
-    cex = 0.85,
-    col = "#333333",
+    cex = 1.0,
+    font = 2,
+    col = "#111111",
     xpd = NA
 )
 dev.off()
