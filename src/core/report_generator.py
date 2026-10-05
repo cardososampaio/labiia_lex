@@ -275,8 +275,18 @@ class ReportGenerator:
             sections.append(self._card("Parâmetros", self._kv_table(params)))
 
         summary = self._extract_scalar_attrs(result)
+        word_frequencies = getattr(result, "word_frequencies", None)
+        if isinstance(word_frequencies, dict) and word_frequencies:
+            # Nuvem de palavras: o N pedido pela pessoa ao lado do N exibido.
+            requested = (params or {}).get("max_words")
+            if requested is not None:
+                summary = {"Palavras solicitadas (N)": requested, **summary}
         if summary:
             sections.append(self._card("Resumo", self._kv_table(summary)))
+        if isinstance(word_frequencies, dict) and word_frequencies:
+            sections.append(
+                self._card("Palavras exibidas e frequências", self._ranked_frequency_table(word_frequencies))
+            )
 
         images, tables, texts = self._collect_result_artifacts(
             result=result,
@@ -355,6 +365,25 @@ class ReportGenerator:
         if not rows:
             return '<p class="muted">Sem dados.</p>'
         return "<table><tbody>" + "".join(rows) + "</tbody></table>"
+
+    @staticmethod
+    def _ranked_frequency_table(frequencies: Dict[str, Any]) -> str:
+        """Tabela posição / palavra / frequência, da mais para a menos frequente."""
+        def _as_number(value: Any) -> float:
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                return 0.0
+
+        ranked = sorted(frequencies.items(), key=lambda item: (-_as_number(item[1]), str(item[0])))
+        rows = [
+            f"<tr><td>{rank}</td><td>{html.escape(str(word))}</td><td>{html.escape(str(freq))}</td></tr>"
+            for rank, (word, freq) in enumerate(ranked, start=1)
+        ]
+        return (
+            "<table><thead><tr><th>#</th><th>Palavra</th><th>Frequência</th></tr></thead>"
+            "<tbody>" + "".join(rows) + "</tbody></table>"
+        )
 
     def _images_block(self, images: Dict[str, Path]) -> str:
         blocks: List[str] = []
