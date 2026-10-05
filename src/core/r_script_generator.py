@@ -1067,6 +1067,33 @@ if (clnb >= 2) {
                 NULL
             }
         )
+        # Pontos do AFC2DL para o explorador interativo: mesma selecao
+        # (select.chi.classe, 80 por classe), cor (classe de maior qui2) e
+        # tamanho (norm.vec 0.8-3) usados por PlotAfc2dCoul em Rgraph.R.
+        if (!is.null(xyminmax)) {
+            tryCatch({
+                pts_chi <- as.matrix(as.data.frame(chistabletot)[1:(debsup - 1), , drop = FALSE])
+                pts_coord <- as.matrix(afc$rowcoord)[1:(debsup - 1), , drop = FALSE]
+                pts_class <- apply(pts_chi, 1, which.max)
+                pts_cex <- norm.vec(apply(pts_chi, 1, max), 0.8, 3)
+                pts_keep <- select.chi.classe(pts_chi, 80, active = TRUE)
+                pts_palette <- del.yellow(rainbow(ncol(pts_chi)))
+                write.csv(
+                    data.frame(
+                        term = rownames(pts_chi)[pts_keep],
+                        x = pts_coord[pts_keep, 1],
+                        y = pts_coord[pts_keep, 2],
+                        classe = as.integer(pts_class[pts_keep]),
+                        chi2 = apply(pts_chi, 1, max)[pts_keep],
+                        cex = pts_cex[pts_keep],
+                        color = substr(pts_palette[pts_class[pts_keep]], 1, 7)
+                    ),
+                    "afc2dl_points.csv",
+                    row.names = FALSE,
+                    fileEncoding = "UTF-8"
+                )
+            }, error = function(e) cat("afc2dl_points skipped:", e$message, "\\n"))
+        }
         has_bounds <- !is.null(xyminmax) &&
             !is.null(xyminmax$xminmax) &&
             !is.null(xyminmax$yminmax) &&

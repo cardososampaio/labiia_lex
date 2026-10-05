@@ -36,6 +36,32 @@ class ImportResult:
     warnings: List[str] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        # Todo importador passa por aqui: recompõe acentos soltos de PDFs
+        # LaTeX ("cen ́ario" -> "cenário") e hifenização de fim de linha antes
+        # de qualquer tokenização.
+        from .accent_repair import repair_extraction_artifacts
+
+        self.text, repairs = repair_extraction_artifacts(self.text)
+        if not isinstance(self.metadata, dict):
+            return
+        table_text = self.metadata.get("iramuteq_text")
+        if isinstance(table_text, str) and table_text:
+            self.metadata["iramuteq_text"], table_repairs = repair_extraction_artifacts(table_text)
+            repairs += table_repairs
+        headings = self.metadata.get("heading_lines")
+        if isinstance(headings, list):
+            self.metadata["heading_lines"] = [
+                [item[0], repair_extraction_artifacts(str(item[1]))[0]]
+                if isinstance(item, (list, tuple)) and len(item) >= 2 else item
+                for item in headings
+            ]
+        if repairs:
+            self.metadata["accent_repairs"] = repairs
+            self.warnings.append(
+                f"{repairs} artefato(s) de extração (acentos soltos, palavras hifenizadas no fim da linha) foram corrigidos."
+            )
+
 
 class ImporterError(Exception):
     """

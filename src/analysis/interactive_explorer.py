@@ -236,6 +236,47 @@ def build_similitude_graph(result: Any, *, analysis_id: str) -> dict[str, Any]:
     )
 
 
+def _read_afc2dl_points(result: Any) -> list[dict[str, Any]]:
+    """Pontos exportados pelo R junto do AFC2DL (``afc2dl_points.csv``).
+
+    Termos que o R deixou de fora por sobreposição (``*_notplotted.csv``)
+    também ficam fora, para o mapa inicial coincidir com a imagem.
+    """
+    anchor = getattr(result, "afc_row_path", None) or getattr(result, "chistable_path", None)
+    if not anchor:
+        return []
+    folder = Path(anchor).parent
+    points_path = folder / "afc2dl_points.csv"
+    if not points_path.exists():
+        return []
+    hidden: set[str] = set()
+    notplotted = getattr(result, "afc2dl_notplotted_path", None)
+    if notplotted and Path(notplotted).exists():
+        with Path(notplotted).open(encoding="utf-8", errors="replace", newline="") as handle:
+            for row in csv.reader(handle, delimiter=";"):
+                if len(row) > 1 and row[1].strip():
+                    hidden.add(row[1].strip())
+    points: list[dict[str, Any]] = []
+    with points_path.open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            term = str(row.get("term") or "").strip()
+            if not term or term in hidden:
+                continue
+            try:
+                points.append({
+                    "term": term,
+                    "x": _finite_number(row["x"], name="AFC x"),
+                    "y": _finite_number(row["y"], name="AFC y"),
+                    "classe": int(float(row["classe"])),
+                    "chi2": _finite_number(row["chi2"], name="AFC chi2"),
+                    "cex": _finite_number(row["cex"], name="AFC cex"),
+                    "color": str(row.get("color") or "").strip(),
+                })
+            except (KeyError, TypeError, ValueError):
+                continue
+    return points
+
+
 def build_chd_graph(result: Any, runner: Any, *, analysis_id: str) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     """Create topic/term nodes using only the effective CHD assignments."""
     class_map = getattr(runner, "_effective_class_uce_map", {}) or {}
@@ -265,9 +306,44 @@ def build_chd_graph(result: Any, runner: Any, *, analysis_id: str) -> tuple[dict
                           "display_weight": abs(score), "edge_type": "topic_term", "metric_name": "chi2_nativo"})
             rankings.append({"topic_id": topic_id, "term_id": term_id, "metric": "chi2_nativo",
                              "value": score, "rank": rank})
+    graph_kind = "topic_term"
+    afc_points = _read_afc2dl_points(result)
+    if afc_points:
+        # Mapa igual ao AFC2DL: termos nas coordenadas da AFC, cor da classe
+        # de maior qui2 e tamanho do R; sem arestas classe-termo, que viram
+        # uma roda ilegível. As classes ficam no centro de seus termos.
+        graph_kind = "afc_map"
+        edges = []
+        terms = {}
+        centroids: dict[int, list[tuple[float, float]]] = {}
+        class_colors: dict[int, str] = {}
+        for point in afc_points:
+            term_id = f"term:{quote(point['term'].casefold(), safe='')}"
+            terms[term_id] = {
+                "id": term_id, "label": point["term"], "node_type": "term",
+                "community": point["classe"],
+                "metrics": {"chi2": point["chi2"], "label_scale": point["cex"]},
+                "metadata": {"color": point["color"]} if point["color"] else None,
+                # Eixo y da tela cresce para baixo; o da AFC, para cima.
+                "position": {"x": point["x"], "y": -point["y"]},
+            }
+            centroids.setdefault(point["classe"], []).append((point["x"], -point["y"]))
+            if point["color"]:
+                class_colors.setdefault(point["classe"], point["color"])
+        for node in nodes:
+            if node.get("node_type") == "topic":
+                class_id = int(node.get("community") or 0)
+                if class_id in class_colors:
+                    node["metadata"] = {"color": class_colors[class_id]}
+                coords = centroids.get(class_id)
+                if coords:
+                    node["position"] = {
+                        "x": sum(x for x, _y in coords) / len(coords),
+                        "y": sum(y for _x, y in coords) / len(coords),
+                    }
     nodes.extend(terms.values())
     graph = build_graph_payload(
-        nodes, edges, analysis_id=analysis_id, analysis_type="chd", graph_kind="topic_term",
+        nodes, edges, analysis_id=analysis_id, analysis_type="chd", graph_kind=graph_kind,
         unit_kind="uce", provenance={
             "classification_engine": str(getattr(result, "classification_engine", "unknown")),
             "unclassified_uces": max(0, sum(len(getattr(uci, "uces", ()) or ()) for uci in getattr(getattr(runner, "corpus", None), "ucis", ())) - len(assigned)),

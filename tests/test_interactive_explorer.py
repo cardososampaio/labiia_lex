@@ -160,6 +160,42 @@ def test_chd_bundle_uses_effective_class_uce_map_for_evidence(tmp_path):
     assert term_evidence["total"] > 0
 
 
+def test_chd_graph_uses_afc2dl_points_as_map(tmp_path):
+    """Com os pontos do AFC2DL, o explorador mostra o mesmo mapa (sem roda de arestas)."""
+    (tmp_path / "afc_row.csv").write_text("x\n", encoding="utf-8")
+    (tmp_path / "afc2dl_points.csv").write_text(
+        '"term","x","y","classe","chi2","cex","color"\n'
+        '"governo",1.5,0.5,1,40,3,"#FF0076"\n'
+        '"escola",1.0,1.0,1,10,1,"#FF0076"\n'
+        '"mercado",-1.0,-2.0,2,20,2,"#00B900"\n'
+        '"oculto",0,0,2,5,0.8,"#00B900"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "AFC2DL.png_notplotted.csv").write_text(
+        '"";"";"";"";"oculto";""\n"1";"oculto";"0";"0";"1";"5"\n', encoding="utf-8"
+    )
+    result = SimpleNamespace(
+        class_sizes={1: 1, 2: 1},
+        profiles={1: [("governo", 40.0)], 2: [("mercado", 20.0)]},
+        classification_engine="native",
+        afc_row_path=tmp_path / "afc_row.csv",
+        afc2dl_notplotted_path=tmp_path / "AFC2DL.png_notplotted.csv",
+    )
+    runner = SimpleNamespace(_effective_class_uce_map={1: [1], 2: [2]}, corpus=None)
+    graph, _memberships, rankings = build_chd_graph(result, runner, analysis_id="chd-afc")
+
+    assert graph["graph_kind"] == "afc_map"
+    assert graph["edges"] == []
+    terms = {node["label"]: node for node in graph["nodes"] if node["node_type"] == "term"}
+    assert set(terms) == {"governo", "escola", "mercado"}
+    assert terms["governo"]["position"] == {"x": 1.5, "y": -0.5}
+    assert terms["governo"]["metrics"]["label_scale"] == 3
+    assert terms["mercado"]["metadata"]["color"] == "#00B900"
+    topic_1 = next(node for node in graph["nodes"] if node["id"] == "topic:chd:1")
+    assert topic_1["position"] == {"x": 1.25, "y": -0.75}
+    assert len(rankings) == 2
+
+
 def test_topic_scores_and_bh_metadata_edges_are_document_level_and_auditable(tmp_path):
     documents = []
     memberships = []
