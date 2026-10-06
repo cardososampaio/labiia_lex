@@ -230,6 +230,7 @@ class BigramNetworkExtraAnalysis:
 
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
+        from matplotlib import patheffects
         import networkx as nx
 
         if graph.number_of_nodes() <= 0:
@@ -260,7 +261,7 @@ class BigramNetworkExtraAnalysis:
         label_pos = {node: (x, y + 0.08) for node, (x, y) in pos.items()}
         for node, (x, y) in label_pos.items():
             ax.text(x, y, node, fontsize=font_sizes.get(node, 8), ha="center", va="bottom", color="#1f2937", fontweight="medium",
-                    bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.75))
+                    path_effects=[patheffects.withStroke(linewidth=2.2, foreground="white")])
 
         ax.set_title("Rede de Coocorrência por Bigramas", fontsize=12, pad=10)
         ax.axis("off")

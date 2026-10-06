@@ -485,6 +485,13 @@ class ExplorerBridge:
                 used += len(rows)
         return result
 
+    def open_network(self) -> bool:
+        """Troca o mapa de tópicos do LDA pela rede tópico-termo."""
+        if self.window is None:
+            return False
+        self.window.load_html(render_explorer_html(self.graph))
+        return True
+
     def export_html(self) -> bool:
         target = self._save_path("labiialex-explorador.html", (".html",))
         if target is None:
@@ -531,6 +538,32 @@ def render_explorer_html(graph: Mapping[str, Any], evidence: Mapping[str, Any] |
     return template
 
 
+def load_intertopic_data(root: Path) -> dict[str, Any] | None:
+    """Dados do mapa de distância entre tópicos do LDA, quando o pacote os traz."""
+    path = Path(root) / "intertopic.json"
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict) or payload.get("schema") != "labiialex.lda_intertopic.v1":
+        return None
+    if not isinstance(payload.get("topics"), list) or not isinstance(payload.get("terms"), list):
+        return None
+    return payload
+
+
+def render_intertopic_page(data: Mapping[str, Any]) -> str:
+    # Sem importar o pacote de análise: o executável do explorador é enxuto.
+    template = (_resource_directory() / "intertopic.html").read_text(encoding="utf-8")
+    html = template.replace("__INTERTOPIC_JSON__", _safe_script_json(dict(data)))
+    html = html.replace("__CAN_OPEN_NETWORK__", "true")
+    if "__INTERTOPIC_JSON__" in html:
+        raise ValueError("recursos do mapa de tópicos estão incompletos")
+    return html
+
+
 def launch_explorer(bundle_dir: str | Path) -> None:
     try:
         import webview
@@ -538,9 +571,11 @@ def launch_explorer(bundle_dir: str | Path) -> None:
         raise RuntimeError("O componente de visualização interativa não está instalado.") from exc
     root, graph = validate_explorer_bundle(bundle_dir)
     bridge = ExplorerBridge(root, dialogs=True)
+    intertopic = load_intertopic_data(root)
+    first_page = render_intertopic_page(intertopic) if intertopic else render_explorer_html(graph)
     window = webview.create_window(
         f"LabiiaLex — {graph.get('analysis_type', 'Explorador')}",
-        html=render_explorer_html(graph),
+        html=first_page,
         js_api=bridge,
         width=1440,
         height=920,

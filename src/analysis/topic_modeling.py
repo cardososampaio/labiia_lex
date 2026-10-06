@@ -66,6 +66,8 @@ class LDAModelResult:
     diagnostics: Dict[str, Any] = field(default_factory=dict)
     tuning_rows: List[Dict[str, Any]] = field(default_factory=list)
     tuning_available: bool = False
+    # phi completo (K x V) quando o backend o expõe; usado no mapa entre tópicos.
+    topic_word_matrix: Optional[np.ndarray] = None
 
 
 # ---------------------------------------------------------------------------
@@ -626,7 +628,7 @@ def train_lda(
         doc_topic_matrix=doc_topic_matrix,
         backend="python_lda_gibbs",
         method="Gibbs",
-        k_requested=actual_topics,
+        k_requested=actual_topics,        topic_word_matrix=np.asarray(model.topic_word_, dtype=float),
     )
 
 
@@ -723,7 +725,7 @@ def _train_lda_with_sklearn(
         backend="python_sklearn_lda_fallback",
         method="VEM",
         k_requested=actual_topics,
-        diagnostics={"fallback_backend": "sklearn"},
+        diagnostics={"fallback_backend": "sklearn"},        topic_word_matrix=topic_word,
     )
 
 

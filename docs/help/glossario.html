@@ -305,6 +305,18 @@
                     <h3>Associações de Palavras-chave</h3>
                     <p>Para cada termo focal escolhido, lista os colocados: termos que aparecem nos mesmos segmentos mais do que o esperado pelo acaso, ordenados pela razão de verossimilhança (log-likelihood de Dunning). Mostra barras por termo, uma rede com o termo no centro (mais perto = associação mais forte) e trechos do corpus em que os dois aparecem juntos.</p>
                 </article>
+                <article class="glossary-entry">
+                    <h3>Mapa de distância entre tópicos (LDAvis)</h3>
+                    <p>Gráfico do LDA em que cada tópico é um círculo com área proporcional ao seu peso no corpus. Tópicos próximos têm vocabulários parecidos (distância de Jensen-Shannon projetada em 2D por PCoA). Baseado em Sievert e Shirley (2014).</p>
+                </article>
+                <article class="glossary-entry">
+                    <h3>Relevância λ (lambda)</h3>
+                    <p>Critério do mapa de distância entre tópicos para ordenar os termos de um tópico: λ·log P(termo|tópico) + (1−λ)·log[P(termo|tópico)/P(termo)]. Com λ = 1 aparecem os termos mais frequentes no tópico; com λ = 0, os mais exclusivos dele.</p>
+                </article>
+                <article class="glossary-entry">
+                    <h3>Saliência</h3>
+                    <p>Na visão geral do mapa de distância entre tópicos, combina a frequência do termo com o quanto ele ajuda a distinguir os tópicos. Termos salientes são frequentes e concentrados em poucos tópicos.</p>
+                </article>
             </div>
 
             <h2 id="I" class="letter-heading">I</h2>

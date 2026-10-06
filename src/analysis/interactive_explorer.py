@@ -385,7 +385,12 @@ def write_result_explorer_bundle(
         graph["graph_hash"] = _graph_digest(payload)
     root = Path(directory).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    return write_explorer_bundle(root, graph, corpus, memberships=memberships, term_rankings=rankings)
+    manifest = write_explorer_bundle(root, graph, corpus, memberships=memberships, term_rankings=rankings)
+    intertopic = getattr(result, "intertopic_json_path", None)
+    if intertopic is not None and Path(intertopic).is_file():
+        # O LDA abre primeiro no mapa de distância entre tópicos (LDAvis).
+        (root / "intertopic.json").write_bytes(Path(intertopic).read_bytes())
+    return manifest
 
 
 def build_lda_graph(result: Any, *, analysis_id: str) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:

@@ -100,6 +100,38 @@
                         definido no momento da importação.</div>
                 </div>
             </div>
+            <h3 style="margin-top: 1.5rem;">Atualizações recentes da 1.20.1</h3>
+            <p>Esta rodada torna o programa mais rápido e mais automático e melhora as visualizações:</p>
+            <div class="features">
+                <div class="glossary-item" style="border-left: 3px solid var(--primary);">
+                    <div class="glossary-term">Preparação muito mais rápida</div>
+                    <div class="glossary-definition">A preparação de um corpus de cerca de 1 milhão de caracteres caiu de dezenas de minutos para poucos segundos, com o mesmo resultado. A CHD também ficou várias vezes mais rápida. A importação usa cache, que pode ser limpo na própria janela de importação, e análises em R podem ser canceladas.</div>
+                </div>
+                <div class="glossary-item" style="border-left: 3px solid var(--secondary);">
+                    <div class="glossary-term">Corpus sem preparação manual</div>
+                    <div class="glossary-definition">Um arquivo único com vários documentos (títulos, seções, separadores) é dividido automaticamente em documentos. Em CSV/Excel, cada linha vira um caso; várias colunas de texto viram casos separados, com o título da coluna como categoria, como no IRaMuTeQ.</div>
+                </div>
+                <div class="glossary-item" style="border-left: 3px solid var(--accent);">
+                    <div class="glossary-term">Texto mais limpo</div>
+                    <div class="glossary-definition">Acentos quebrados de PDF são recompostos (sem remover acentos, til ou cedilha) e ruídos como numerais romanos, combinações de letra e dígito, fragmentos de links e caminhos são ignorados como palavras vazias.</div>
+                </div>
+                <div class="glossary-item" style="border-left: 3px solid var(--primary);">
+                    <div class="glossary-term">CHD</div>
+                    <div class="glossary-definition">Cada classe recebe um tema sugerido a partir dos termos mais característicos. As classes têm uma paleta acessível e única em todas as figuras (classe 1 tem sempre a mesma cor). O dendrograma mostra os percentuais sem cortes, e o explorador interativo reproduz o AFC estático, com rótulos movíveis e sem sobreposição.</div>
+                </div>
+                <div class="glossary-item" style="border-left: 3px solid var(--secondary);">
+                    <div class="glossary-term">LDA: mapa de distância entre tópicos</div>
+                    <div class="glossary-definition">Novo gráfico no estilo LDAvis: cada tópico é um círculo, a distância indica vocabulários parecidos e a área indica o peso do tópico. Em <strong>Explorar interativamente</strong>, o mapa abre com barras de termos, controle de relevância (λ) e destaque de como cada palavra se distribui entre os tópicos. A legenda e o heatmap do LDA também ficaram mais legíveis.</div>
+                </div>
+                <div class="glossary-item" style="border-left: 3px solid var(--accent);">
+                    <div class="glossary-term">Análises semânticas</div>
+                    <div class="glossary-definition">Associações de Palavras-chave substituem o Heatmap Associativo, e o CHD Temático foi aposentado (a CHD principal já cobre esse papel). O Mapa Temático segue a análise de copalavras de Callon com comunidades de Louvain.</div>
+                </div>
+                <div class="glossary-item" style="border-left: 3px solid var(--primary);">
+                    <div class="glossary-term">Redes e gráficos</div>
+                    <div class="glossary-definition">A rede estática segue o estilo do Gephi, com mais termos, cores vivas e rótulos pretos. Nas redes de bigramas e trigramas, os rótulos têm só um contorno fino, sem a caixa branca que cobria os nós. O relatório da nuvem de palavras mostra o N escolhido e a lista de palavras com frequência, e os gráficos de emoções e polaridade usam fontes mais firmes.</div>
+                </div>
+            </div>
             <p style="margin-top: 1.5rem;">Da versão 1.0.9, permanece a mudança de fluxo:
                 <strong>importar continua rápido</strong>, e as etapas mais cuidadosas ficam no botão
                 <strong>Preparar corpus</strong>, depois da importação.</p>

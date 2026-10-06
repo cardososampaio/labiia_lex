@@ -42,6 +42,12 @@ from src.analysis.topic_modeling import (
     train_lda_classic,
 )
 from src.analysis.lda_diagnostics import compute_stability_rows, write_advanced_lda_diagnostics
+from src.analysis.lda_intertopic import (
+    compute_intertopic,
+    topic_term_matrix,
+    write_intertopic_json,
+    write_intertopic_png,
+)
 from src.analysis.extractive_summary import (
     rank_representative_sentences,
     sentences_from_bundle,
@@ -142,6 +148,8 @@ class LDAResult(BaseSemanticResult):
     diagnostics_manifest_path: Optional[Path] = None
     representative_sentences_csv_path: Optional[Path] = None
     summary_json_path: Optional[Path] = None
+    intertopic_json_path: Optional[Path] = None
+    intertopic_image_path: Optional[Path] = None
     method: str = "VEM"
     k_requested: int = 0
     k_effective: int = 0
@@ -156,7 +164,10 @@ class LDAResult(BaseSemanticResult):
         return self.terms_beta_csv_path
 
     def artifact_manifest(self) -> ArtifactManifest:
-        secondary_images: List[Path] = [self.top_terms_image_path, self.heatmap_image_path]
+        secondary_images: List[Path] = []
+        if self.intertopic_image_path is not None and self.intertopic_image_path.exists():
+            secondary_images.append(self.intertopic_image_path)
+        secondary_images.extend([self.top_terms_image_path, self.heatmap_image_path])
         if self.timeline_image_path is not None and self.timeline_image_path.exists():
             secondary_images.append(self.timeline_image_path)
         if self.tuning_image_path is not None and self.tuning_image_path.exists():
@@ -184,6 +195,8 @@ class LDAResult(BaseSemanticResult):
             extra_files.append(self.stability_summary_json_path)
         if self.diagnostics_manifest_path is not None and self.diagnostics_manifest_path.exists():
             extra_files.append(self.diagnostics_manifest_path)
+        if self.intertopic_json_path is not None and self.intertopic_json_path.exists():
+            extra_files.append(self.intertopic_json_path)
 
         return ArtifactManifest(
             primary_image=self.primary_image_path(),
@@ -201,6 +214,8 @@ class LDAResult(BaseSemanticResult):
             "Top Termos por Tópico": str(self.top_terms_image_path),
             "Heatmap Doc-Tópico": str(self.heatmap_image_path),
         }
+        if self.intertopic_image_path is not None and self.intertopic_image_path.exists():
+            graph_gallery["Mapa de Distância entre Tópicos"] = str(self.intertopic_image_path)
         if self.tuning_image_path is not None and self.tuning_image_path.exists():
             graph_gallery["Tuning de k"] = str(self.tuning_image_path)
         if self.timeline_image_path is not None and self.timeline_image_path.exists():
@@ -252,6 +267,8 @@ class LDAResult(BaseSemanticResult):
             meta["representative_sentences_csv_path"] = str(self.representative_sentences_csv_path)
         if self.diagnostics_manifest_path is not None:
             meta["diagnostics_manifest_path"] = str(self.diagnostics_manifest_path)
+        if self.intertopic_json_path is not None:
+            meta["intertopic_json_path"] = str(self.intertopic_json_path)
         return meta
 
 
@@ -329,6 +346,8 @@ class LDAAnalysis:
 
         heatmap_png = output_dir / "lda_doc_topic_heatmap.png"
         self._write_heatmap(model_result, heatmap_png)
+
+        intertopic_json, intertopic_png = self._write_intertopic(model_result, dt_bundle, output_dir)
 
         timeline_png = None
         if bundle.has_temporal_data():
@@ -439,6 +458,8 @@ class LDAAnalysis:
             diagnostics_manifest_path=advanced_paths.get("diagnostics_manifest_json"),
             representative_sentences_csv_path=representative_sentences_csv,
             summary_json_path=summary_json,
+            intertopic_json_path=intertopic_json,
+            intertopic_image_path=intertopic_png,
             method=getattr(model_result, "method", params.method),
             k_requested=int(params.k),
             k_effective=int(model_result.n_topics),
@@ -446,6 +467,32 @@ class LDAAnalysis:
             backend=getattr(model_result, "backend", "python_lda_gibbs"),
             tuning_available=bool(tuning_rows),
         )
+
+    @staticmethod
+    def _write_intertopic(model_result: LDAModelResult, dt_bundle, output_dir: Path):
+        """Mapa de distância entre tópicos (LDAvis); falha aqui não derruba o LDA."""
+        if int(getattr(model_result, "n_topics", 0) or 0) < 2:
+            return None, None
+        try:
+            matrix = dt_bundle.matrix
+            vocabulary = list(dt_bundle.vocabulary)
+            phi = topic_term_matrix(model_result, vocabulary, matrix)
+            data = compute_intertopic(
+                phi,
+                np.asarray(model_result.doc_topic_matrix, dtype=float),
+                np.asarray(matrix.sum(axis=1)).ravel(),
+                np.asarray(matrix.sum(axis=0)).ravel(),
+                vocabulary,
+                [str(tt.label) for tt in model_result.topic_terms] or list(model_result.topic_labels),
+            )
+            json_path = write_intertopic_json(data, output_dir / "lda_intertopic.json")
+            png_path = write_intertopic_png(data, output_dir / "lda_intertopic_map.png")
+            return json_path, png_path
+        except Exception:
+            import logging
+
+            logging.getLogger(__name__).warning("Mapa de distância entre tópicos não gerado.", exc_info=True)
+            return None, None
 
     def _run_stability_diagnostics(
         self,

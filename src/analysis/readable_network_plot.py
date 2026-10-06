@@ -11,6 +11,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib import patheffects
 import networkx as nx
 
 from src.core.chart_theme import ggplot_hue, save_figure, style_network_axes
@@ -241,12 +242,9 @@ def write_readable_network_plot(
             fontsize=7.2 + score * 3.6,
             color="#26313F",
             zorder=3,
-            bbox={
-                "boxstyle": "round,pad=0.16",
-                "facecolor": "#FFFFFF",
-                "edgecolor": "none",
-                "alpha": 0.82,
-            },
+            # Contorno branco fino em vez de caixa: legível sobre as arestas
+            # sem esconder os nós vizinhos.
+            path_effects=[patheffects.withStroke(linewidth=2.2, foreground="white")],
         )
 
     ax.set_title(title, fontsize=13, fontweight="semibold", color="#2D2D2D", pad=12)

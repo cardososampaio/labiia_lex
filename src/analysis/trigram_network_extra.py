@@ -293,6 +293,7 @@ class TrigramNetworkExtraAnalysis:
 
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
+        from matplotlib import patheffects
         import networkx as nx
 
         if graph.number_of_nodes() <= 0:
@@ -343,12 +344,7 @@ class TrigramNetworkExtraAnalysis:
                 fontsize=font_sizes.get(n, 8),
                 ha="center", va="bottom",
                 color="#1f2937", fontweight="medium",
-                bbox=dict(
-                    boxstyle="round,pad=0.15",
-                    facecolor="white",
-                    edgecolor="none",
-                    alpha=0.75,
-                ),
+                path_effects=[patheffects.withStroke(linewidth=2.2, foreground="white")],
             )
 
         ax.set_title("Rede de Coocorrência por Trigramas", fontsize=12, pad=10)

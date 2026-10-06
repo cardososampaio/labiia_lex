@@ -122,6 +122,12 @@ class TestLDAAnalysis:
         assert heatmap_png.exists()
         assert dist_png.exists()
         assert timeline_png.exists()  # Porque mock tem 3 documentos com data
+        # Mapa de distância entre tópicos (LDAvis): PNG estático + dados interativos
+        assert (output_dir / "lda_intertopic_map.png").exists()
+        assert result.intertopic_json_path == output_dir / "lda_intertopic.json"
+        intertopic = json.loads(result.intertopic_json_path.read_text(encoding="utf-8"))
+        assert len(intertopic["topics"]) == 2
+        assert "Mapa de Distância entre Tópicos" in result.to_history_metadata()["graph_gallery"]
 
         # Validar soma ~1.0 no doc_topic
         with open(doc_topic_csv, encoding="utf-8") as f:

@@ -71,6 +71,10 @@
             <h2><span>🌳</span> CHD (Classificação Hierárquica Descendente)</h2>
             <p>Organiza o corpus em classes lexicais com vocabulários próximos entre si. É uma das leituras centrais do
                 projeto para identificar núcleos temáticos.</p>
+            <p>Cada classe recebe um <strong>tema sugerido</strong>, montado com os termos mais característicos, e
+                uma cor fixa: a classe 1 tem a mesma cor no dendrograma, no AFC e no explorador interativo. A paleta
+                foi escolhida para ter bom contraste sobre fundo branco. Em <strong>Explorar interativamente</strong>,
+                o mapa AFC usa as mesmas palavras e posições do gráfico estático, e os rótulos podem ser arrastados.</p>
             <div class="topico-didatico">
                 <h4>Leitura prática</h4>
                 <p>Cada classe reúne palavras que aparecem juntas com maior regularidade. O resultado ajuda a separar
@@ -121,6 +125,20 @@
                     <div class="glossary-term">Frases representativas</div>
                     <div class="glossary-definition">O LDA exporta trechos reais do corpus próximos de cada tópico.
                         Use essas frases para nomear tópicos com mais segurança.</div>
+                </div>
+                <div class="glossary-item" style="border-left: 3px solid var(--primary);">
+                    <div class="glossary-term">Mapa de distância entre tópicos</div>
+                    <div class="glossary-definition">Segue o método LDAvis (Sievert e Shirley, 2014). Cada tópico é
+                        um círculo; a área é a parcela dos tokens do corpus atribuída a ele, e a distância entre os
+                        círculos vem da diferença entre os vocabulários (distância de Jensen-Shannon projetada em 2D).
+                        Círculos sobrepostos indicam tópicos parecidos, que talvez possam ser unidos com um K menor.
+                        A versão estática traz os três termos de cada tópico; a interativa, aberta em
+                        <strong>Explorar interativamente</strong>, mostra os 30 termos mais relevantes do tópico
+                        escolhido e permite ajustar a relevância λ: perto de 1 aparecem os termos mais frequentes no
+                        tópico; perto de 0, os mais exclusivos dele. Valores em torno de 0,6 costumam ser os mais
+                        interpretáveis. Passar o mouse sobre um termo redimensiona os círculos conforme a
+                        distribuição dessa palavra entre os tópicos. O botão <strong>Rede tópico–termo</strong>
+                        abre a visualização em rede anterior.</div>
                 </div>
             </div>
             <div class="exemplo-pratico">

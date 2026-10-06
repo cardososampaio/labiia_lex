@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mapa de distância entre tópicos — LabiiaLex</title>
+<style>
+:root { --ink:#1A1A1A; --muted:#5F6368; --line:#D5D9DE; --bg:#FFFFFF; --panel:#F6F7F9;
+        --topic:#0E74B8; --topic-edge:#0B4F7D; --sel:#C0405C; --bar:#B8C4D0; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:14px "Segoe UI", Arial, sans-serif; }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+header h1 { font-size:16px; margin:0 12px 0 0; }
+header label { display:flex; align-items:center; gap:6px; color:var(--muted); }
+button, select { font:inherit; padding:4px 10px; border:1px solid #B9BFC6; border-radius:3px; background:#fff; color:var(--ink); cursor:pointer; }
+button:hover { background:#EEF1F4; }
+input[type=range] { width:180px; }
+#topic-select { max-width:280px; }
+html, body { overflow-x:hidden; }
+#lambda-value { min-width:34px; font-weight:600; color:var(--ink); }
+main { display:grid; grid-template-columns:minmax(360px, 1fr) minmax(380px, 1fr); gap:16px; padding:12px 16px; }
+section h2 { font-size:14px; margin:0 0 6px; }
+.hint { color:var(--muted); font-size:12px; margin:6px 0 0; line-height:1.45; }
+svg { width:100%; height:auto; display:block; background:#fff; }
+svg text { font-family:"Segoe UI", Arial, sans-serif; }
+.topic circle { fill:var(--topic); fill-opacity:.28; stroke:var(--topic-edge); stroke-width:1.2; cursor:pointer; transition:r .25s; }
+.topic.selected circle { fill:var(--sel); fill-opacity:.55; stroke:#7E1F36; }
+.topic.hover circle { fill-opacity:.45; }
+.topic:focus { outline:none; }
+.topic:focus-visible circle { stroke-width:3; }
+.topic text { font-size:14px; font-weight:700; fill:var(--ink); pointer-events:none; }
+.bar-row { cursor:default; }
+.bar-row:hover text.term { font-weight:700; }
+footer { padding:0 16px 14px; }
+@media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mapa de distância entre tópicos</h1>
+  <label>Tópico
+    <button id="prev" type="button" aria-label="Tópico anterior">‹</button>
+    <select id="topic-select"><option value="">Nenhum (visão geral)</option></select>
+    <button id="next" type="button" aria-label="Próximo tópico">›</button>
+  </label>
+  <button id="clear" type="button">Limpar</button>
+  <label title="1 = termos mais prováveis no tópico; 0 = termos mais exclusivos do tópico">Relevância λ
+    <input id="lambda" type="range" min="0" max="1" step="0.01">
+    <span id="lambda-value"></span>
+  </label>
+  <button id="save-png" type="button">Salvar imagem</button>
+  <button id="open-network" type="button" hidden>Rede tópico–termo</button>
+</header>
+<main>
+  <section aria-label="Mapa dos tópicos">
+    <h2>Distância entre tópicos (projeção 2D)</h2>
+    <svg id="map" viewBox="0 0 600 600" role="img" aria-label="Círculos dos tópicos"></svg>
+    <p class="hint">Cada círculo é um tópico; a área é proporcional à parcela dos tokens do corpus. Círculos próximos têm vocabulários parecidos (distância de Jensen-Shannon projetada por PCoA). Passe o mouse sobre um termo à direita para ver como ele se distribui entre os tópicos.</p>
+  </section>
+  <section aria-label="Termos">
+    <h2 id="bars-title"></h2>
+    <svg id="bars" viewBox="0 0 600 600" role="img" aria-label="Barras de termos"></svg>
+    <p class="hint" id="bars-hint"></p>
+  </section>
+</main>
+<footer><p class="hint">Método LDAvis (Sievert e Shirley, 2014). Relevância = λ·log P(termo|tópico) + (1−λ)·log[P(termo|tópico)/P(termo)]. Valores perto de 0,6 costumam dar os termos mais interpretáveis.</p></footer>
+<script>
+const DATA = __INTERTOPIC_JSON__;
+const CAN_OPEN_NETWORK = __CAN_OPEN_NETWORK__;
+(function () {
+  "use strict";
+  const NS = "http://www.w3.org/2000/svg";
+  const SIZE = 600, MARGIN = 24, TOP_N = 30;
+  const fmtPct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
+  const fmtNum = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
+  const fmtLam = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const byId = (id) => document.getElementById(id);
+  const el = (name, attrs, parent) => {
+    const node = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+    if (parent) parent.appendChild(node);
+    return node;
+  };
+  const topics = DATA.topics || [];
+  const terms = DATA.terms || [];
+  const state = { selected: null, hover: null, lambda: Number(DATA.lambda_default ?? 0.6) };
+
+  // ---------- mapa ----------
+  const map = byId("map");
+  const maxProp = Math.max(...topics.map((t) => t.proportion), 1e-9);
+  const maxR = SIZE * 0.11;
+  const baseRadius = (t) => Math.max(6, Math.sqrt(t.proportion / maxProp) * maxR);
+  const xs = topics.map((t) => t.x), ys = topics.map((t) => t.y);
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1e-9);
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+  const inner = SIZE - 2 * (MARGIN + maxR);
+  const px = (x) => SIZE / 2 + ((x - cx) / span) * inner;
+  const py = (y) => SIZE / 2 - ((y - cy) / span) * inner;
+  el("line", { x1: MARGIN, x2: SIZE - MARGIN, y1: py(0), y2: py(0), stroke: "#C8CCD0" }, map);
+  el("line", { y1: MARGIN, y2: SIZE - MARGIN, x1: px(0), x2: px(0), stroke: "#C8CCD0" }, map);
+  el("text", { x: SIZE - MARGIN, y: py(0) - 6, "text-anchor": "end", fill: "#5F6368", "font-size": 12 }, map).textContent = "CP1";
+  el("text", { x: px(0) + 6, y: MARGIN + 10, fill: "#5F6368", "font-size": 12 }, map).textContent = "CP2";
+  const legendValues = [0.02, 0.05, 0.10].filter((v) => v <= maxProp * 1.2);
+  const legendTop = MARGIN + 16 + 2 * Math.sqrt(Math.max(...legendValues, 0) / maxProp) * maxR;
+  const legend = el("g", { transform: `translate(${MARGIN},${legendTop})` }, map);
+  el("text", { x: 0, y: -legendTop + MARGIN + 2, fill: "#5F6368", "font-size": 11 }, legend).textContent = "Parcela dos tokens";
+  let lx = 0;
+  for (const v of legendValues) {
+    const r = Math.sqrt(v / maxProp) * maxR;
+    el("circle", { cx: lx + r, cy: -r, r, fill: "none", stroke: "#9AA0A6", "stroke-dasharray": "3 2" }, legend);
+    el("text", { x: lx + r, y: -2 * r - 4, "text-anchor": "middle", fill: "#5F6368", "font-size": 11 }, legend).textContent = fmtPct.format(v);
+    lx += 2 * r + 10;
+  }
+  const groups = topics.map((t, index) => {
+    const g = el("g", { class: "topic", tabindex: 0, role: "button", "aria-label": `Tópico ${t.id}` }, map);
+    const c = el("circle", { cx: px(t.x), cy: py(t.y), r: baseRadius(t) }, g);
+    el("text", { x: px(t.x), y: py(t.y), "text-anchor": "middle", "dominant-baseline": "central" }, g).textContent = String(t.id);
+    const title = el("title", {}, g);
+    title.textContent = `Tópico ${t.id} — ${t.label} (${fmtPct.format(t.proportion)} dos tokens)`;
+    g.addEventListener("mouseenter", () => { state.hover = index; render(); });
+    g.addEventListener("mouseleave", () => { state.hover = null; render(); });
+    g.addEventListener("click", () => select(state.selected === index ? null : index));
+    g.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(index); } });
+    return { g, c, t };
+  });
+
+  function resizeCircles(termIndex) {
+    for (const item of groups) {
+      let r = baseRadius(item.t);
+      if (termIndex != null) {
+        const term = terms[termIndex];
+        const share = term.freq > 0 ? term.by_topic[item.t.id - 1] / term.freq : 0;
+        r = Math.max(share > 0 ? 3 : 0, Math.sqrt(share) * maxR);
+      }
+      item.c.setAttribute("r", r);
+    }
+  }
+
+  // ---------- barras ----------
+  function relevantTerms(topicIndex) {
+    if (topicIndex == null) return (DATA.salient || []).slice(0, TOP_N).map((pos) => ({ pos, inTopic: null }));
+    const lam = state.lambda;
+    const scored = topics[topicIndex].terms.map(([pos, phi]) => {
+      const p = Math.max(terms[pos].p, 1e-12), f = Math.max(phi, 1e-12);
+      return { pos, score: lam * Math.log(f) + (1 - lam) * Math.log(f / p) };
+    });
+    scored.sort((a, b) => b.score - a.score || terms[a.pos].term.localeCompare(terms[b.pos].term, "pt-BR"));
+    return scored.slice(0, TOP_N).map((s) => ({ pos: s.pos, inTopic: terms[s.pos].by_topic[topicIndex] }));
+  }
+
+  const bars = byId("bars");
+  function renderBars(topicIndex) {
+    while (bars.firstChild) bars.removeChild(bars.firstChild);
+    const rows = relevantTerms(topicIndex);
+    const labelW = 150, rowH = 18, top = 24, right = 20;
+    const height = top + rows.length * rowH + 30;
+    bars.setAttribute("viewBox", `0 0 ${SIZE} ${height}`);
+    const maxFreq = Math.max(...rows.map((r) => terms[r.pos].freq), 1);
+    const scale = (SIZE - labelW - right) / maxFreq;
+    rows.forEach((row, i) => {
+      const term = terms[row.pos];
+      const y = top + i * rowH;
+      const g = el("g", { class: "bar-row" }, bars);
+      el("rect", { x: labelW, y: y + 2, width: Math.max(1, term.freq * scale), height: rowH - 5, fill: "#B8C4D0" }, g);
+      if (row.inTopic != null) {
+        el("rect", { x: labelW, y: y + 2, width: Math.max(1, row.inTopic * scale), height: rowH - 5, fill: "#C0405C" }, g);
+      }
+      const label = el("text", { class: "term", x: labelW - 6, y: y + rowH / 2 + 1, "text-anchor": "end", "dominant-baseline": "central", "font-size": 13, fill: "#1A1A1A" }, g);
+      label.textContent = term.term;
+      const tip = el("title", {}, g);
+      tip.textContent = row.inTopic != null
+        ? `${term.term}: ${fmtNum.format(row.inTopic)} de ${fmtNum.format(term.freq)} ocorrências estimadas neste tópico`
+        : `${term.term}: ${fmtNum.format(term.freq)} ocorrências no corpus`;
+      g.addEventListener("mouseenter", () => resizeCircles(row.pos));
+      g.addEventListener("mouseleave", () => resizeCircles(null));
+    });
+    const ly = top + rows.length * rowH + 14;
+    el("rect", { x: labelW, y: ly - 8, width: 12, height: 10, fill: "#B8C4D0" }, bars);
+    el("text", { x: labelW + 18, y: ly + 1, "font-size": 12, fill: "#5F6368" }, bars).textContent = "Frequência total no corpus";
+    if (topicIndex != null) {
+      el("rect", { x: labelW + 210, y: ly - 8, width: 12, height: 10, fill: "#C0405C" }, bars);
+      el("text", { x: labelW + 228, y: ly + 1, "font-size": 12, fill: "#5F6368" }, bars).textContent = "Frequência estimada no tópico";
+    }
+  }
+
+  // ---------- estado ----------
+  const select_ = byId("topic-select");
+  topics.forEach((t, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = `${t.id} — ${t.label}`; select_.appendChild(o); });
+  function select(index) { state.selected = index; select_.value = index == null ? "" : String(index); render(); }
+  function render() {
+    const active = state.hover != null ? state.hover : state.selected;
+    groups.forEach((item, i) => {
+      item.g.classList.toggle("selected", i === state.selected);
+      item.g.classList.toggle("hover", i === state.hover);
+    });
+    if (active == null) {
+      byId("bars-title").textContent = `Os ${TOP_N} termos mais salientes do corpus`;
+      byId("bars-hint").textContent = "Saliência = frequência do termo × quanto ele ajuda a distinguir os tópicos. Clique num círculo para ver os termos de um tópico.";
+    } else {
+      const t = topics[active];
+      byId("bars-title").textContent = `Tópico ${t.id} — ${fmtPct.format(t.proportion)} dos tokens · ${TOP_N} termos mais relevantes (λ = ${fmtLam.format(state.lambda)})`;
+      byId("bars-hint").textContent = `Rótulo: ${t.label}. Barra vermelha = ocorrências estimadas no tópico; cinza = total no corpus.`;
+    }
+    renderBars(active);
+  }
+  select_.addEventListener("change", () => select(select_.value === "" ? null : Number(select_.value)));
+  byId("prev").addEventListener("click", () => select(state.selected == null ? topics.length - 1 : (state.selected - 1 + topics.length) % topics.length));
+  byId("next").addEventListener("click", () => select(state.selected == null ? 0 : (state.selected + 1) % topics.length));
+  byId("clear").addEventListener("click", () => select(null));
+  const lambda = byId("lambda");
+  lambda.value = String(state.lambda);
+  byId("lambda-value").textContent = fmtLam.format(state.lambda);
+  lambda.addEventListener("input", () => { state.lambda = Number(lambda.value); byId("lambda-value").textContent = fmtLam.format(state.lambda); render(); });
+
+  // ---------- exportação ----------
+  const api = () => (window.pywebview && window.pywebview.api) || null;
+  function svgImage(svg) {
+    const clone = svg.cloneNode(true);
+    clone.setAttribute("xmlns", NS);
+    const style = document.createElementNS(NS, "style");
+    style.textContent = ".topic circle{fill:#0E74B8;fill-opacity:.28;stroke:#0B4F7D;stroke-width:1.2}.topic.selected circle{fill:#C0405C;fill-opacity:.55;stroke:#7E1F36}.topic text{font:700 14px Segoe UI,Arial,sans-serif;fill:#1A1A1A}text{font-family:Segoe UI,Arial,sans-serif}";
+    clone.insertBefore(style, clone.firstChild);
+    const vb = svg.viewBox.baseVal;
+    const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve({ img, w: vb.width, h: vb.height }); img.onerror = reject; img.src = url; });
+  }
+  byId("save-png").addEventListener("click", async () => {
+    try {
+      const [a, b] = await Promise.all([svgImage(map), svgImage(bars)]);
+      const scale = 2, gap = 30, title = 40;
+      const canvas = document.createElement("canvas");
+      canvas.width = (a.w + b.w + gap) * scale; canvas.height = (Math.max(a.h, b.h) + title) * scale;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(scale, scale); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#1A1A1A"; ctx.font = "600 16px Segoe UI, Arial"; ctx.fillText(byId("bars-title").textContent, 10, 24);
+      ctx.drawImage(a.img, 0, title, a.w, a.h); ctx.drawImage(b.img, a.w + gap, title, b.w, b.h);
+      const dataUrl = canvas.toDataURL("image/png");
+      if (api()) { await api().export_png(dataUrl); }
+      else { const link = document.createElement("a"); link.href = dataUrl; link.download = "mapa_topicos_lda.png"; link.click(); }
+    } catch (_) { alert("Não foi possível salvar a imagem."); }
+  });
+  const networkButton = byId("open-network");
+  if (CAN_OPEN_NETWORK) {
+    networkButton.hidden = false;
+    networkButton.addEventListener("click", () => { if (api()) api().open_network(); });
+  }
+  render();
+}());
+</script>
+</body>
+</html>
