@@ -157,7 +157,7 @@
                 corpus e registra essa condição no resumo da análise.</p>
             <p>A rede segue a análise de copalavras de Callon: a força de cada ligação é o índice de equivalência
                 (coocorrência ao quadrado dividida pelo produto das frequências dos dois termos), e as comunidades
-                são encontradas pelo algoritmo de Louvain. Cada tema recebe o nome dos seus termos mais conectados.</p>
+                são encontradas pelo algoritmo de Louvain.</p>
             <ul>
                 <li><strong>Centralidade:</strong> soma das ligações do tema com os demais temas; indica quanto ele
                     se conecta ao restante do corpus.</li>
@@ -166,6 +166,18 @@
                     especializados (coesos e isolados) e periféricos (pouco centrais e pouco coesos). Distinguir um
                     tema “emergente” de um “em declínio” exige comparar períodos do corpus.</li>
                 <li><strong>Tamanho da bolha:</strong> frequência total dos termos do tema.</li>
+                <li><strong>Eixos em posições:</strong> como no bibliometrix, o gráfico usa a posição de cada tema
+                    no ranking de centralidade e de densidade, e as linhas tracejadas ficam na média dessas posições.
+                    Assim as bolhas não se amontoam. Os valores brutos continuam na tabela do mapa estratégico.</li>
+                <li><strong>Nome do tema:</strong> as palavras que mais combinam frequência dentro do tema e
+                    importância na rede (PageRank). Escolha de 1 a 3 palavras na janela da análise.</li>
+                <li><strong>Frequência mínima do termo:</strong> em ocorrências por mil segmentos (padrão 5, com
+                    mínimo de 2 ocorrências). Termos abaixo dela saem do mapa, e temas sem nenhum termo restante
+                    são descartados.</li>
+                <li><strong>Documentos por tema:</strong> a tabela indica o tema que cada documento mais usa e a
+                    participação dele. Se o corpus tiver variáveis com categorias repetidas (por exemplo, colunas de
+                    uma planilha), outra tabela conta quantos documentos de cada categoria têm cada tema como
+                    principal.</li>
                 <li><strong>Frases representativas:</strong> trazem exemplos reais do corpus para apoiar a leitura de
                     cada comunidade.</li>
             </ul>

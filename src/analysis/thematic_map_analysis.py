@@ -25,7 +25,7 @@ from src.analysis.extractive_summary import (
 )
 from src.analysis.semantic_graph_exports import GraphEdge, GraphNode, write_edges_csv, write_nodes_csv
 from src.analysis.semantic_text_base import SemanticTextBundle
-from src.core.chart_theme import create_figure, draw_legend_panel, ggplot_hue, save_figure, style_axes
+from src.core.chart_theme import ggplot_hue, save_figure
 from src.core.corpus import Corpus
 from src.analysis.readable_network_plot import write_readable_network_plot
 
@@ -54,6 +54,14 @@ class ThematicMapParams(BaseSemanticParams):
     #
     # O valor efetivo e gravado nos metadados da analise para reprodutibilidade.
     resolution: float = 0.5
+    # Como no thematicMap do bibliometrix (Aria e Cuccurullo):
+    # - label_words: quantas palavras nomeiam cada tema (1 a 3);
+    # - label_alpha: peso da frequência relativa x PageRank na escolha delas;
+    # - min_theme_freq: frequência mínima (por mil segmentos) de um termo para
+    #   entrar no mapa; temas sem nenhum termo acima dela são descartados.
+    label_words: int = 2
+    label_alpha: float = 0.5
+    min_theme_freq: float = 5.0
 
     def __post_init__(self) -> None:
         self.min_freq = max(1, int(self.min_freq))
@@ -64,6 +72,9 @@ class ThematicMapParams(BaseSemanticParams):
         self.alpha = max(0.1, min(1.0, float(self.alpha)))
         self.use_lemmas = bool(self.use_lemmas)
         self.resolution = max(0.1, min(3.0, float(self.resolution)))
+        self.label_words = max(1, min(3, int(self.label_words)))
+        self.label_alpha = max(0.0, min(1.0, float(self.label_alpha)))
+        self.min_theme_freq = max(0.0, min(1000.0, float(self.min_theme_freq)))
 
 
 @dataclass(slots=True, kw_only=True)
@@ -76,6 +87,8 @@ class ThematicMapResult(BaseSemanticResult):
     strategic_map_csv_path: Path
     representative_sentences_csv_path: Path
     summary_json_path: Path
+    documents_csv_path: Optional[Path] = None
+    categories_csv_path: Optional[Path] = None
     n_nodes: int
     n_edges: int
     community_count: int
@@ -97,24 +110,29 @@ class ThematicMapResult(BaseSemanticResult):
                 self.edges_csv_path,
                 self.strategic_map_csv_path,
                 self.representative_sentences_csv_path,
-            ],
+            ] + [p for p in (self.documents_csv_path, self.categories_csv_path) if p is not None and p.exists()],
         )
 
     def to_history_metadata(self) -> Dict[str, object]:
         meta = BaseSemanticResult.to_history_metadata(self)
+        table_gallery = {
+            "Comunidades Temáticas": str(self.communities_csv_path),
+            "Nós": str(self.nodes_csv_path),
+            "Arestas": str(self.edges_csv_path),
+            "Mapa Estratégico": str(self.strategic_map_csv_path),
+            "Frases Representativas": str(self.representative_sentences_csv_path),
+        }
+        if self.documents_csv_path is not None and self.documents_csv_path.exists():
+            table_gallery["Documentos por Tema"] = str(self.documents_csv_path)
+        if self.categories_csv_path is not None and self.categories_csv_path.exists():
+            table_gallery["Temas por Categoria"] = str(self.categories_csv_path)
         meta.update(
             {
                 "graph_gallery": {
                     "Mapa Estratégico": str(self.strategic_map_image_path),
                     "Rede de Expressões": str(self.expression_network_image_path),
                 },
-                "table_gallery": {
-                    "Comunidades Temáticas": str(self.communities_csv_path),
-                    "Nós": str(self.nodes_csv_path),
-                    "Arestas": str(self.edges_csv_path),
-                    "Mapa Estratégico": str(self.strategic_map_csv_path),
-                    "Frases Representativas": str(self.representative_sentences_csv_path),
-                },
+                "table_gallery": table_gallery,
                 "n_nodes": self.n_nodes,
                 "n_edges": self.n_edges,
                 "community_count": self.community_count,
@@ -300,7 +318,25 @@ class ThematicMapAnalysis:
             for node in graph.nodes()
             if str(node) in matrix_bundle.word_to_idx
         }
-        community_rows = _community_rows(graph, communities, expressions, term_frequency)
+        n_segments = int(matrix_bundle.matrix.shape[0])
+        min_term_freq = max(2, int(params.min_theme_freq * n_segments // 1000))
+        communities_before_filter = len(communities)
+        communities, theme_graph = _filter_low_frequency_terms(graph, communities, term_frequency, min_term_freq)
+        if not communities:
+            raise SemanticAnalysisError(
+                "Nenhum tema atingiu a frequência mínima.",
+                f"Nenhum termo da rede aparece ao menos {min_term_freq} vezes "
+                f"({params.min_theme_freq:g} por mil segmentos).",
+                "Reduza a frequência mínima do tema.",
+            )
+        community_rows = _community_rows(
+            theme_graph,
+            communities,
+            expressions,
+            term_frequency,
+            label_words=params.label_words,
+            label_alpha=params.label_alpha,
+        )
         display_community_rows = _spread_strategic_display_coordinates(community_rows)
 
         nodes_csv = output_dir / "expression_nodes.csv"
@@ -308,6 +344,8 @@ class ThematicMapAnalysis:
         communities_csv = output_dir / "thematic_communities.csv"
         strategic_csv = output_dir / "strategic_map.csv"
         representative_csv = output_dir / "thematic_representative_sentences.csv"
+        documents_csv = output_dir / "thematic_documents.csv"
+        categories_csv = output_dir / "thematic_categories.csv"
         network_png = output_dir / "expression_network.png"
         strategic_png = output_dir / "strategic_map.png"
         summary_json = output_dir / "thematic_map_summary.json"
@@ -324,6 +362,13 @@ class ThematicMapAnalysis:
             per_target=3,
         )
         write_representative_sentences_csv(representative_csv, representative_sentences)
+        document_rows = _assign_documents_to_themes(bundle, communities, community_rows)
+        _write_rows_csv(documents_csv, document_rows)
+        category_rows = _themes_by_category(bundle, document_rows)
+        if category_rows:
+            _write_rows_csv(categories_csv, category_rows)
+        else:
+            categories_csv.unlink(missing_ok=True)
         community_legend = [
             {
                 "community_code": str(row.get("community_code", f"C{row.get('community_id', idx)}")),
@@ -346,6 +391,13 @@ class ThematicMapAnalysis:
             # deste valor, entao ele precisa acompanhar o resultado.
             "community_resolution": round(float(params.resolution), 4),
             "community_algorithm": "louvain",
+            "strategic_axes": "rankings (bibliometrix); valores brutos em centrality/density",
+            "label_words": int(params.label_words),
+            "label_alpha": float(params.label_alpha),
+            "min_theme_freq_per_thousand": float(params.min_theme_freq),
+            "min_term_frequency": int(min_term_freq),
+            "themes_removed_by_frequency": int(communities_before_filter - len(communities)),
+            "documents_assigned": sum(1 for row in document_rows if row.get("tema_principal")),
             "network_fallback": network_fallback,
             "raw_network_nodes": int(raw_graph.number_of_nodes()),
             "raw_network_edges": int(raw_graph.number_of_edges()),
@@ -372,6 +424,8 @@ class ThematicMapAnalysis:
             strategic_map_csv_path=strategic_csv,
             representative_sentences_csv_path=representative_csv,
             summary_json_path=summary_json,
+            documents_csv_path=documents_csv,
+            categories_csv_path=categories_csv if category_rows else None,
             n_nodes=graph.number_of_nodes(),
             n_edges=graph.number_of_edges(),
             community_count=len(community_rows),
@@ -497,11 +551,136 @@ def _rank_equivalence_pairs(
     return pairs[: max(0, int(top_n))]
 
 
+def _filter_low_frequency_terms(graph, communities, term_frequency, min_term_freq):
+    """Remove termos abaixo da frequência mínima e temas que ficam vazios.
+
+    Igual ao ``minfreq`` do bibliometrix: as métricas do tema passam a usar só
+    as ligações entre os termos mantidos.
+    """
+    kept = [
+        {node for node in community if int(term_frequency.get(str(node), 0)) >= int(min_term_freq)}
+        for community in communities
+    ]
+    kept = [community for community in kept if community]
+    nodes = set().union(*kept) if kept else set()
+    return kept, graph.subgraph(nodes).copy()
+
+
+def _rank(values: Sequence[float]) -> List[float]:
+    """Posição média (1 = menor), como ``rank()`` do R com empates."""
+    order = sorted(range(len(values)), key=lambda i: values[i])
+    ranks = [0.0] * len(values)
+    start = 0
+    while start < len(order):
+        end = start
+        while end + 1 < len(order) and values[order[end + 1]] == values[order[start]]:
+            end += 1
+        for k in range(start, end + 1):
+            ranks[order[k]] = (start + end) / 2.0 + 1.0
+        start = end + 1
+    return ranks
+
+
+def _assign_documents_to_themes(bundle, communities, rows) -> List[Dict[str, Any]]:
+    """Atribui cada documento ao tema cujos termos ele mais usa."""
+    dtm = bundle.doc_term_matrix
+    if dtm is None:
+        return []
+    matrix = dtm.matrix.tocsc()
+    theme_counts = []
+    for community in communities:
+        cols = [dtm.word_to_idx[str(t)] for t in community if str(t) in dtm.word_to_idx]
+        if cols:
+            theme_counts.append(np.asarray(matrix[:, cols].sum(axis=1)).ravel())
+        else:
+            theme_counts.append(np.zeros(matrix.shape[0]))
+    counts = np.vstack(theme_counts).T if theme_counts else np.zeros((matrix.shape[0], 0))
+    labels = {int(doc.doc_id): _document_name(doc) for doc in bundle.documents}
+    out: List[Dict[str, Any]] = []
+    for r, doc_id in enumerate(dtm.row_ids):
+        row = counts[r]
+        total = float(row.sum())
+        record: Dict[str, Any] = {"doc_id": int(doc_id), "documento": labels.get(int(doc_id), f"Doc_{doc_id}")}
+        if total > 0:
+            best = int(np.argmax(row))
+            record.update({
+                "tema_principal": rows[best]["community_code"],
+                "rotulo_tema": rows[best]["label"],
+                "participacao": round(float(row[best]) / total, 4),
+            })
+        else:
+            record.update({"tema_principal": "", "rotulo_tema": "", "participacao": 0.0})
+        for idx, theme in enumerate(rows):
+            record[f"ocorrencias_{theme['community_code']}"] = int(row[idx]) if idx < len(row) else 0
+        out.append(record)
+    return out
+
+
+_CATEGORY_SKIP = {"title", "name", "label", "date"}
+
+
+def _document_name(doc) -> str:
+    """Rótulo legível: título, ou a primeira variável do documento (*var_valor)."""
+    label = str(getattr(doc, "label", "") or "")
+    if label and not label.startswith("Doc_"):
+        return label
+    for key, value in (getattr(doc, "metadata", None) or {}).items():
+        if str(key).lower() in _CATEGORY_SKIP or value in (None, "", []):
+            continue
+        first = value[0] if isinstance(value, list) else value
+        return f"{key}_{first}"
+    return label or f"Doc_{getattr(doc, 'doc_id', '')}"
+
+
+def _themes_by_category(bundle, document_rows) -> List[Dict[str, Any]]:
+    """Documentos por tema principal em cada categoria (variáveis *var_valor)."""
+    primary = {row["doc_id"]: (row["tema_principal"], row["rotulo_tema"]) for row in document_rows if row.get("tema_principal")}
+    counts: Dict[tuple, int] = {}
+    totals: Dict[tuple, int] = {}
+    for doc in bundle.documents:
+        theme = primary.get(int(doc.doc_id))
+        if theme is None:
+            continue
+        for key, value in (doc.metadata or {}).items():
+            if str(key).lower() in _CATEGORY_SKIP:
+                continue
+            for item in (value if isinstance(value, list) else [value]):
+                if item in (None, ""):
+                    continue
+                cat = (str(key), str(item))
+                totals[cat] = totals.get(cat, 0) + 1
+                counts[cat + theme] = counts.get(cat + theme, 0) + 1
+    # Variáveis que só identificam documentos (um valor por documento) não
+    # formam categorias comparáveis.
+    distinct: Dict[str, set] = {}
+    for var, val in totals:
+        distinct.setdefault(var, set()).add(val)
+    n_docs = len(primary)
+    identifiers = {var for var, vals in distinct.items() if n_docs > 1 and len(vals) >= n_docs}
+    rows = [
+        {
+            "variavel": var,
+            "categoria": val,
+            "tema": code,
+            "rotulo_tema": label,
+            "documentos": n,
+            "percentual_da_categoria": round(100.0 * n / totals[(var, val)], 1),
+        }
+        for (var, val, code, label), n in counts.items()
+        if var not in identifiers
+    ]
+    rows.sort(key=lambda r: (r["variavel"], r["categoria"], -r["documentos"], r["tema"]))
+    return rows
+
+
 def _community_rows(
     graph,
     communities: Sequence[set],
     expressions: set[str],
     term_frequency: Optional[Dict[str, int]] = None,
+    *,
+    label_words: int = 3,
+    label_alpha: float = 0.5,
 ) -> List[Dict[str, Any]]:
     """Centralidade e densidade de Callon por comunidade (diagrama estratégico).
 
@@ -510,10 +689,17 @@ def _community_rows(
     - Densidade: soma dos pesos internos dividida pelo número de termos
       (coesão interna), × 100. Dividir pelo total de pares possíveis, como
       antes, favorecia sistematicamente comunidades pequenas.
-    Rótulo e termos principais seguem a força interna de cada termo, e não
-    a ordem alfabética.
+    Rótulo: como no bibliometrix, os termos com maior
+    ``alpha * frequência relativa no tema + (1 - alpha) * PageRank``.
+    O gráfico usa as posições (rankings) de centralidade e densidade.
     """
+    import networkx as nx
+
     term_frequency = term_frequency or {}
+    try:
+        pagerank = nx.pagerank(graph, weight="weight") if graph.number_of_edges() else {}
+    except Exception:  # pragma: no cover - convergência rara
+        pagerank = {}
     raw_rows: List[Dict[str, Any]] = []
     for idx, community in enumerate(communities):
         nodes = [str(node) for node in community]
@@ -530,7 +716,16 @@ def _community_rows(
         density = float(nx_density(subgraph, internal_weight))
         centrality = float(external_weight * 10.0)
         expressions_in = [node for node in ranked if node in expressions]
-        label_terms = (expressions_in + [node for node in ranked if node not in expressions])[:3]
+        theme_freq = float(sum(term_frequency.get(node, 0) for node in nodes)) or 1.0
+        scored = sorted(
+            nodes,
+            key=lambda node: (
+                -(label_alpha * term_frequency.get(node, 0) / theme_freq
+                  + (1.0 - label_alpha) * float(pagerank.get(node, 0.0))),
+                node,
+            ),
+        )
+        label_terms = scored[: max(1, int(label_words))]
         raw_rows.append(
             {
                 "community_id": int(idx),
@@ -544,10 +739,15 @@ def _community_rows(
                 "top_terms": ", ".join(ranked[:12]),
             }
         )
-    central_median = float(np.median([row["centrality"] for row in raw_rows])) if raw_rows else 0.0
-    density_median = float(np.median([row["density"] for row in raw_rows])) if raw_rows else 0.0
-    for row in raw_rows:
-        row["quadrant"] = _quadrant(row["centrality"], row["density"], central_median, density_median)
+    rc = _rank([row["centrality"] for row in raw_rows])
+    rd = _rank([row["density"] for row in raw_rows])
+    mean_c = float(np.mean(rc)) if rc else 0.0
+    mean_d = float(np.mean(rd)) if rd else 0.0
+    for row, c_rank, d_rank in zip(raw_rows, rc, rd):
+        row["rank_centrality"] = c_rank
+        row["rank_density"] = d_rank
+        # Quadrantes pelas posições, com as linhas na média (bibliometrix).
+        row["quadrant"] = _quadrant(c_rank, d_rank, mean_c, mean_d)
     return raw_rows
 
 
@@ -608,19 +808,16 @@ def _spread_strategic_display_coordinates(rows: Sequence[Dict[str, Any]]) -> Lis
     if not spread_rows:
         return spread_rows
 
-    xs = np.asarray([float(row.get("centrality", 0.0) or 0.0) for row in spread_rows], dtype=float)
-    ys = np.asarray([float(row.get("density", 0.0) or 0.0) for row in spread_rows], dtype=float)
+    xs = np.asarray([float(row.get("rank_centrality", row.get("centrality", 0.0)) or 0.0) for row in spread_rows], dtype=float)
+    ys = np.asarray([float(row.get("rank_density", row.get("density", 0.0)) or 0.0) for row in spread_rows], dtype=float)
     x_min, x_max = float(np.min(xs)), float(np.max(xs))
     y_min, y_max = float(np.min(ys)), float(np.max(ys))
     x_span = max(x_max - x_min, 0.02)
     y_span = max(y_max - y_min, 0.02)
 
     norm_positions: List[list[float]] = [
-        [
-            (float(row.get("centrality", 0.0) or 0.0) - x_min) / x_span,
-            (float(row.get("density", 0.0) or 0.0) - y_min) / y_span,
-        ]
-        for row in spread_rows
+        [(float(x) - x_min) / x_span, (float(y) - y_min) / y_span]
+        for x, y in zip(xs, ys)
     ]
 
     # Minimum normalized distance between bubble centers in display space.
@@ -680,86 +877,54 @@ def _spread_strategic_display_coordinates(rows: Sequence[Dict[str, Any]]) -> Lis
 
 
 def _write_strategic_plot(rows: Sequence[Dict[str, Any]], path: Path) -> None:
-    legend_entries = [
-        (
-            str(row.get("community_code", f"C{row.get('community_id', idx)}")),
-            str(row.get("label") or row.get("top_terms") or "Comunidade"),
-        )
-        for idx, row in enumerate(rows)
-    ]
-    fig, ax, ax_leg = create_figure(
-        width=9.2,
-        height=7.2,
-        with_legend_panel=bool(legend_entries),
-        legend_entries=legend_entries,
-    )
-    centrality = [float(row["centrality"]) for row in rows]
-    density = [float(row["density"]) for row in rows]
-    # Área da bolha proporcional à frequência total dos termos do tema.
+    """Diagrama estratégico no estilo do bibliometrix.
+
+    Eixos = posições (rankings) de centralidade e densidade, linhas tracejadas
+    na média das posições, rótulos do tema dentro das bolhas e área da bolha
+    proporcional à frequência dos termos. Os valores brutos ficam nos CSVs.
+    """
+    from matplotlib import patheffects
+
+    fig, ax = plt.subplots(figsize=(10.0, 7.4))
+    fig.patch.set_facecolor("white")
+    ax.set_facecolor("white")
+    if not rows:
+        save_figure(fig, path)
+        return
+    xs = [float(row.get("display_centrality", row.get("rank_centrality", 0.0))) for row in rows]
+    ys = [float(row.get("display_density", row.get("rank_density", 0.0))) for row in rows]
+    rc = [float(row.get("rank_centrality", 0.0)) for row in rows]
+    rd = [float(row.get("rank_density", 0.0)) for row in rows]
+    mean_c, mean_d = float(np.mean(rc)), float(np.mean(rd))
     freqs = [float(row.get("frequency", 0) or 0) for row in rows]
     f_max = max(freqs) if freqs and max(freqs) > 0 else 1.0
-    sizes = [250 + 2600 * (f / f_max) if f > 0 else 180 + 35 * int(row["n_nodes"]) for f, row in zip(freqs, rows)]
+    sizes = [400 + 5200 * (f / f_max) for f in freqs]
     colors = ggplot_hue(max(1, len(rows)))
-    c_med = float(np.median(centrality)) if centrality else 0.0
-    d_med = float(np.median(density)) if density else 0.0
-    ax.axvline(c_med, color="#666666", linestyle="--", linewidth=1.0)
-    ax.axhline(d_med, color="#666666", linestyle="--", linewidth=1.0)
+    ax.axvline(mean_c, color="#333333", linestyle="--", linewidth=1.2, zorder=1)
+    ax.axhline(mean_d, color="#333333", linestyle="--", linewidth=1.2, zorder=1)
+    order = sorted(range(len(rows)), key=lambda i: -sizes[i])  # bolhas grandes atrás
+    for idx in order:
+        ax.scatter(xs[idx], ys[idx], s=sizes[idx], color=colors[idx], alpha=0.42,
+                   edgecolors=colors[idx], linewidths=1.0, zorder=2)
+    halo = [patheffects.withStroke(linewidth=2.6, foreground="white")]
     for idx, row in enumerate(rows):
-        raw_x = float(row["centrality"])
-        raw_y = float(row["density"])
-        display_x = float(row.get("display_centrality", raw_x))
-        display_y = float(row.get("display_density", raw_y))
-
-        if abs(display_x - raw_x) > 1e-12 or abs(display_y - raw_y) > 1e-12:
-            ax.plot(
-                [raw_x, display_x],
-                [raw_y, display_y],
-                color="#8A8A8A",
-                linewidth=0.55,
-                alpha=0.55,
-                zorder=1,
-            )
-
-        ax.scatter(
-            display_x,
-            display_y,
-            s=sizes[idx],
-            color=colors[idx],
-            alpha=0.75,
-            edgecolors="#FFFFFF",
-            linewidths=0.8,
-            zorder=2,
-        )
-        code = str(row.get("community_code", f"C{row['community_id']}"))
-        ax.text(
-            display_x,
-            display_y,
-            code,
-            ha="center",
-            va="center",
-            fontsize=9,
-            fontweight="bold",
-            zorder=3,
-        )
-    ax.set_xlabel("Centralidade (ligação com os demais temas)")
-    ax.set_ylabel("Densidade (coesão interna)")
-    ax.set_title("Mapa Estratégico de Temas")
-    ax.text(0.98, 0.98, "Temas motores", transform=ax.transAxes, ha="right", va="top", fontsize=9)
-    ax.text(0.02, 0.98, "Temas especializados", transform=ax.transAxes, ha="left", va="top", fontsize=9)
-    ax.text(0.98, 0.02, "Temas básicos", transform=ax.transAxes, ha="right", va="bottom", fontsize=9)
-    ax.text(0.02, 0.02, "Temas periféricos", transform=ax.transAxes, ha="left", va="bottom", fontsize=9)
-
-    plot_x_values = [float(row.get("display_centrality", row["centrality"])) for row in rows] + centrality
-    plot_y_values = [float(row.get("display_density", row["density"])) for row in rows] + density
-    if plot_x_values and plot_y_values:
-        x_min, x_max = min(plot_x_values), max(plot_x_values)
-        y_min, y_max = min(plot_y_values), max(plot_y_values)
-        x_pad = max((x_max - x_min) * 0.10, 0.002)
-        y_pad = max((y_max - y_min) * 0.10, 0.15)
-        ax.set_xlim(x_min - x_pad, x_max + x_pad)
-        ax.set_ylim(y_min - y_pad, y_max + y_pad)
-
-    style_axes(ax, grid_axis="both", spines=("bottom", "left"))
-    if ax_leg is not None:
-        draw_legend_panel(ax_leg, legend_entries, colors, title="Comunidades")
+        label = str(row.get("label") or row.get("community_code") or "").replace(" / ", "\n")
+        ax.text(xs[idx], ys[idx], label, ha="center", va="center", fontsize=10.5,
+                color="#1A1A1A", zorder=3, linespacing=1.05, path_effects=halo)
+    n = len(rows)
+    pad = 0.6 + 0.04 * n
+    ax.set_xlim(min(xs + [1.0]) - pad, max(xs + [float(n)]) + pad)
+    ax.set_ylim(min(ys + [1.0]) - pad, max(ys + [float(n)]) + pad)
+    corner = dict(transform=ax.transAxes, fontsize=10, color="#8A8F98")
+    ax.text(0.99, 0.99, "Temas motores", ha="right", va="top", **corner)
+    ax.text(0.01, 0.99, "Temas especializados", ha="left", va="top", **corner)
+    ax.text(0.99, 0.01, "Temas básicos", ha="right", va="bottom", **corner)
+    ax.text(0.01, 0.01, "Temas periféricos", ha="left", va="bottom", **corner)
+    ax.set_xlabel("Grau de relevância (posição na centralidade)", fontsize=11)
+    ax.set_ylabel("Grau de desenvolvimento (posição na densidade)", fontsize=11)
+    ax.set_title("Mapa Estratégico de Temas", fontsize=14, fontweight="bold", loc="left")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for spine in ax.spines.values():
+        spine.set_color("#C8CCD0")
     save_figure(fig, path)

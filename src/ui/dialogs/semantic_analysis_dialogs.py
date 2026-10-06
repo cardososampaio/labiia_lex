@@ -395,7 +395,7 @@ class ThematicMapDialog(BaseAnalysisDialog):
             parent,
             "Mapa Temático Estratégico",
             width=430,
-            height=390,
+            height=470,
             initial_params=initial_params,
         )
 
@@ -474,6 +474,22 @@ class ThematicMapDialog(BaseAnalysisDialog):
             anchor="w",
         ).pack(fill="x", padx=(0, 0), pady=(0, 6))
 
+        label_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
+        label_frame.pack(fill="x", pady=5)
+        ctk.CTkLabel(label_frame, text="Palavras no rótulo do tema (1–3):", font=FONTS['body']).pack(side="left")
+        self.label_words_var = ctk.IntVar(value=self._initial_int("label_words", 2, minimum=1))
+        ctk.CTkEntry(label_frame, textvariable=self.label_words_var, width=60).pack(side="right")
+
+        theme_freq_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
+        theme_freq_frame.pack(fill="x", pady=5)
+        ctk.CTkLabel(
+            theme_freq_frame, text="Frequência mínima do termo (por mil segmentos):", font=FONTS['body']
+        ).pack(side="left")
+        self.min_theme_freq_var = ctk.DoubleVar(
+            value=self._initial_float("min_theme_freq", 5.0, minimum=0.0, maximum=1000.0)
+        )
+        ctk.CTkEntry(theme_freq_frame, textvariable=self.min_theme_freq_var, width=60).pack(side="right")
+
         lemmas_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
         lemmas_frame.pack(fill="x", pady=5)
         self.use_lemmas_var = ctk.BooleanVar(value=self._initial_bool("use_lemmas", True))
@@ -483,6 +499,8 @@ class ThematicMapDialog(BaseAnalysisDialog):
     def _build_result(self) -> Dict[str, Any]:
         return {
             "analysis_type": self.ANALYSIS_TYPE,
+            "label_words": max(1, min(3, int(self.label_words_var.get()))),
+            "min_theme_freq": max(0.0, float(self.min_theme_freq_var.get())),
             "min_freq": self.min_freq_var.get(),
             "min_cooc": self.min_cooc_var.get(),
             "top_edges": self.top_edges_var.get(),
