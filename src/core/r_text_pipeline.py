@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import json
 import hashlib
+import threading
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from .r_executor import RExecutionError, RExecutor, RNotFoundError, RTimeoutError
+from .r_executor import (
+    RExecutionCancelledError,
+    RExecutionError,
+    RExecutor,
+    RNotFoundError,
+    RTimeoutError,
+)
 from ..utils.logger import get_logger
 from ..utils.paths import PathManager
 
@@ -27,6 +34,10 @@ class RTextPipelineResult:
 
 class RTextPipelineError(RuntimeError):
     """Friendly error for preprocessing failures in R pipeline."""
+
+
+class RTextPipelineCancelledError(RTextPipelineError):
+    """Raised when a caller cancels text preprocessing."""
 
 
 class RTextPipeline:
@@ -96,6 +107,8 @@ class RTextPipeline:
         min_is_norm: float = 0.35,
         aggressive_noise_filter: bool = True,
         language: str = "pt",
+        timeout: Optional[int] = 240,
+        cancel_event: Optional[threading.Event] = None,
     ) -> RTextPipelineResult:
         """Execute preprocessing in R and return normalized output payload."""
         self._ensure_packages()
@@ -125,7 +138,14 @@ class RTextPipeline:
             input_path = workdir / "input.json"
             output_path = workdir / "output.json"
             input_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-            self._run_script(script_path=script_path, input_path=input_path, output_path=output_path, workdir=workdir)
+            self._run_script(
+                script_path=script_path,
+                input_path=input_path,
+                output_path=output_path,
+                workdir=workdir,
+                timeout=timeout,
+                cancel_event=cancel_event,
+            )
 
             if not output_path.exists():
                 raise RTextPipelineError("Pipeline R nao gerou arquivo de saida JSON.")
@@ -144,14 +164,26 @@ class RTextPipeline:
                 warnings=[str(item) for item in list(data.get("warnings", []) or [])],
             )
 
-    def _run_script(self, *, script_path: Path, input_path: Path, output_path: Path, workdir: Path) -> None:
+    def _run_script(
+        self,
+        *,
+        script_path: Path,
+        input_path: Path,
+        output_path: Path,
+        workdir: Path,
+        timeout: Optional[int] = 240,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> None:
         args = [str(input_path), str(output_path)]
         try:
             self.r_executor.execute_with_args(
                 script_path=str(script_path),
                 args=args,
                 working_dir=str(workdir),
-                timeout=240,
+                timeout=timeout,
+                cancel_event=cancel_event,
             )
+        except RExecutionCancelledError as exc:
+            raise RTextPipelineCancelledError(str(exc)) from exc
         except (RNotFoundError, RExecutionError, RTimeoutError) as exc:
             raise RTextPipelineError(str(exc)) from exc

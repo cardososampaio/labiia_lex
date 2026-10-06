@@ -6,6 +6,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence
@@ -45,6 +47,10 @@ class RTimeoutError(TimeoutError):
     """
     Raised when R execution exceeds the timeout.
     """
+
+
+class RExecutionCancelledError(RuntimeError):
+    """Raised when the caller cancels a running R process."""
 
 
 ProgressCallback = Callable[[int], None]
@@ -347,6 +353,7 @@ class RExecutor:
         args: Optional[Sequence[str]] = None,
         working_dir: Optional[str] = None,
         timeout: Optional[int] = None,
+        cancel_event: Optional[threading.Event] = None,
     ) -> ExecutionResult:
         """Run Rscript and return the raw result without exit-code policy.
 
@@ -376,12 +383,35 @@ class RExecutor:
                 self._build_r_exec_error_message(str(script_path), str(exc))
             ) from exc
 
-        try:
-            stdout, stderr = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired as exc:
-            process.kill()
-            stdout, stderr = process.communicate()
-            raise RTimeoutError(self._build_r_timeout_message(timeout)) from exc
+        if cancel_event is None:
+            try:
+                stdout, stderr = process.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired as exc:
+                process.kill()
+                process.communicate()
+                raise RTimeoutError(self._build_r_timeout_message(timeout)) from exc
+        else:
+            deadline = time.monotonic() + timeout if timeout is not None else None
+            while True:
+                if cancel_event.is_set():
+                    process.kill()
+                    process.communicate()
+                    raise RExecutionCancelledError("Execução do R cancelada pelo usuário.")
+
+                wait_seconds = 0.25
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        process.kill()
+                        process.communicate()
+                        raise RTimeoutError(self._build_r_timeout_message(timeout))
+                    wait_seconds = min(wait_seconds, remaining)
+
+                try:
+                    stdout, stderr = process.communicate(timeout=wait_seconds)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
 
         return ExecutionResult(stdout=stdout, stderr=stderr, return_code=process.returncode)
 
@@ -393,6 +423,7 @@ class RExecutor:
         timeout: Optional[int] = None,
         on_progress: Optional[ProgressCallback] = None,
         *,
+        cancel_event: Optional[threading.Event] = None,
         expected_artifact: Optional[Callable[[], bool]] = None,
         success_sentinel: Optional[str] = None,
         accept_anomalous_exit: bool = True,
@@ -423,6 +454,7 @@ class RExecutor:
             args=args,
             working_dir=working_dir,
             timeout=timeout,
+            cancel_event=cancel_event,
         )
         self._enforce_exit_policy(
             result,

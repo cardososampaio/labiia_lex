@@ -6,7 +6,7 @@ Usa os scripts R: simi.R, simied.R, Rgraph.R (via gerador de scripts).
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Any
 
@@ -140,6 +140,7 @@ class SimilarityResult:
     render_metrics: Optional[Dict[str, Any]] = None
     manifest_path: Optional[Path] = None
     warnings: Optional[List[str]] = None
+    graph_data: Optional[Any] = field(default=None, repr=False, compare=False)
 
 
 class SimilarityAnalysisError(Exception):
@@ -462,6 +463,7 @@ class SimilarityAnalysis:
             render_metrics=getattr(result, "render_metrics", None),
             manifest_path=getattr(result, "manifest_path", None),
             warnings=getattr(result, "warnings", None),
+            graph_data=getattr(result, "graph_data", None),
         )
 
     def get_available_coefficients(self) -> Dict[int, str]:

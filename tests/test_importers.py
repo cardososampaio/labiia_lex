@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from pathlib import Path
 
@@ -111,6 +112,30 @@ class TestTXTImporter(unittest.TestCase):
         finally:
             Path(temp_path).unlink()
     
+    def test_unicode_text_overrides_incorrect_macroman_guess(self) -> None:
+        text = "Coletânea reúne resoluções instituições inteligência ação açúcar."
+        for encoding in ("utf-8", "utf-8-sig", "utf-16", "utf-32"):
+            with self.subTest(encoding=encoding), tempfile.TemporaryDirectory() as folder:
+                source = Path(folder) / "sample.md"
+                source.write_bytes(text.encode(encoding))
+                with patch(
+                    "src.importers.base_importer.chardet.detect",
+                    return_value={"encoding": "MacRoman", "confidence": 0.7},
+                ):
+                    result = self.importer.extract(str(source))
+                self.assertEqual(result.text, text)
+
+    def test_utf8_sample_can_end_inside_an_accented_character(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "sample.txt"
+            source.write_text("ação", encoding="utf-8")
+            with patch(
+                "src.importers.base_importer.chardet.detect",
+                return_value={"encoding": "MacRoman", "confidence": 0.7},
+            ):
+                encoding = self.importer.detect_encoding(str(source), sample_size=2)
+            self.assertEqual(encoding, "utf-8")
+
     def test_file_not_found(self) -> None:
         """Testa erro para arquivo inexistente."""
         with self.assertRaises(ImporterError) as ctx:
@@ -739,31 +764,6 @@ class TestXLSXImporter(unittest.TestCase):
         finally:
             Path(temp_path).unlink()
 
-    def test_extract_csv_without_header_keeps_first_row_as_document(self) -> None:
-        """CSV sem cabecalho nao deve perder a primeira linha de dados."""
-        from src.importers.xlsx_importer import XLSXImporter
-        importer = XLSXImporter()
-
-        with tempfile.NamedTemporaryFile(
-            mode='w', suffix='.csv', delete=False, encoding='utf-8'
-        ) as f:
-            f.write("Primeiro depoimento livre,grupo_a\n")
-            f.write("Segundo depoimento livre,grupo_b\n")
-            temp_path = f.name
-
-        try:
-            result = importer.extract(temp_path)
-            iramuteq_text = result.metadata.get("iramuteq_text", "")
-
-            self.assertEqual(iramuteq_text.count("**** "), 2)
-            self.assertIn("Primeiro depoimento livre", iramuteq_text)
-            self.assertIn("Segundo depoimento livre", iramuteq_text)
-        finally:
-            Path(temp_path).unlink()
-
-    def test_extract_csv_ignores_id_like_column_as_variable(self) -> None:
-        """Coluna identificadora de alta cardinalidade nao vira variavel lexical."""
-        from src.importers.xlsx_importer import XLSXImporter
     def test_extract_csv_multiple_text_columns_become_separate_cases(self) -> None:
         """Cada coluna de texto vira um caso; o titulo da coluna vira *coluna_."""
         from src.importers.xlsx_importer import XLSXImporter
@@ -816,6 +816,31 @@ class TestXLSXImporter(unittest.TestCase):
         finally:
             Path(temp_path).unlink()
 
+    def test_extract_csv_without_header_keeps_first_row_as_document(self) -> None:
+        """CSV sem cabecalho nao deve perder a primeira linha de dados."""
+        from src.importers.xlsx_importer import XLSXImporter
+        importer = XLSXImporter()
+
+        with tempfile.NamedTemporaryFile(
+            mode='w', suffix='.csv', delete=False, encoding='utf-8'
+        ) as f:
+            f.write("Primeiro depoimento livre,grupo_a\n")
+            f.write("Segundo depoimento livre,grupo_b\n")
+            temp_path = f.name
+
+        try:
+            result = importer.extract(temp_path)
+            iramuteq_text = result.metadata.get("iramuteq_text", "")
+
+            self.assertEqual(iramuteq_text.count("**** "), 2)
+            self.assertIn("Primeiro depoimento livre", iramuteq_text)
+            self.assertIn("Segundo depoimento livre", iramuteq_text)
+        finally:
+            Path(temp_path).unlink()
+
+    def test_extract_csv_ignores_id_like_column_as_variable(self) -> None:
+        """Coluna identificadora de alta cardinalidade nao vira variavel lexical."""
+        from src.importers.xlsx_importer import XLSXImporter
         importer = XLSXImporter()
 
         with tempfile.NamedTemporaryFile(

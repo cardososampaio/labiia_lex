@@ -7657,6 +7657,11 @@ Dúvidas? Consulte a documentação.
         except Exception:
             log.exception("Falha ao preparar pacote do explorador interativo (%s).", analysis_type)
             return None
+        finally:
+            # The bundle contains the graph already; release the in-memory
+            # NetworkX graph retained only for this compatibility adapter.
+            if hasattr(result, "graph_data"):
+                result.graph_data = None
 
     def _open_interactive_explorer(self, bundle_dir: str) -> None:
         bundle = Path(bundle_dir).resolve()
@@ -7718,6 +7723,16 @@ Dúvidas? Consulte a documentação.
         log.error("Explorador interativo encerrou na inicialização (%s): %s", code, details)
         self._interactive_explorer_process = None
         self._interactive_explorer_bundle = None
+        if "No module named 'webview'" in details or 'No module named "webview"' in details:
+            requirements_file = Path(__file__).resolve().parents[2] / "requirements_interactive.txt"
+            command = f'& "{sys.executable}" -m pip install -r "{requirements_file}"'
+            show_error(
+                self,
+                what="O explorador interativo não iniciou.",
+                why="O pacote Python pywebview não está instalado neste ambiente do LabiiaLex.",
+                how=f"Execute no PowerShell: {command}",
+            )
+            return
         show_error(self, what="O explorador interativo não iniciou.",
                    why=details or f"O componente encerrou com código {code}.",
                    how="Verifique a instalação do WebView2 e tente novamente.")

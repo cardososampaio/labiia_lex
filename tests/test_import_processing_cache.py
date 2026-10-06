@@ -3,6 +3,31 @@ from __future__ import annotations
 from pathlib import Path
 
 
+def test_cache_rejects_extraction_and_preparation_from_before_unicode_fix(tmp_path, monkeypatch):
+    from src.core.import_processing_cache import ImportProcessingCache
+
+    source = tmp_path / "sample.txt"
+    source.write_text("Coletânea", encoding="utf-8")
+    cache = ImportProcessingCache(cache_dir=tmp_path / "cache")
+    keys = {}
+    with monkeypatch.context() as legacy:
+        legacy.setattr(ImportProcessingCache, "SCHEMA_VERSION", 2)
+        for stage in ("extraction", "preparation"):
+            keys[stage] = cache.build_key(
+                source_paths=[source], mode="traditional", options={},
+                stopwords=[], pipeline_hash="same-script", stage=stage,
+            )
+            cache.put(keys[stage], {"extracted_text": "Colet√¢nea"})
+
+    for stage, old_key in keys.items():
+        new_key = cache.build_key(
+            source_paths=[source], mode="traditional", options={},
+            stopwords=[], pipeline_hash="same-script", stage=stage,
+        )
+        assert new_key != old_key
+        assert cache.get(old_key) is None
+
+
 def test_import_processing_cache_reuses_entry_for_same_file_options(tmp_path, monkeypatch):
     from src.core.import_processing_cache import ImportProcessingCache
 

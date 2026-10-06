@@ -281,3 +281,17 @@ def test_profile_afc_exports_labeled_and_hidden_terms(tmp_path):
     assert layout_payload["term_points_drawn"] is False
     assert layout_payload["visible_label_count"] == len(labeled_rows)
     assert all(not row["term"].lower().startswith("classe ") for row in labeled_rows)
+
+
+def test_profile_afc_layout_skips_labels_when_no_clear_position_remains():
+    from src.analysis.reinert.engine import ReinertEngine
+
+    candidates = [
+        (f"palavra_{index}", 1, float(100 - index), 0.0, 0.0)
+        for index in range(50)
+    ]
+    candidates.append(("limite", 1, 0.0, 2.0, 2.0))
+
+    placed = ReinertEngine._spread_afc_label_positions(candidates)
+
+    assert len(placed) < len(candidates)

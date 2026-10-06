@@ -16,6 +16,7 @@ from ..utils.paths import PathManager
 class ImportProcessingCache:
     """Disk-backed cache keyed by source files and preprocessing options."""
 
+    # Re-extract sources after fixing Unicode decoding; old payloads may be corrupt.
     # 4: arquivo unico com titulos Markdown passou a gerar varios documentos;
     # entradas antigas guardavam o texto com um so "**** *doc_1".
     # 5: acentos soltos de PDF (LaTeX) recompostos na extracao.

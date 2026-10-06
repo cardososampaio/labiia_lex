@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+import threading
 
 
 class _Flag:
@@ -26,6 +27,7 @@ def test_import_dialog_preview_worker_uses_r_pipeline(monkeypatch, tmp_path):
 
     dialog = ImportDialog.__new__(ImportDialog)
     dialog._source_mode = "file"
+    dialog._preview_cancel_event = threading.Event()
     dialog._file_paths = [sample_file]
     dialog._file_path = sample_file
     dialog.mode_var = _Flag("traditional")
@@ -100,6 +102,8 @@ def test_import_dialog_preview_worker_uses_r_pipeline(monkeypatch, tmp_path):
     assert run_calls["kwargs"]["remove_accents"] is False
     assert run_calls["kwargs"]["clean_web_data"] is False
     assert run_calls["kwargs"]["detect_bigrams"] is False
+    assert run_calls["kwargs"]["timeout"] is None
+    assert run_calls["kwargs"]["cancel_event"] is dialog._preview_cancel_event
     assert run_calls["kwargs"]["aggressive_noise_filter"] is True
     assert "manual_stop" in run_calls["kwargs"]["extra_stopwords"]
     assert "the" in run_calls["kwargs"]["extra_stopwords"]

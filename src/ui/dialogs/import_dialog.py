@@ -101,6 +101,7 @@ class ImportDialog(ctk.CTkToplevel):
         self._source_mode: str = "file"
 
         self._create_widgets()
+        self.protocol("WM_DELETE_WINDOW", self._cancel)
         self._center_on_parent(parent)
         self.wait_window()
 
@@ -662,6 +663,16 @@ class ImportDialog(ctk.CTkToplevel):
             state="disabled",
         )
         self.btn_preview.pack(side="right", padx=(0, 8))
+        self.btn_clear_cache = ctk.CTkButton(
+            btn_row, text="Limpar cache", width=112, height=26,
+            fg_color=get_themed_color("button"),
+            hover_color=get_themed_color("button_hover"),
+            text_color=get_themed_color("text"),
+            border_width=1, border_color=get_themed_color("border"),
+            corner_radius=3,
+            command=self._clear_import_cache,
+        )
+        self.btn_clear_cache.pack(side="left", padx=(0, 8))
         self._toggle_advanced_section(force=False)
         self._set_source_mode("file")
 
@@ -1014,6 +1025,32 @@ class ImportDialog(ctk.CTkToplevel):
             self.btn_preview.configure(state="normal")
             self._update_preview()
 
+    def _clear_import_cache(self) -> None:
+        """Discard cached imports and require a fresh preview before importing."""
+        if self._preview_running:
+            return
+
+        from ...core.import_processing_cache import ImportProcessingCache
+
+        self._extracted_text = ""
+        self._import_metadata = {}
+        self._set_bigram_candidates(mode=str(self.mode_var.get() or "traditional"), candidates=[])
+        self.btn_import.configure(state="disabled")
+        self.preview_text.configure(state="normal")
+        self.preview_text.delete("1.0", "end")
+        self.preview_text.insert("1.0", "Clique em Atualizar Preview para reler os arquivos selecionados.")
+        self.preview_text.configure(state="disabled")
+        try:
+            cache = ImportProcessingCache()
+            cache.clear()
+            if any(cache.cache_dir.glob("*.json")):
+                raise OSError("Alguns arquivos de cache não puderam ser removidos.")
+        except OSError as exc:
+            log.warning("Falha ao limpar cache de importacao: %s", exc)
+            self._set_preview_progress(0.0, f"Falha ao limpar cache: {exc}")
+            return
+        self._set_preview_progress(0.0, "Cache de importação limpo. Atualize o preview para reler os arquivos.")
+
     def _update_preview(self):
         """Atualiza preview do texto sem bloquear a UI."""
         has_source = bool(self._file_paths) if self._source_mode == "file" else bool(self._file_path)
@@ -1024,6 +1061,7 @@ class ImportDialog(ctk.CTkToplevel):
         self._preview_running = True
         self.btn_import.configure(state="disabled")
         self.btn_preview.configure(state="disabled")
+        self._set_clear_cache_state("disabled")
         self.btn_open_bigram_dialog.configure(state="disabled")
         self.preview_text.configure(state="normal")
         self.preview_text.delete("1.0", "end")
@@ -1127,7 +1165,6 @@ class ImportDialog(ctk.CTkToplevel):
 
                 _progress_callback(0.82, "Aplicando limpeza estrutural...")
                 is_collection = bool(import_metadata.get("collection_mode", False))
-
                 import_metadata["auto_split_documents"] = auto_split
                 if auto_split and not is_collection and not import_metadata.get("iramuteq_text"):
                     from ...importers.document_segmentation import (
@@ -1177,7 +1214,10 @@ class ImportDialog(ctk.CTkToplevel):
                 import_metadata.update(dict(prepared_payload.get("metadata", {}) or {}))
                 import_metadata["preparation_cache_hit"] = True
             else:
-                _progress_callback(0.93, "Executando pipeline textual em R...")
+                _progress_callback(
+                    0.93,
+                    "Preparando em R; arquivos grandes podem demorar. Cancelar interrompe.",
+                )
                 pipeline_result = pipeline.run(
                     text=source_text,
                     mode=selected_mode,
@@ -1191,6 +1231,8 @@ class ImportDialog(ctk.CTkToplevel):
                     bigram_top_n=20,
                     bigram_min_freq=2,
                     aggressive_noise_filter=True,
+                    timeout=None,
+                    cancel_event=self._preview_cancel_event,
                 )
                 if self._preview_cancel_requested():
                     raise _PreviewCancelled()
@@ -1286,8 +1328,17 @@ class ImportDialog(ctk.CTkToplevel):
         except _PreviewCancelled:
             self._safe_after(self._finish_preview_cancelled)
         except Exception as exc:
+            if self._preview_cancel_requested():
+                self._safe_after(self._finish_preview_cancelled)
+                return
             log.exception("Falha ao atualizar preview de importacao")
             self._safe_after(lambda err=exc: self._finish_preview_error(str(err)))
+
+    def _set_clear_cache_state(self, state: str) -> None:
+        """Atualiza o botão de limpar cache quando ele existe (testes criam o diálogo sem widgets)."""
+        button = getattr(self, "btn_clear_cache", None)
+        if button is not None:
+            button.configure(state=state)
 
     def _safe_after(self, callback) -> None:
         """Executa callback na UI thread se dialogo ainda existir."""
@@ -1391,6 +1442,7 @@ class ImportDialog(ctk.CTkToplevel):
         self.btn_preview.configure(state="normal")
         self._set_preview_progress(1.0, "Preview atualizado.")
         self._preview_running = False
+        self._set_clear_cache_state("normal")
 
     def _finish_preview_error(self, error_message: str) -> None:
         """Finaliza preview com erro."""
@@ -1404,6 +1456,7 @@ class ImportDialog(ctk.CTkToplevel):
         self.btn_preview.configure(state="normal")
         self._set_preview_progress(0.0, "Falha ao processar arquivo.")
         self._preview_running = False
+        self._set_clear_cache_state("normal")
 
     def _finish_preview_cancelled(self) -> None:
         """Return the dialog to an idle state after cooperative cancellation."""
@@ -1411,6 +1464,7 @@ class ImportDialog(ctk.CTkToplevel):
         self.btn_import.configure(state="disabled")
         self.btn_preview.configure(state="normal")
         self._set_preview_progress(0.0, "Preview cancelado.")
+        self._set_clear_cache_state("normal")
 
     def _import(self):
         """Confirma importacao."""

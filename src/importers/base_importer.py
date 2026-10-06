@@ -7,6 +7,7 @@ como detecção de encoding.
 
 from __future__ import annotations
 
+import codecs
 import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -190,6 +191,20 @@ class BaseImporter(ABC):
         
         if not raw_data:
             return 'utf-8'  # Arquivo vazio, assume UTF-8
+
+        # Unicode valido tem prioridade sobre palpites estatisticos (MacRoman
+        # pode aceitar bytes UTF-8 e corromper acentos sem levantar um erro).
+        if raw_data.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+            return 'utf-32'
+        if raw_data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            return 'utf-16'
+        if b'\x00' not in raw_data:
+            try:
+                # A amostra pode terminar no meio de um caractere multibyte.
+                codecs.getincrementaldecoder('utf-8')().decode(raw_data, final=False)
+                return 'utf-8-sig' if raw_data.startswith(codecs.BOM_UTF8) else 'utf-8'
+            except UnicodeDecodeError:
+                pass
         
         result = chardet.detect(raw_data)
         encoding = result.get('encoding', 'utf-8')

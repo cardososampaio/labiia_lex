@@ -976,7 +976,7 @@ class ReinertEngine:
 
         selected_terms = candidates[:max_total_labels]
         placed_terms = self._spread_afc_label_positions(selected_terms)
-        selected_lookup = {term for term, _class_id, _score, _x_value, _y_value in selected_terms}
+        selected_lookup = {item[0] for item in placed_terms}
 
         points_path = self.output_dir / "chd_profiles_afc_points.csv"
         labeled_path = self.output_dir / "chd_profiles_afc_labeled_terms.csv"
@@ -1050,20 +1050,37 @@ class ReinertEngine:
             "class_markers_drawn": False,
             "class_labels_drawn": False,
             "term_points_drawn": False,
-            "visible_label_count": len(selected_terms),
+            "visible_label_count": len(placed_terms),
             "hidden_label_count": len(hidden_terms),
             "filtered_label_count": len(filtered_terms),
-            "visible_terms": [term for term, *_rest in selected_terms],
+            "visible_terms": [term for term, *_rest in placed_terms],
         }
         layout_path.write_text(json.dumps(layout_payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
         ax.axhline(0.0, color="#BDBDBD", linewidth=0.8, linestyle="--", zorder=0)
         ax.axvline(0.0, color="#BDBDBD", linewidth=0.8, linestyle="--", zorder=0)
         if placed_terms:
-            selected_x = [float(item[5]) for item in placed_terms]
-            selected_y = [float(item[6]) for item in placed_terms]
-            min_x, max_x = min(selected_x), max(selected_x)
-            min_y, max_y = min(selected_y), max(selected_y)
+            raw_xs = [float(item[3]) for item in selected_terms]
+            raw_ys = [float(item[4]) for item in selected_terms]
+            x_span = max(max(raw_xs) - min(raw_xs), 1e-9)
+            y_span = max(max(raw_ys) - min(raw_ys), 1e-9)
+            label_height = max(y_span * 0.024, y_span * 0.035)
+            label_boxes = [
+                (
+                    float(item[5]),
+                    float(item[6]) - label_height * 0.15,
+                    float(item[5]) + max(
+                        x_span * 0.032,
+                        min(x_span * 0.20, len(item[0]) * x_span * 0.0095),
+                    ),
+                    float(item[6]) + label_height,
+                )
+                for item in placed_terms
+            ]
+            min_x = min(box[0] for box in label_boxes)
+            max_x = max(box[2] for box in label_boxes)
+            min_y = min(box[1] for box in label_boxes)
+            max_y = max(box[3] for box in label_boxes)
             x_pad = max((max_x - min_x) * 0.14, 0.15)
             y_pad = max((max_y - min_y) * 0.14, 0.15)
             ax.set_xlim(min_x - x_pad, max_x + x_pad)
@@ -1090,7 +1107,9 @@ class ReinertEngine:
 
         The raw x/y values remain exported.  ``display_x``/``display_y`` are
         deterministic visual positions for the PNG, chosen as close as possible
-        to each AFC coordinate while avoiding coarse label collisions.
+        to each AFC coordinate while avoiding coarse label collisions. Labels
+        that cannot fit without overlapping are omitted from the image and stay
+        available in the hidden-terms export.
         """
         if not candidates:
             return []
@@ -1143,20 +1162,24 @@ class ReinertEngine:
         for term, class_id, score, x_value, y_value in candidates:
             raw_x = float(x_value)
             raw_y = float(y_value)
-            chosen_x = raw_x
-            chosen_y = raw_y
-            chosen_box = estimate_box(term, chosen_x, chosen_y)
+            label_width = estimate_box(term, 0.0, 0.0)[2]
+            label_height = estimate_box(term, 0.0, 0.0)[3]
+            min_label_y = min_bound_y + label_height * 0.15
+            max_label_y = max_bound_y - label_height
+            if (
+                label_width > max_bound_x - min_bound_x
+                or min_label_y > max_label_y
+            ):
+                continue
+
             for dx, dy in offsets:
-                trial_x = min(max(raw_x + dx, min_bound_x), max_bound_x)
-                trial_y = min(max(raw_y + dy, min_bound_y), max_bound_y)
+                trial_x = min(max(raw_x + dx, min_bound_x), max_bound_x - label_width)
+                trial_y = min(max(raw_y + dy, min_label_y), max_label_y)
                 trial_box = estimate_box(term, trial_x, trial_y)
                 if not intersects(trial_box):
-                    chosen_x = trial_x
-                    chosen_y = trial_y
-                    chosen_box = trial_box
+                    placed_boxes.append(trial_box)
+                    placed.append((term, class_id, score, raw_x, raw_y, trial_x, trial_y))
                     break
-            placed_boxes.append(chosen_box)
-            placed.append((term, class_id, score, raw_x, raw_y, chosen_x, chosen_y))
         return placed
 
 
