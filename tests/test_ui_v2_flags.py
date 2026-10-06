@@ -81,7 +81,6 @@ def test_main_window_build_analysis_catalog_registry_exposes_groups_and_contract
         "yake",
         "lda",
         "associative_heatmap",
-        "thematic_chd",
         "voyant_suite",
         "emotions",
         "network_text",

@@ -350,12 +350,9 @@ def test_contextual_visual_helpers_receive_lexicon(pt_lexicon: Lexicon) -> None:
     from types import SimpleNamespace
     from src.analysis._extras_common import tokenize_text
     from src.analysis.similarity import SimilarityAnalysis
-    from src.analysis.thematic_chd_analysis import ThematicCHDAnalysis
 
     corpus = SimpleNamespace(lexicon=pt_lexicon)
     assert tokenize_text("governo nrafael nfabricio", remove_stopwords=True, corpus=corpus) == ["governo"]
-    stops = ThematicCHDAnalysis._build_stopword_list(["governo nrafael"], "pt", lexicon=pt_lexicon)
-    assert stops == ["nrafael"]
     config = SimilarityAnalysis.sanitize_params({"selected_words": ["governo", "nrafael"]}, lexicon=pt_lexicon)
     assert config["selected_words"] == ["governo"]
 

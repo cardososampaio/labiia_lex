@@ -134,14 +134,13 @@ def _make_corpus(n_docs: int = 3) -> MagicMock:
 def _import_runner(name):
     """Importa runner factory de main_window sem inicializar a UI."""
     from src.ui.main_window import (
-        _run_yake, _run_lda, _run_heatmap, _run_thematic_map, _run_thematic_chd,
+        _run_yake, _run_lda, _run_heatmap, _run_thematic_map,
     )
     runners = {
         "yake": _run_yake,
         "lda": _run_lda,
         "associative_heatmap": _run_heatmap,
         "thematic_map": _run_thematic_map,
-        "thematic_chd": _run_thematic_chd,
     }
     return runners[name]
 
@@ -225,27 +224,6 @@ class TestUIPipelineThematicMap:
         )
 
         assert result.analysis_type == "thematic_map"
-
-
-class TestUIPipelineThematicCHD:
-    def test_thematic_chd_rejects_small_corpus(self):
-        """Simula UI CHD Tematico: corpus pequeno deve dar erro amigavel."""
-        from src.analysis.semantic_contracts import SemanticAnalysisError
-
-        fake = FakeMainWindow()
-        corpus = _make_corpus(n_docs=4)
-
-        dialog_result = {
-            "analysis_type": "thematic_chd",
-            "n_topics": 2,
-            "min_freq": 1,
-        }
-
-        with pytest.raises(SemanticAnalysisError):
-            _simulate_execute_semantic(
-                fake, "thematic_chd", dialog_result,
-                _import_runner("thematic_chd"), corpus
-            )
 
 
 # ===========================================================================

@@ -96,5 +96,5 @@ def test_resolution_and_algorithm_are_recorded_for_reproducibility(tmp_path):
         (tmp_path / "rec" / "thematic_map_summary.json").read_text(encoding="utf-8")
     )
     assert summary["community_resolution"] == pytest.approx(0.4)
-    assert summary["community_algorithm"] == "greedy_modularity"
+    assert summary["community_algorithm"] == "louvain"
     assert summary["community_count"] == result.community_count

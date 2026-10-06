@@ -24,7 +24,7 @@ class AnalysisCapability:
 
 _R_BACKED = {"chd", "similarity", "wordcloud", "specificities", "labbe", "sentiment_extra", "emotions"}
 _PAGED = {"word_tree_extra", "xray_extra", "voyant_suite", "network_text", "chd", "similarity"}
-_BOUNDED = {"chd", "similarity", "lda", "associative_heatmap", "thematic_map", "thematic_chd", "network_text", "voyant_suite", "word_tree_extra", "xray_extra"}
+_BOUNDED = {"chd", "similarity", "lda", "associative_heatmap", "thematic_map", "network_text", "voyant_suite", "word_tree_extra", "xray_extra"}
 
 _MODULES = {
     "chd": "src.analysis.chd_reinert",
@@ -33,7 +33,6 @@ _MODULES = {
     "lda": "src.analysis.lda_analysis",
     "associative_heatmap": "src.analysis.associative_heatmap_analysis",
     "thematic_map": "src.analysis.thematic_map_analysis",
-    "thematic_chd": "src.analysis.thematic_chd_analysis",
     "network_text": "src.analysis.network_text_analysis",
     "voyant_suite": "src.analysis.voyant_suite",
     "word_tree_extra": "src.analysis.word_tree_extra",

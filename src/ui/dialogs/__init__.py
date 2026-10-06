@@ -49,7 +49,6 @@ from .semantic_analysis_dialogs import (
     LDADialog,
     AssociativeHeatmapDialog,
     ThematicMapDialog,
-    ThematicCHDDialog,
 )
 
 

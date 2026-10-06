@@ -13,7 +13,6 @@ from src.ui.dialogs.semantic_analysis_dialogs import (
     LDADialog,
     AssociativeHeatmapDialog,
     ThematicMapDialog,
-    ThematicCHDDialog,
 )
 
 
@@ -22,16 +21,22 @@ class TestSemanticRegistrySmoke:
     def test_registry_has_all_entries(self):
         """Registry deve conter apenas as analises semanticas ativas."""
         expected_keys = {
-            "yake", "lda", "associative_heatmap", "thematic_map", "thematic_chd"
+            "yake", "lda", "associative_heatmap", "thematic_map"
         }
         assert set(SEMANTIC_REGISTRY.keys()) == expected_keys
+
+    def test_thematic_chd_is_retired(self):
+        """CHD Temático foi aposentado: rótulos de classe agora vêm da própria CHD."""
+        from src.core.analysis_dispatch import ANALYSIS_REGISTRY
+
+        assert "thematic_chd" not in SEMANTIC_REGISTRY
+        assert "thematic_chd" not in ANALYSIS_REGISTRY
 
     @pytest.mark.parametrize("key,expected_class,expected_image,expected_table,fallback", [
         ("yake", YAKEDialog, "yake_ranking.png", "yake_keyphrases.csv", None),
         ("lda", LDADialog, "lda_distribution.png", "lda_terms_beta.csv", None),
         ("associative_heatmap", AssociativeHeatmapDialog, "heatmap.png", "association_matrix.csv", "heatmap"),
         ("thematic_map", ThematicMapDialog, "strategic_map.png", "thematic_communities.csv", None),
-        ("thematic_chd", ThematicCHDDialog, "thematic_chd_class_topic_heatmap.png", "class_topic_mix.csv", None),
     ])
     def test_registry_entry_contracts(self, key, expected_class, expected_image, expected_table, fallback):
         """As entradas da registry devem estar corretamente tipadas e mapeadas."""

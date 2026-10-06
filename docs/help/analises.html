@@ -99,7 +99,6 @@
                 <li><strong>Heatmap Associativo:</strong> visualiza associações entre termos e segmentos.</li>
                 <li><strong>Mapa Temático:</strong> transforma comunidades lexicais em campos temáticos com
                     centralidade, densidade e frases de apoio.</li>
-                <li><strong>CHD Temático:</strong> variação temática da classificação hierárquica.</li>
             </ul>
         </section>
 
@@ -138,9 +137,17 @@
             <p>Quando o corpus foi preparado com expressões compostas aceitas, o mapa usa essas expressões como
                 sinal principal. Quando não há expressões preparadas, ele ainda pode rodar com termos filtrados do
                 corpus e registra essa condição no resumo da análise.</p>
+            <p>A rede segue a análise de copalavras de Callon: a força de cada ligação é o índice de equivalência
+                (coocorrência ao quadrado dividida pelo produto das frequências dos dois termos), e as comunidades
+                são encontradas pelo algoritmo de Louvain. Cada tema recebe o nome dos seus termos mais conectados.</p>
             <ul>
-                <li><strong>Centralidade:</strong> indica quanto uma comunidade se conecta ao restante do corpus.</li>
-                <li><strong>Densidade:</strong> indica quanto os termos da comunidade se conectam entre si.</li>
+                <li><strong>Centralidade:</strong> soma das ligações do tema com os demais temas; indica quanto ele
+                    se conecta ao restante do corpus.</li>
+                <li><strong>Densidade:</strong> força média das ligações internas por termo; indica a coesão do tema.</li>
+                <li><strong>Quadrantes:</strong> temas motores (centrais e coesos), básicos (centrais e pouco coesos),
+                    especializados (coesos e isolados) e periféricos (pouco centrais e pouco coesos). Distinguir um
+                    tema “emergente” de um “em declínio” exige comparar períodos do corpus.</li>
+                <li><strong>Tamanho da bolha:</strong> frequência total dos termos do tema.</li>
                 <li><strong>Frases representativas:</strong> trazem exemplos reais do corpus para apoiar a leitura de
                     cada comunidade.</li>
             </ul>

@@ -71,7 +71,6 @@ from ..core.analysis_dispatch import (
     dispatch_analysis,
     run_associative_heatmap as _run_heatmap,
     run_lda as _run_lda,
-    run_thematic_chd as _run_thematic_chd,
     run_thematic_map as _run_thematic_map,
     run_yake as _run_yake,
 )
@@ -90,7 +89,6 @@ from .dialogs import (
     LDADialog,
     AssociativeHeatmapDialog,
     ThematicMapDialog,
-    ThematicCHDDialog,
 )
 
 log = logging.getLogger(__name__)
@@ -140,11 +138,6 @@ SEMANTIC_REGISTRY: Dict[str, SemanticAnalysisEntry] = {
         "thematic_map", "Mapa Temático", ThematicMapDialog,
         CORE_ANALYSIS_REGISTRY["thematic_map"].compatibility_runner,
         "strategic_map.png", "thematic_communities.csv", "thematic_map", lambda r: r.to_history_metadata()
-    ),
-    "thematic_chd": SemanticAnalysisEntry(
-        "thematic_chd", "CHD Temático", ThematicCHDDialog,
-        CORE_ANALYSIS_REGISTRY["thematic_chd"].compatibility_runner,
-        "thematic_chd_class_topic_heatmap.png", "class_topic_mix.csv", "thematic_chd", lambda r: r.to_history_metadata()
     ),
 }
 
@@ -681,15 +674,6 @@ class MainWindow(ctk.CTk):
                 "ribbon_width": 82,
                 "description": "Rede de expressões compostas, comunidades e mapa estratégico de temas.",
                 "command": lambda: self._run_semantic_analysis("thematic_map"),
-                "requires_corpus": True,
-            },
-            "thematic_chd": {
-                "label": "CHD Temático",
-                "group": "Semânticas",
-                "ribbon_label": "CHD Tem.",
-                "ribbon_width": 92,
-                "description": "Segmentação temática combinando classes e tópicos em heatmap interpretativo.",
-                "command": lambda: self._run_semantic_analysis("thematic_chd"),
                 "requires_corpus": True,
             },
             "voyant_suite": {
@@ -1318,7 +1302,6 @@ class MainWindow(ctk.CTk):
         self._analysis_menu_native.add_command(label="Tópicos por embeddings (opcional)", command=self._run_embedding_topics)
         self._analysis_menu_native.add_command(label="Heatmap Associativo", command=lambda: self._run_semantic_analysis("associative_heatmap"))
         self._analysis_menu_native.add_command(label="Mapa Temático", command=lambda: self._run_semantic_analysis("thematic_map"))
-        self._analysis_menu_native.add_command(label="CHD Temático", command=lambda: self._run_semantic_analysis("thematic_chd"))
         self._analysis_menu_native.add_separator()
         self._analysis_menu_native.add_command(label="Rede Textual (Extra)", command=self._run_network_text_analysis)
         self._analysis_menu_native.add_command(label="Rolling Window (Lexos)", command=self._run_rolling_window)
@@ -2952,10 +2935,10 @@ class MainWindow(ctk.CTk):
             TourStep(
                 title="Semânticas",
                 message=(
-                    "Semânticas concentra YAKE, LDA, Heatmap Associativo, Mapa Temático e CHD Temático para aprofundar tópicos e relações lexicais."
+                    "Semânticas concentra YAKE, LDA, Heatmap Associativo e Mapa Temático para aprofundar tópicos e relações lexicais."
                 ),
                 target_getter=lambda: self._tour_rect_for_ribbon_group_actions(
-                    ["yake", "lda", "associative_heatmap", "thematic_map", "thematic_chd"]
+                    ["yake", "lda", "associative_heatmap", "thematic_map"]
                 ),
                 before_enter=lambda: self._tour_prepare_ribbon_group("Semânticas"),
                 preferred_placement="bottom",

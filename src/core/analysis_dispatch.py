@@ -640,10 +640,6 @@ def run_thematic_map(corpus: Any, output_dir: Path, **parameters: Any) -> Any:
     return _run_compatibility("thematic_map", corpus, output_dir, **parameters)
 
 
-def run_thematic_chd(corpus: Any, output_dir: Path, **parameters: Any) -> Any:
-    return _run_compatibility("thematic_chd", corpus, output_dir, **parameters)
-
-
 def _entry(
     operation: str,
     runner_factory: RunnerFactory,
@@ -828,23 +824,6 @@ ANALYSIS_REGISTRY: Dict[str, AnalysisDispatchEntry] = {
         normalize_typegraph=False,
         context_parameters_builder=_context_from_runner_parameters,
     ),
-    "thematic_chd": AnalysisDispatchEntry(
-        operation="thematic_chd",
-        runner_factory=_semantic_factory(
-            "thematic_chd_analysis",
-            "ThematicCHDAnalysis",
-            "thematic_chd_analysis",
-            "ThematicCHDParams",
-        ),
-        parameter_builder=_semantic_parameters,
-        run_handler=_run_semantic,
-        result_path_getter=_semantic_result_path(
-            "class_topic_heatmap_path", "class_topic_mix_csv_path"
-        ),
-        compatibility_runner=run_thematic_chd,
-        normalize_typegraph=False,
-        context_parameters_builder=_context_from_runner_parameters,
-    ),
 }
 
 
@@ -944,7 +923,6 @@ __all__ = [
     "dispatch_analysis",
     "run_associative_heatmap",
     "run_lda",
-    "run_thematic_chd",
     "run_thematic_map",
     "run_yake",
 ]

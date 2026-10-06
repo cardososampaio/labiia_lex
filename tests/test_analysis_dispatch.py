@@ -38,7 +38,6 @@ SEMANTIC_OPERATIONS = (
     "lda",
     "associative_heatmap",
     "thematic_map",
-    "thematic_chd",
 )
 
 

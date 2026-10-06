@@ -34,7 +34,8 @@ from src.analysis.readable_network_plot import write_readable_network_plot
 class ThematicMapParams(BaseSemanticParams):
     min_freq: int = 2
     max_features: int = 300
-    top_edges: int = 160
+    # Orçamento de ligações da rede de copalavras (índice de equivalência).
+    top_edges: int = 400
     max_nodes: int = 120
     min_cooc: int = 2
     alpha: float = 0.75
@@ -154,9 +155,13 @@ class ThematicMapAnalysis:
 
         cooc = build_cooccurrence_matrix(matrix_bundle.matrix)
         ppmi = compute_ppmi(cooc, alpha=params.alpha)
-        ranked_pairs = rank_association_pairs(
+        # Análise de copalavras (Callon): o índice de equivalência
+        # E = c_ij² / (c_i·c_j) pondera a força da ligação pela frequência
+        # dos dois termos. O PPMI usado antes favorecia pares raros e gerava
+        # "temas" feitos de coocorrências esporádicas.
+        ranked_pairs = _rank_equivalence_pairs(
             cooc=cooc,
-            ppmi=ppmi,
+            dtm=matrix_bundle.matrix,
             vocabulary=matrix_bundle.vocabulary,
             top_n=params.top_edges * 3,
             min_cooc=params.min_cooc,
@@ -245,8 +250,8 @@ class ThematicMapAnalysis:
         )
 
         communities = list(
-            nx.algorithms.community.greedy_modularity_communities(
-                graph, weight="weight", resolution=params.resolution
+            nx.algorithms.community.louvain_communities(
+                graph, weight="weight", resolution=params.resolution, seed=42
             )
         )
         if not communities:
@@ -290,7 +295,12 @@ class ThematicMapAnalysis:
             )
             for u, v, data in graph.edges(data=True)
         ]
-        community_rows = _community_rows(graph, communities, expressions)
+        term_frequency = {
+            str(node): int(matrix_bundle.matrix[:, matrix_bundle.word_to_idx[str(node)]].sum())
+            for node in graph.nodes()
+            if str(node) in matrix_bundle.word_to_idx
+        }
+        community_rows = _community_rows(graph, communities, expressions, term_frequency)
         display_community_rows = _spread_strategic_display_coordinates(community_rows)
 
         nodes_csv = output_dir / "expression_nodes.csv"
@@ -335,7 +345,7 @@ class ThematicMapAnalysis:
             # Gravado para reprodutibilidade: o numero de comunidades depende
             # deste valor, entao ele precisa acompanhar o resultado.
             "community_resolution": round(float(params.resolution), 4),
-            "community_algorithm": "greedy_modularity",
+            "community_algorithm": "louvain",
             "network_fallback": network_fallback,
             "raw_network_nodes": int(raw_graph.number_of_nodes()),
             "raw_network_edges": int(raw_graph.number_of_edges()),
@@ -449,22 +459,78 @@ def _build_budgeted_graph(
     return graph, int(skipped_by_budget)
 
 
-def _community_rows(graph, communities: Sequence[set], expressions: set[str]) -> List[Dict[str, Any]]:
-    total_weight = sum(float(data.get("weight", 0.0)) for _u, _v, data in graph.edges(data=True)) or 1.0
+def _rank_equivalence_pairs(
+    *,
+    cooc,
+    dtm,
+    vocabulary: Sequence[str],
+    top_n: int,
+    min_cooc: int,
+) -> List[AssociationPair]:
+    """Pares ranqueados pelo índice de equivalência E = c_ij² / (c_i·c_j).
+
+    ``c_ij`` é o número de segmentos em que os dois termos aparecem juntos
+    e ``c_i``, o número de segmentos de cada termo. O campo ``ppmi`` do par
+    carrega o peso E (o nome é herdado do contrato de ``AssociationPair``).
+    """
+    binary = dtm.copy()
+    binary.data = np.ones_like(binary.data)
+    doc_freq = np.asarray(binary.sum(axis=0)).ravel().astype(float)
+    upper = cooc.tocoo()
+    pairs: List[AssociationPair] = []
+    for i, j, value in zip(upper.row, upper.col, upper.data):
+        if i >= j or value < min_cooc:
+            continue
+        denom = doc_freq[i] * doc_freq[j]
+        if denom <= 0:
+            continue
+        pairs.append(
+            AssociationPair(
+                term_a=str(vocabulary[i]),
+                term_b=str(vocabulary[j]),
+                cooccurrence=int(value),
+                ppmi=float(value * value / denom),
+                doc_count=int(value),
+            )
+        )
+    pairs.sort(key=lambda pair: (-pair.ppmi, -pair.cooccurrence, pair.term_a, pair.term_b))
+    return pairs[: max(0, int(top_n))]
+
+
+def _community_rows(
+    graph,
+    communities: Sequence[set],
+    expressions: set[str],
+    term_frequency: Optional[Dict[str, int]] = None,
+) -> List[Dict[str, Any]]:
+    """Centralidade e densidade de Callon por comunidade (diagrama estratégico).
+
+    - Centralidade: soma dos pesos das ligações da comunidade com o resto da
+      rede (quanto o tema se conecta aos demais), × 10.
+    - Densidade: soma dos pesos internos dividida pelo número de termos
+      (coesão interna), × 100. Dividir pelo total de pares possíveis, como
+      antes, favorecia sistematicamente comunidades pequenas.
+    Rótulo e termos principais seguem a força interna de cada termo, e não
+    a ordem alfabética.
+    """
+    term_frequency = term_frequency or {}
     raw_rows: List[Dict[str, Any]] = []
     for idx, community in enumerate(communities):
-        nodes = sorted(str(node) for node in community)
+        nodes = [str(node) for node in community]
+        node_set = set(nodes)
         subgraph = graph.subgraph(nodes)
         internal_weight = sum(float(data.get("weight", 0.0)) for _u, _v, data in subgraph.edges(data=True))
-        incident_weight = 0.0
+        external_weight = 0.0
         for node in nodes:
-            for _u, _v, data in graph.edges(node, data=True):
-                incident_weight += float(data.get("weight", 0.0))
-        external_weight = max(0.0, incident_weight - (2.0 * internal_weight))
+            for _u, other, data in graph.edges(node, data=True):
+                if other not in node_set:
+                    external_weight += float(data.get("weight", 0.0))
+        strength = {node: float(subgraph.degree(node, weight="weight")) for node in nodes}
+        ranked = sorted(nodes, key=lambda node: (-strength[node], -term_frequency.get(node, 0), node))
         density = float(nx_density(subgraph, internal_weight))
-        centrality = float(external_weight / total_weight)
-        expressions_in = [node for node in nodes if node in expressions]
-        label_terms = expressions_in[:3] if expressions_in else nodes[:3]
+        centrality = float(external_weight * 10.0)
+        expressions_in = [node for node in ranked if node in expressions]
+        label_terms = (expressions_in + [node for node in ranked if node not in expressions])[:3]
         raw_rows.append(
             {
                 "community_id": int(idx),
@@ -472,9 +538,10 @@ def _community_rows(graph, communities: Sequence[set], expressions: set[str]) ->
                 "label": " / ".join(label_terms),
                 "n_nodes": len(nodes),
                 "n_expressions": len(expressions_in),
+                "frequency": int(sum(term_frequency.get(node, 0) for node in nodes)),
                 "centrality": centrality,
                 "density": density,
-                "top_terms": ", ".join(nodes[:12]),
+                "top_terms": ", ".join(ranked[:12]),
             }
         )
     central_median = float(np.median([row["centrality"] for row in raw_rows])) if raw_rows else 0.0
@@ -485,11 +552,11 @@ def _community_rows(graph, communities: Sequence[set], expressions: set[str]) ->
 
 
 def nx_density(subgraph, internal_weight: float) -> float:
+    """Densidade de Callon: peso interno médio por termo (× 100)."""
     n_nodes = subgraph.number_of_nodes()
     if n_nodes <= 1:
         return 0.0
-    possible = n_nodes * (n_nodes - 1) / 2
-    return float(internal_weight / possible)
+    return float(internal_weight / n_nodes * 100.0)
 
 
 def _quadrant(centrality: float, density: float, central_median: float, density_median: float) -> str:
@@ -501,7 +568,8 @@ def _quadrant(centrality: float, density: float, central_median: float, density_
         return "Temas básicos"
     if (not high_central) and high_density:
         return "Temas especializados"
-    return "Temas emergentes/declinantes"
+    # Sem dimensão temporal não se distingue "emergente" de "em declínio".
+    return "Temas periféricos"
 
 
 def _write_rows_csv(path: Path, rows: Sequence[Dict[str, Any]]) -> None:
@@ -627,7 +695,10 @@ def _write_strategic_plot(rows: Sequence[Dict[str, Any]], path: Path) -> None:
     )
     centrality = [float(row["centrality"]) for row in rows]
     density = [float(row["density"]) for row in rows]
-    sizes = [180 + 35 * int(row["n_nodes"]) for row in rows]
+    # Área da bolha proporcional à frequência total dos termos do tema.
+    freqs = [float(row.get("frequency", 0) or 0) for row in rows]
+    f_max = max(freqs) if freqs and max(freqs) > 0 else 1.0
+    sizes = [250 + 2600 * (f / f_max) if f > 0 else 180 + 35 * int(row["n_nodes"]) for f, row in zip(freqs, rows)]
     colors = ggplot_hue(max(1, len(rows)))
     c_med = float(np.median(centrality)) if centrality else 0.0
     d_med = float(np.median(density)) if density else 0.0
@@ -670,13 +741,13 @@ def _write_strategic_plot(rows: Sequence[Dict[str, Any]], path: Path) -> None:
             fontweight="bold",
             zorder=3,
         )
-    ax.set_xlabel("Centralidade")
-    ax.set_ylabel("Densidade")
+    ax.set_xlabel("Centralidade (ligação com os demais temas)")
+    ax.set_ylabel("Densidade (coesão interna)")
     ax.set_title("Mapa Estratégico de Temas")
     ax.text(0.98, 0.98, "Temas motores", transform=ax.transAxes, ha="right", va="top", fontsize=9)
     ax.text(0.02, 0.98, "Temas especializados", transform=ax.transAxes, ha="left", va="top", fontsize=9)
     ax.text(0.98, 0.02, "Temas básicos", transform=ax.transAxes, ha="right", va="bottom", fontsize=9)
-    ax.text(0.02, 0.02, "Emergentes/declinantes", transform=ax.transAxes, ha="left", va="bottom", fontsize=9)
+    ax.text(0.02, 0.02, "Temas periféricos", transform=ax.transAxes, ha="left", va="bottom", fontsize=9)
 
     plot_x_values = [float(row.get("display_centrality", row["centrality"])) for row in rows] + centrality
     plot_y_values = [float(row.get("display_density", row["density"])) for row in rows] + density

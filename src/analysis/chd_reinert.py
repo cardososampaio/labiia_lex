@@ -242,7 +242,29 @@ class CHDAnalysis:
 
     def run(self, params: Optional[Dict[str, Any]] = None) -> CHDResult:
         with corpus_language_scope(get_corpus_language(self.corpus)):
-            return self._run_inner(params)
+            result = self._run_inner(params)
+            self._attach_class_labels(result)
+            return result
+
+    def _attach_class_labels(self, result: CHDResult) -> None:
+        """Rótulo sugerido por classe (termos de maior qui²), em memória e em CSV."""
+        from .chd_labels import suggest_class_labels, write_class_labels_csv
+
+        profiles = getattr(result, "profiles", None) or {}
+        if not profiles:
+            return
+        lexicon = getattr(self.corpus, "lexicon", None)
+        try:
+            setattr(result, "class_labels", suggest_class_labels(profiles, lexicon=lexicon))
+            labels_csv = write_class_labels_csv(
+                self.output_dir / "chd_class_labels.csv",
+                profiles,
+                getattr(result, "class_sizes", None) or {},
+                lexicon=lexicon,
+            )
+            setattr(result, "class_labels_path", labels_csv)
+        except Exception as exc:  # rótulo é auxiliar; nunca derruba a CHD
+            self._logger.warning("Falha ao gerar rótulos das classes CHD: %s", exc)
 
     @staticmethod
     def recover_presentation(

@@ -2865,10 +2865,26 @@ class ResultsViewer(ctk.CTkFrame):
             class_tabview.pack(fill="both", expand=True, padx=4, pady=4)
             self._apply_tabview_selected_text_theme(class_tabview)
 
+            class_labels = dict(getattr(result, "class_labels", None) or {}) if result is not None else {}
+            if not class_labels:
+                from ...analysis.chd_labels import suggest_class_labels
+
+                class_labels = suggest_class_labels(profiles)
+
             for class_id in sorted(profiles):
                 class_size = class_sizes.get(class_id, 0)
                 tab = class_tabview.add(f"Classe {class_id} ({class_size})")
                 rows = profiles.get(class_id, [])[:top_n]
+
+                suggested = class_labels.get(class_id) or class_labels.get(int(class_id), "")
+                if suggested:
+                    ctk.CTkLabel(
+                        tab,
+                        text=f"Tema sugerido: {suggested}",
+                        font=FONTS['heading'],
+                        text_color=COLORS['text_secondary'],
+                        anchor="w",
+                    ).pack(fill="x", padx=10, pady=(10, 0))
 
                 header = ctk.CTkLabel(
                     tab,

@@ -154,41 +154,6 @@ class TestRunnerThematicMap:
         assert params.min_cooc == 1
         assert params.top_edges == 20
 
-# ---------------------------------------------------------------------------
-# Thematic CHD (mocked LDA)
-# ---------------------------------------------------------------------------
-class TestRunnerThematicCHD:
-    def test_thematic_chd_params_accept_valid_kwargs(self):
-        """ThematicCHDParams aceita kwargs validos sem 'analysis_type'."""
-        from src.analysis.thematic_chd_analysis import ThematicCHDParams
-
-        # Verifica que o dataclass aceita os kwargs que a UI envia
-        params = ThematicCHDParams(n_topics=2, min_freq=1)
-        assert params.n_topics == 2
-        assert params.min_freq == 1
-
-    def test_thematic_chd_small_corpus_raises_friendly(self, tmp_path):
-        """CHD Tematico com corpus muito pequeno gera SemanticAnalysisError."""
-        from src.analysis.thematic_chd_analysis import (
-            ThematicCHDAnalysis,
-            ThematicCHDParams,
-        )
-        from src.analysis.semantic_contracts import SemanticAnalysisError
-
-        corpus = _make_corpus(n_docs=4)
-        output_dir = tmp_path / "chd"
-        output_dir.mkdir()
-
-        kwargs = {"n_topics": 2, "min_freq": 1}
-        with pytest.raises(SemanticAnalysisError):
-            ThematicCHDAnalysis().run(
-                corpus, output_dir, ThematicCHDParams(**kwargs)
-            )
-
-
-# ---------------------------------------------------------------------------
-# Meta: verifica que analysis_type causa TypeError nos Params dataclasses
-# ---------------------------------------------------------------------------
 class TestAnalysisTypeRejected:
     """Confirma que 'analysis_type' em kwargs causa TypeError nos Params."""
 
@@ -197,7 +162,6 @@ class TestAnalysisTypeRejected:
         "src.analysis.lda_analysis.LDAParams",
         "src.analysis.associative_heatmap_analysis.AssociativeHeatmapParams",
         "src.analysis.thematic_map_analysis.ThematicMapParams",
-        "src.analysis.thematic_chd_analysis.ThematicCHDParams",
     ])
     def test_analysis_type_kwarg_raises(self, params_cls_path):
         """Garante que o dataclass rejeita 'analysis_type' como kwarg."""
