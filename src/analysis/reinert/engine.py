@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy import sparse
 
-from ...core.chart_theme import apply_theme, ggplot_hue, save_figure
+from ...core.chart_theme import apply_theme, chd_class_colors, save_figure
 from ...core.corpus import Corpus
 from ...core.stopword_policy import is_chd_visual_content_term
 from ...importers.minimal_text_preparator import MinimalTextPreparator
@@ -924,10 +924,10 @@ class ReinertEngine:
             for label in profile_ca.row_labels
             if str(label).split("_")[-1].isdigit()
         ]
-        colors = ggplot_hue(max(1, len(class_ids)))
+        colors = chd_class_colors(max(1, max(int(cid) for cid in class_ids)))
         color_by_class = {
-            class_id: colors[idx % len(colors)]
-            for idx, class_id in enumerate(class_ids)
+            class_id: colors[(int(class_id) - 1) % len(colors)]
+            for class_id in class_ids
         }
         class_color_default = colors[0] if colors else "#2D2D2D"
 

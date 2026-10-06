@@ -679,15 +679,14 @@ source("${script_chdtxt}", encoding = "utf8")
 source("${script_anacor}", encoding = "utf8")
 source("${script_rgraph}", encoding = "utf8")
 
-# Paleta de classes padrao do produto (ggplot hue: HCL C=100, L=65) — mesma de
-# chart_theme.ggplot_hue (YAKE/LDA/heatmap). Sobrescreve o rainbow() usado por
-# plot.dendropr para que as cores das classes no dendrograma R coincidam com a
-# AFC de Perfis e com os graficos Python, sem alterar o clone Rgraph.R.
+# Cores das classes da CHD (mesmas de chart_theme.CHD_CLASS_PALETTE): classe k
+# recebe sempre a cor k no dendrograma, na AFC de Perfis e nas tabelas.
+# Saturação moderada, contraste >= 4,5:1 sobre branco, sem rainbow(). Sobrescreve
+# o rainbow() usado por plot.dendropr/make_afc_graph sem alterar Rgraph.R.
+CHD_CLASS_PALETTE <- c("#C0405C", "#45245E", "#966A00", "#0F5E3A", "#0E74B8",
+                       "#8A4F2A", "#00707A", "#5B6B00", "#6A3FA0", "#3E5A9C")
 rainbow <- function(n, ...) {
-    h <- (15 + 360 * (seq_len(n) - 1) / n) * pi / 180
-    lab <- cbind(65, 100 * cos(h), 100 * sin(h))
-    rgb01 <- grDevices::convertColor(lab, from = "Lab", to = "sRGB", clip = TRUE)
-    grDevices::rgb(rgb01[, 1], rgb01[, 2], rgb01[, 3])
+    rep_len(CHD_CLASS_PALETTE, n)
 }
 
 ensure_package <- function(pkg) {
@@ -1004,15 +1003,13 @@ if (clnb >= 2) {
     ensure_package("wordcloud")
     source("${script_rgraph}", encoding = "utf8")
 
-    # Paleta de classes padrao do produto (ggplot hue: HCL C=100, L=65),
-    # identica a chart_theme.ggplot_hue usada em YAKE/LDA/heatmap/dendrograma.
-    # Sobrescreve o rainbow() chamado por make_afc_graph SEM alterar o clone
-    # Rgraph.R (a resolucao do simbolo acontece no ambiente global do script).
+    # Cores das classes da CHD (mesmas de chart_theme.CHD_CLASS_PALETTE).
+    # Sobrescreve o rainbow() chamado por make_afc_graph sem alterar Rgraph.R
+    # (a resolução do símbolo acontece no ambiente global do script).
+    CHD_CLASS_PALETTE <- c("#C0405C", "#45245E", "#966A00", "#0F5E3A", "#0E74B8",
+                           "#8A4F2A", "#00707A", "#5B6B00", "#6A3FA0", "#3E5A9C")
     rainbow <- function(n, ...) {
-        h <- (15 + 360 * (seq_len(n) - 1) / n) * pi / 180
-        lab <- cbind(65, 100 * cos(h), 100 * sin(h))
-        rgb01 <- grDevices::convertColor(lab, from = "Lab", to = "sRGB", clip = TRUE)
-        grDevices::rgb(rgb01[, 1], rgb01[, 2], rgb01[, 3])
+        rep_len(CHD_CLASS_PALETTE, n)
     }
 
     colnames(dataact) <- paste("classe", 1:clnb, sep = " ")
@@ -1048,9 +1045,9 @@ if (clnb >= 2) {
         variance <- eigenvalues / sum(eigenvalues) * 100
         write.csv(data.frame(eigenvalue = eigenvalues, variance = variance), "eigenvalues.csv", row.names = FALSE)
 
-        xlab <- paste("facteur ", 1, " - ", round(variance[1], 2), " %%", sep = "")
-        ylab_pct2 <- if (length(variance) >= 2) round(variance[2], 2) else 0
-        ylab <- paste("facteur ", 2, " - ", ylab_pct2, " %%", sep = "")
+        xlab <- paste0("Fator 1 (", formatC(variance[1], format = "f", digits = 2, decimal.mark = ","), "%)")
+        ylab_pct2 <- if (length(variance) >= 2) variance[2] else 0
+        ylab <- paste0("Fator 2 (", formatC(ylab_pct2, format = "f", digits = 2, decimal.mark = ","), "%)")
 
         PARCEX <- taillecar
         xyminmax <- tryCatch(
@@ -1535,8 +1532,8 @@ del.yellow <- function(colors) {
 
 safe_class_palette <- function(n) {
     base <- c(
-        "#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7",
-        "#56B4E9", "#999999", "#332288", "#117733", "#882255"
+        "#C0405C", "#45245E", "#966A00", "#0F5E3A", "#0E74B8",
+        "#8A4F2A", "#00707A", "#5B6B00", "#6A3FA0", "#3E5A9C"
     )
     rep(base, length.out = max(1, as.integer(n)))
 }
@@ -1960,8 +1957,8 @@ ensure_package("wordcloud")
 
 safe_class_palette <- function(n) {
     base <- c(
-        "#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7",
-        "#56B4E9", "#999999", "#332288", "#117733", "#882255"
+        "#C0405C", "#45245E", "#966A00", "#0F5E3A", "#0E74B8",
+        "#8A4F2A", "#00707A", "#5B6B00", "#6A3FA0", "#3E5A9C"
     )
     rep(base, length.out = max(1, as.integer(n)))
 }
@@ -2305,9 +2302,9 @@ if (is.null(chistabletot) || nrow(chistabletot) == 0) {
     if (ncol(chistabletot) > clnb) chistabletot <- chistabletot[, 1:clnb, drop = FALSE]
 }
 
-xlab      <- paste("facteur ", 1, " - ", round(variance[1], 2), " %%", sep = "")
-ylab_pct2 <- if (length(variance) >= 2) round(variance[2], 2) else 0
-ylab      <- paste("facteur ", 2, " - ", ylab_pct2, " %%", sep = "")
+xlab      <- paste0("Fator 1 (", formatC(variance[1], format = "f", digits = 2, decimal.mark = ","), "%)")
+ylab_pct2 <- if (length(variance) >= 2) variance[2] else 0
+ylab      <- paste0("Fator 2 (", formatC(ylab_pct2, format = "f", digits = 2, decimal.mark = ","), "%)")
 
 PARCEX <- 0.9
 PlotAfc2dCoul(

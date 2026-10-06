@@ -38,7 +38,15 @@
     if (field === "frequency_units") return Math.max(1, Number(node.frequency_units || 1));
     return Math.max(0, Number((node.metrics || {})[field] || 0));
   };
+  // Cores das classes da CHD (iguais a chart_theme.CHD_CLASS_PALETTE): classe k
+  // recebe sempre a cor k, como no dendrograma e no AFC de Perfis.
+  const chdPalette = ["#C0405C", "#45245E", "#966A00", "#0F5E3A", "#0E74B8", "#8A4F2A", "#00707A", "#5B6B00", "#6A3FA0", "#3E5A9C"];
+  const isChd = graph.analysis_type === "chd";
   const colorFor = node => {
+    if (isChd && node.node_type !== "metadata_category") {
+      const classId = Math.max(1, Math.abs(Number(node.community || 1)));
+      return {background: chdPalette[(classId - 1) % chdPalette.length], border: "#fff"};
+    }
     if (node.node_type === "topic") return {background: palette[Math.abs(Number(node.community || 0)) % palette.length], border: "#fff"};
     if (node.node_type === "metadata_category") return {background: "#e8c84a", border: "#6c5913"};
     return {background: palette[Math.abs(Number(node.community || 0)) % palette.length], border: "#fff"};

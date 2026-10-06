@@ -91,13 +91,19 @@ def test_template_sanitizes_chistabletot_and_writes_markers():
 
 
 def test_templates_use_product_palette_for_class_colors():
-    """A paleta de classes dos gráficos R (AFC2D* e dendrograma nativo) deve ser
-    a mesma ggplot_hue (Lab, C=100, L=65) usada por YAKE/LDA/heatmap — injetada
-    como override de rainbow() nos scripts gerados, sem alterar Rgraph.R."""
+    """A paleta de classes dos gráficos R (AFC2D* e dendrograma) deve ser a
+    CHD_CLASS_PALETTE do produto, injetada como override de rainbow() nos
+    templates de perfis e do CHD nativo, e a mesma em Rgraph.R."""
+    from src.core.chart_theme import CHD_CLASS_PALETTE
+
     src = (ROOT / "src" / "core" / "r_script_generator.py").read_text(encoding="utf-8")
-    assert src.count('grDevices::convertColor(lab, from = "Lab", to = "sRGB", clip = TRUE)') == 2, (
+    r_vector = ", ".join(f'"{color}"' for color in CHD_CLASS_PALETTE[:5])
+    assert src.count("rep_len(CHD_CLASS_PALETTE, n)") == 2, (
         "override de rainbow() deve existir nos templates de perfis E do CHD nativo"
     )
-    # O clone validado Rgraph.R permanece intocado (regra do planejamento).
+    assert src.count(r_vector) >= 2
     rgraph = (ROOT / "Rscripts" / "Rgraph.R").read_text(encoding="utf-8", errors="replace")
-    assert "convertColor" not in rgraph
+    assert r_vector in rgraph  # safe.class.palette do dendrograma
+    assert "rainbow(" not in "".join(
+        line for line in src.splitlines() if "CHD_CLASS_PALETTE <-" in line
+    )

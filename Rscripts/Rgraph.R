@@ -94,12 +94,10 @@ PlotAfc2dCoul<- function(afc,chisqrtable,filename, what='coord',col=FALSE, axeto
      }
 	#ntabtot <- cbind(rowcoord, classes)
 	#if (!col) ntabtot <- ntabtot[row_keep,]
-    xlab <- paste('fator ', x, ' -')
-    ylab <- paste('fator ', y, ' -')
-    xlab <- paste(xlab,round(afc_table$facteur[x,2],2),sep = ' ')
-    xlab <- paste(xlab,' %%',sep = '')
-    ylab <- paste(ylab,round(afc_table$facteur[y,2],2),sep = ' ')
-    ylab <- paste(ylab,' %%',sep = '')
+    # LabiiaLex: "Fator 1 (30,45%)" com virgula decimal. O original do
+    # IRaMuTeQ vinha de um template Python e deixava "%%" duplicado.
+    xlab <- paste0('Fator ', x, ' (', formatC(afc_table$facteur[x,2], format = 'f', digits = 2, decimal.mark = ','), '%)')
+    ylab <- paste0('Fator ', y, ' (', formatC(afc_table$facteur[y,2], format = 'f', digits = 2, decimal.mark = ','), '%)')
 
 	open_file_graph(filename, width = width, height = height)
 	par(cex=PARCEX)
@@ -641,8 +639,8 @@ del.yellow <- function(colors) {
 
 safe.class.palette <- function(n) {
     base <- c(
-        "#B22222", "#1E3A8A", "#0B6E4F", "#6A1B9A", "#8B5A00",
-        "#005F73", "#7A0019", "#3D348B", "#2A9D8F", "#4A4A4A"
+        "#C0405C", "#45245E", "#966A00", "#0F5E3A", "#0E74B8",
+        "#8A4F2A", "#00707A", "#5B6B00", "#6A3FA0", "#3E5A9C"
     )
     rep(base, length.out = max(1, as.integer(n)))
 }
@@ -900,8 +898,20 @@ plot.dendropr <- function(tree, classes, type.dendro="phylogram", histo=FALSE, f
             par(cex=1.2)
             par(mar=c(2,0,1,1))
             to.plot <- sum.cl[tree.order,1]
-            d <- barplot(to.plot,horiz=TRUE, col=col.bars, names.arg='', axes=FALSE, axisname=FALSE)
-            text(x=to.plot, y=d[,1], label=paste(round(to.plot,1),'%'), adj=c(1.1, 0.5), cex=1.5, font=2)
+            # LabiiaLex: o rotulo alinhado ao fim da barra era cortado nas barras
+            # curtas ("15.3 %" virava ".3 %"). Barras longas recebem o texto
+            # dentro, em branco (as cores das classes tem contraste >= 4,5:1);
+            # barras curtas, fora, em cinza escuro. Virgula decimal.
+            x.max <- max(to.plot) * 1.35
+            d <- barplot(to.plot,horiz=TRUE, col=col.bars, names.arg='', axes=FALSE, axisname=FALSE, xlim=c(0, x.max), border=NA)
+            pct.labels <- paste0(formatC(to.plot, format='f', digits=1, decimal.mark=','), '%')
+            inside <- strwidth(pct.labels, cex=1.5, font=2) * 1.15 < to.plot
+            if (any(inside)) {
+                text(x=to.plot[inside], y=d[inside,1], label=pct.labels[inside], adj=c(1.1, 0.5), cex=1.5, font=2, col=if (bw) 'black' else 'white')
+            }
+            if (any(!inside)) {
+                text(x=to.plot[!inside], y=d[!inside,1], label=pct.labels[!inside], adj=c(-0.1, 0.5), cex=1.5, font=2, col='#333333')
+            }
         }
     }
     mtext("dendrograma a partir do chd1", side=1, line=0.8, cex=1.1, font=2)

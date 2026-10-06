@@ -3016,10 +3016,11 @@ if (file.exists(matrix_file)) {{
         class_ids = sorted({cid for cid, _score in class_by_word.values()}) or [1]
         palette = PUBLICATION_PALETTE
         try:
-            from ..core.chart_theme import apply_theme, ggplot_hue
+            from ..core.chart_theme import apply_theme, chd_class_colors
 
             apply_theme()
-            palette = ggplot_hue(max(1, len(class_ids))) or PUBLICATION_PALETTE
+            # Classe k recebe sempre a cor k (mesma do dendrograma e do AFC2DL).
+            palette = chd_class_colors(max(1, max(int(cid) for cid in class_ids))) or PUBLICATION_PALETTE
         except Exception:
             pass
 

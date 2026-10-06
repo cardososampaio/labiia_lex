@@ -54,6 +54,33 @@ def _xyz_to_srgb(X: float, Y: float, Z: float) -> tuple[float, float, float]:
 
 # ─── Paleta Qualitativa ggplot2 ───────────────────────────────────────────────
 
+# Cores das classes da CHD (dendrograma, AFC de Perfis, perfis, explorador).
+# A cor identifica a classe e não indica importância: tons de peso visual
+# comparável, saturação moderada, contraste >= 4,5:1 sobre branco (texto
+# pequeno) e separação por matiz e luminosidade (testado para deuteranopia,
+# protanopia e tritanopia nas 5 primeiras). Classes 6-10 seguem as mesmas
+# regras; acima de 10 a paleta se repete.
+CHD_CLASS_PALETTE: tuple[str, ...] = (
+    "#C0405C",  # 1 rosa framboesa
+    "#45245E",  # 2 berinjela
+    "#966A00",  # 3 ocre escuro
+    "#0F5E3A",  # 4 verde floresta
+    "#0E74B8",  # 5 azul cobalto
+    "#8A4F2A",  # 6 siena
+    "#00707A",  # 7 petróleo
+    "#5B6B00",  # 8 oliva
+    "#6A3FA0",  # 9 violeta escuro
+    "#3E5A9C",  # 10 anil
+)
+
+
+def chd_class_colors(n: int) -> list[str]:
+    """Cores das classes 1..n da CHD, sempre na mesma ordem em todas as figuras."""
+    if n <= 0:
+        return []
+    return [CHD_CLASS_PALETTE[i % len(CHD_CLASS_PALETTE)] for i in range(n)]
+
+
 def ggplot_hue(n: int) -> list[str]:
     """
     Gera n cores hex usando a formula identica ao scale_colour_hue() do ggplot2.

@@ -14,7 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 
-from src.core.chart_theme import ggplot_hue, save_figure
+from src.core.chart_theme import chd_class_colors, save_figure
 from src.core.lexicon import Lexicon
 from src.core.stopword_policy import is_chd_visual_content_term
 
@@ -189,8 +189,10 @@ def render_chd_dendrogram(
     tree = parsed if parsed is not None and len(order) >= 2 else _balanced_tree(order)
 
     n_classes = len(order)
-    colors = ggplot_hue(n_classes)
-    color_by_class = {cid: colors[idx % len(colors)] for idx, cid in enumerate(order)}
+    # A cor segue o número da classe, não a posição na árvore: a classe k tem
+    # a mesma cor no dendrograma, no AFC de Perfis e nas tabelas.
+    colors = chd_class_colors(max(int(cid) for cid in order))
+    color_by_class = {cid: colors[(int(cid) - 1) % len(colors)] for cid in order}
     x_by_class = {cid: float(idx + 1) for idx, cid in enumerate(order)}
     total_segments = float(sum(max(0, int(class_sizes.get(cid, 0))) for cid in order)) or 1.0
 

@@ -61,9 +61,11 @@ del.yellow <- function(colors) {
 # Generate IRaMuTeQ-style rainbow colors
 iramuteq.colors <- function(n) {
     if (n <= 0) return(character(0))
-    colors <- rainbow(n)
-    colors <- del.yellow(colors)
-    return(colors)
+    # Cores das classes da CHD (iguais a chart_theme.CHD_CLASS_PALETTE): classe k
+    # tem a mesma cor em todas as figuras; sem rainbow() nem tons neon.
+    palette <- c("#C0405C", "#45245E", "#966A00", "#0F5E3A", "#0E74B8",
+                 "#8A4F2A", "#00707A", "#5B6B00", "#6A3FA0", "#3E5A9C")
+    return(rep_len(palette, n))
 }
 
 # =============================================================================
