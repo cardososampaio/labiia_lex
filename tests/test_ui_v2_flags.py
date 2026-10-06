@@ -80,7 +80,7 @@ def test_main_window_build_analysis_catalog_registry_exposes_groups_and_contract
         "concordance",
         "yake",
         "lda",
-        "associative_heatmap",
+        "keyword_associations",
         "voyant_suite",
         "emotions",
         "network_text",

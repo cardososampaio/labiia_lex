@@ -47,7 +47,7 @@ from .base_dialog import BaseDialogShell
 from .semantic_analysis_dialogs import (
     YAKEDialog,
     LDADialog,
-    AssociativeHeatmapDialog,
+    KeywordAssociationsDialog,
     ThematicMapDialog,
 )
 

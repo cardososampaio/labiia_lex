@@ -24,14 +24,14 @@ class AnalysisCapability:
 
 _R_BACKED = {"chd", "similarity", "wordcloud", "specificities", "labbe", "sentiment_extra", "emotions"}
 _PAGED = {"word_tree_extra", "xray_extra", "voyant_suite", "network_text", "chd", "similarity"}
-_BOUNDED = {"chd", "similarity", "lda", "associative_heatmap", "thematic_map", "network_text", "voyant_suite", "word_tree_extra", "xray_extra"}
+_BOUNDED = {"chd", "similarity", "lda", "keyword_associations", "thematic_map", "network_text", "voyant_suite", "word_tree_extra", "xray_extra"}
 
 _MODULES = {
     "chd": "src.analysis.chd_reinert",
     "similarity": "src.analysis.similitude",
     "wordcloud": "src.analysis.wordcloud",
     "lda": "src.analysis.lda_analysis",
-    "associative_heatmap": "src.analysis.associative_heatmap_analysis",
+    "keyword_associations": "src.analysis.keyword_associations_analysis",
     "thematic_map": "src.analysis.thematic_map_analysis",
     "network_text": "src.analysis.network_text_analysis",
     "voyant_suite": "src.analysis.voyant_suite",

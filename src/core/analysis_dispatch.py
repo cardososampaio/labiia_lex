@@ -632,8 +632,8 @@ def run_lda(corpus: Any, output_dir: Path, **parameters: Any) -> Any:
     return _run_compatibility("lda", corpus, output_dir, **parameters)
 
 
-def run_associative_heatmap(corpus: Any, output_dir: Path, **parameters: Any) -> Any:
-    return _run_compatibility("associative_heatmap", corpus, output_dir, **parameters)
+def run_keyword_associations(corpus: Any, output_dir: Path, **parameters: Any) -> Any:
+    return _run_compatibility("keyword_associations", corpus, output_dir, **parameters)
 
 
 def run_thematic_map(corpus: Any, output_dir: Path, **parameters: Any) -> Any:
@@ -792,18 +792,20 @@ ANALYSIS_REGISTRY: Dict[str, AnalysisDispatchEntry] = {
         normalize_typegraph=False,
         context_parameters_builder=_context_from_runner_parameters,
     ),
-    "associative_heatmap": AnalysisDispatchEntry(
-        operation="associative_heatmap",
+    "keyword_associations": AnalysisDispatchEntry(
+        operation="keyword_associations",
         runner_factory=_semantic_factory(
-            "associative_heatmap_analysis",
-            "AssociativeHeatmapAnalysis",
-            "associative_heatmap_analysis",
-            "AssociativeHeatmapParams",
+            "keyword_associations_analysis",
+            "KeywordAssociationsAnalysis",
+            "keyword_associations_analysis",
+            "KeywordAssociationsParams",
         ),
         parameter_builder=_semantic_parameters,
         run_handler=_run_semantic,
-        result_path_getter=_semantic_result_path("heatmap_image_path", "top_pairs_csv_path"),
-        compatibility_runner=run_associative_heatmap,
+        result_path_getter=_semantic_result_path(
+            "bars_image_path", "associations_csv_path"
+        ),
+        compatibility_runner=run_keyword_associations,
         normalize_typegraph=False,
         context_parameters_builder=_context_from_runner_parameters,
     ),
@@ -921,7 +923,7 @@ __all__ = [
     "UnknownAnalysisOperationError",
     "build_prototypical_freq_rank",
     "dispatch_analysis",
-    "run_associative_heatmap",
+    "run_keyword_associations",
     "run_lda",
     "run_thematic_map",
     "run_yake",

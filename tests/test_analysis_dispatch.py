@@ -36,7 +36,7 @@ CORPUS_OPERATIONS = (
 SEMANTIC_OPERATIONS = (
     "yake",
     "lda",
-    "associative_heatmap",
+    "keyword_associations",
     "thematic_map",
 )
 

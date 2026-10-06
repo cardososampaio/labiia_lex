@@ -11,7 +11,7 @@ from src.ui.main_window import SEMANTIC_REGISTRY, SemanticAnalysisEntry
 from src.ui.dialogs.semantic_analysis_dialogs import (
     YAKEDialog,
     LDADialog,
-    AssociativeHeatmapDialog,
+    KeywordAssociationsDialog,
     ThematicMapDialog,
 )
 
@@ -21,7 +21,7 @@ class TestSemanticRegistrySmoke:
     def test_registry_has_all_entries(self):
         """Registry deve conter apenas as analises semanticas ativas."""
         expected_keys = {
-            "yake", "lda", "associative_heatmap", "thematic_map"
+            "yake", "lda", "keyword_associations", "thematic_map"
         }
         assert set(SEMANTIC_REGISTRY.keys()) == expected_keys
 
@@ -35,7 +35,7 @@ class TestSemanticRegistrySmoke:
     @pytest.mark.parametrize("key,expected_class,expected_image,expected_table,fallback", [
         ("yake", YAKEDialog, "yake_ranking.png", "yake_keyphrases.csv", None),
         ("lda", LDADialog, "lda_distribution.png", "lda_terms_beta.csv", None),
-        ("associative_heatmap", AssociativeHeatmapDialog, "heatmap.png", "association_matrix.csv", "heatmap"),
+        ("keyword_associations", KeywordAssociationsDialog, "keyword_associations_bars.png", "keyword_associations.csv", None),
         ("thematic_map", ThematicMapDialog, "strategic_map.png", "thematic_communities.csv", None),
     ])
     def test_registry_entry_contracts(self, key, expected_class, expected_image, expected_table, fallback):
@@ -48,10 +48,12 @@ class TestSemanticRegistrySmoke:
         assert entry.primary_table_field == expected_table
         assert entry.legacy_fallback_analysis_type == fallback
 
-    def test_heatmap_fallback_presenced(self):
-        """Heatmap Associativo tem compatibilidade legada com a view antiga."""
-        heatmap_entry = SEMANTIC_REGISTRY["associative_heatmap"]
-        assert heatmap_entry.legacy_fallback_analysis_type == "heatmap"
+    def test_associative_heatmap_is_retired(self):
+        """Heatmap Associativo foi substituído por Associações de Palavras-chave."""
+        from src.core.analysis_dispatch import ANALYSIS_REGISTRY
+
+        assert "associative_heatmap" not in SEMANTIC_REGISTRY
+        assert "associative_heatmap" not in ANALYSIS_REGISTRY
 
     def test_runner_factory_is_callable(self):
         for entry in SEMANTIC_REGISTRY.values():

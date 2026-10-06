@@ -69,7 +69,7 @@ from ..core.analysis_dispatch import (
     AnalysisDispatchResult,
     build_prototypical_freq_rank,
     dispatch_analysis,
-    run_associative_heatmap as _run_heatmap,
+    run_keyword_associations as _run_keyword_associations,
     run_lda as _run_lda,
     run_thematic_map as _run_thematic_map,
     run_yake as _run_yake,
@@ -87,7 +87,7 @@ from typing import Callable, Type, Optional, Any
 from .dialogs import (
     YAKEDialog,
     LDADialog,
-    AssociativeHeatmapDialog,
+    KeywordAssociationsDialog,
     ThematicMapDialog,
 )
 
@@ -128,11 +128,11 @@ SEMANTIC_REGISTRY: Dict[str, SemanticAnalysisEntry] = {
         CORE_ANALYSIS_REGISTRY["lda"].compatibility_runner,
         "lda_distribution.png", "lda_terms_beta.csv", "lda", lambda r: r.to_history_metadata()
     ),
-    "associative_heatmap": SemanticAnalysisEntry(
-        "associative_heatmap", "Heatmap Associativo", AssociativeHeatmapDialog,
-        CORE_ANALYSIS_REGISTRY["associative_heatmap"].compatibility_runner,
-        "heatmap.png", "association_matrix.csv", "heatmap", lambda r: r.to_history_metadata(),
-        legacy_fallback_analysis_type="heatmap"
+    "keyword_associations": SemanticAnalysisEntry(
+        "keyword_associations", "Associações de Palavras-chave", KeywordAssociationsDialog,
+        CORE_ANALYSIS_REGISTRY["keyword_associations"].compatibility_runner,
+        "keyword_associations_bars.png", "keyword_associations.csv", "keyword_associations",
+        lambda r: r.to_history_metadata()
     ),
     "thematic_map": SemanticAnalysisEntry(
         "thematic_map", "Mapa Temático", ThematicMapDialog,
@@ -658,13 +658,13 @@ class MainWindow(ctk.CTk):
                 "command": self._run_embedding_topics,
                 "requires_corpus": True,
             },
-            "associative_heatmap": {
-                "label": "Heatmap Associativo",
+            "keyword_associations": {
+                "label": "Associações de Palavras-chave",
                 "group": "Semânticas",
                 "ribbon_label": "Assoc.",
                 "ribbon_width": 74,
-                "description": "Mapa de associações entre pares de termos com matriz exportável.",
-                "command": lambda: self._run_semantic_analysis("associative_heatmap"),
+                "description": "Termos mais associados a palavras-chave escolhidas, com trechos de exemplo.",
+                "command": lambda: self._run_semantic_analysis("keyword_associations"),
                 "requires_corpus": True,
             },
             "thematic_map": {
@@ -1300,7 +1300,7 @@ class MainWindow(ctk.CTk):
         self._analysis_menu_native.add_command(label="Palavras-Chave (YAKE)", command=lambda: self._run_semantic_analysis("yake"))
         self._analysis_menu_native.add_command(label="Tópicos LDA", command=lambda: self._run_semantic_analysis("lda"))
         self._analysis_menu_native.add_command(label="Tópicos por embeddings (opcional)", command=self._run_embedding_topics)
-        self._analysis_menu_native.add_command(label="Heatmap Associativo", command=lambda: self._run_semantic_analysis("associative_heatmap"))
+        self._analysis_menu_native.add_command(label="Associações de Palavras-chave", command=lambda: self._run_semantic_analysis("keyword_associations"))
         self._analysis_menu_native.add_command(label="Mapa Temático", command=lambda: self._run_semantic_analysis("thematic_map"))
         self._analysis_menu_native.add_separator()
         self._analysis_menu_native.add_command(label="Rede Textual (Extra)", command=self._run_network_text_analysis)
@@ -2935,10 +2935,10 @@ class MainWindow(ctk.CTk):
             TourStep(
                 title="Semânticas",
                 message=(
-                    "Semânticas concentra YAKE, LDA, Heatmap Associativo e Mapa Temático para aprofundar tópicos e relações lexicais."
+                    "Semânticas concentra YAKE, LDA, Associações de Palavras-chave e Mapa Temático para aprofundar tópicos e relações lexicais."
                 ),
                 target_getter=lambda: self._tour_rect_for_ribbon_group_actions(
-                    ["yake", "lda", "associative_heatmap", "thematic_map"]
+                    ["yake", "lda", "keyword_associations", "thematic_map"]
                 ),
                 before_enter=lambda: self._tour_prepare_ribbon_group("Semânticas"),
                 preferred_placement="bottom",
@@ -5329,6 +5329,7 @@ Dúvidas? Consulte a documentação.
             "lda": ["distribution_image_path", "top_terms_image_path", "heatmap_image_path", "tuning_image_path", "timeline_image_path", "diagnostics_image_path"],
             "heatmap": ["heatmap_image_path"],
             "associative_heatmap": ["heatmap_image_path"],
+            "keyword_associations": ["bars_image_path", "network_image_path"],
             "thematic_map": ["strategic_map_image_path", "expression_network_image_path"],
             "thematic_chd": ["class_topic_heatmap_path"],
         }
@@ -5546,6 +5547,10 @@ Dúvidas? Consulte a documentação.
             ],
             "heatmap": [("Heatmap Associativo", "heatmap_image_path")],
             "associative_heatmap": [("Heatmap Associativo", "heatmap_image_path")],
+            "keyword_associations": [
+                ("Barras por termo", "bars_image_path"),
+                ("Rede de colocados", "network_image_path"),
+            ],
             "thematic_map": [
                 ("Mapa Estratégico", "strategic_map_image_path"),
                 ("Rede de Expressões", "expression_network_image_path"),
@@ -6121,6 +6126,23 @@ Dúvidas? Consulte a documentação.
                         top_words = ", ".join(w for w, _ in terms[:8]) if terms else "?"
                         lines.append(f"  {label}: {top_words}")
 
+        elif analysis_type_key == "keyword_associations":
+            focal_terms = self._result_attr(result, "focal_terms", []) or []
+            missing = self._result_attr(result, "missing_terms", []) or []
+            collocates = self._result_attr(result, "collocates", {}) or {}
+            lines.append(f"Termos focais: {', '.join(focal_terms)}")
+            if missing:
+                lines.append(f"Não encontrados no vocabulário: {', '.join(missing)}")
+            for focal in focal_terms:
+                items = collocates.get(focal, [])
+                lines.append("")
+                lines.append(f"«{focal}» — colocados (log-likelihood; segmentos juntos):")
+                for item in items:
+                    lines.append(
+                        f"  {getattr(item, 'term', '?')}: {getattr(item, 'log_likelihood', 0):.1f}; "
+                        f"{getattr(item, 'joint', 0)}×"
+                    )
+
         elif analysis_type_key in {"heatmap", "associative_heatmap"}:
             ranked_pairs = self._result_attr(result, "ranked_pairs", [])
             if ranked_pairs:
@@ -6183,6 +6205,7 @@ Dúvidas? Consulte a documentação.
             "lda": ["terms_beta_csv_path", "documents_gamma_csv_path", "topics_csv_path", "doc_topic_csv_path", "representative_sentences_csv_path", "tuning_csv_path", "topic_diagnostics_csv_path", "document_mixing_csv_path", "k_quality_csv_path", "stability_csv_path"],
             "heatmap": ["top_pairs_csv_path", "association_matrix_csv_path"],
             "associative_heatmap": ["top_pairs_csv_path", "association_matrix_csv_path"],
+            "keyword_associations": ["associations_csv_path", "examples_csv_path"],
             "thematic_map": ["communities_csv_path", "strategic_map_csv_path", "representative_sentences_csv_path", "nodes_csv_path", "edges_csv_path"],
             "thematic_chd": ["class_topic_mix_csv_path"],
             "embedding_topics": ["term_rankings_csv_path"],
@@ -6597,6 +6620,7 @@ Dúvidas? Consulte a documentação.
             ],
             "heatmap": [("Pares Associativos", "top_pairs_csv_path"), ("Matriz", "association_matrix_csv_path")],
             "associative_heatmap": [("Pares Associativos", "top_pairs_csv_path"), ("Matriz", "association_matrix_csv_path")],
+            "keyword_associations": [("Associações", "associations_csv_path"), ("Trechos de exemplo", "examples_csv_path")],
             "thematic_map": [
                 ("Comunidades Temáticas", "communities_csv_path"),
                 ("Mapa Estratégico", "strategic_map_csv_path"),

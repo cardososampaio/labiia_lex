@@ -134,12 +134,12 @@ def _make_corpus(n_docs: int = 3) -> MagicMock:
 def _import_runner(name):
     """Importa runner factory de main_window sem inicializar a UI."""
     from src.ui.main_window import (
-        _run_yake, _run_lda, _run_heatmap, _run_thematic_map,
+        _run_yake, _run_lda, _run_keyword_associations, _run_thematic_map,
     )
     runners = {
         "yake": _run_yake,
         "lda": _run_lda,
-        "associative_heatmap": _run_heatmap,
+        "keyword_associations": _run_keyword_associations,
         "thematic_map": _run_thematic_map,
     }
     return runners[name]
@@ -188,23 +188,25 @@ class TestUIPipelineLDA:
         assert result.topics_csv_path.exists()
 
 
-class TestUIPipelineHeatmap:
-    def test_heatmap_full_pipeline(self):
-        """Simula UI Heatmap: dialog result -> pop analysis_type -> get_output_dir -> runner."""
+class TestUIPipelineKeywordAssociations:
+    def test_keyword_associations_full_pipeline(self):
+        """Simula UI: dialog result -> pop analysis_type -> get_output_dir -> runner."""
         fake = FakeMainWindow()
         corpus = _make_corpus()
 
         dialog_result = {
-            "analysis_type": "associative_heatmap",
-            "min_freq": 1,
-            "top_n_pairs": 10,
+            "analysis_type": "keyword_associations",
+            "focal_terms": "",
+            "top_n": 5,
+            "min_joint": 1,
         }
 
         result = _simulate_execute_semantic(
-            fake, "associative_heatmap", dialog_result,
-            _import_runner("associative_heatmap"), corpus
+            fake, "keyword_associations", dialog_result,
+            _import_runner("keyword_associations"), corpus
         )
-        assert result.analysis_type == "associative_heatmap"
+        assert result.analysis_type == "keyword_associations"
+        assert result.bars_image_path.exists()
 
 
 class TestUIPipelineThematicMap:

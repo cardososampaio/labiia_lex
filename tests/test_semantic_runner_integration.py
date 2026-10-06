@@ -121,26 +121,26 @@ class TestRunnerLDA:
 
 
 # ---------------------------------------------------------------------------
-# Associative Heatmap
+# Associações de Palavras-chave
 # ---------------------------------------------------------------------------
-class TestRunnerHeatmap:
-    def test_heatmap_runner_no_analysis_type(self, tmp_path):
-        """Runner Heatmap aceita kwargs sem 'analysis_type'."""
-        from src.analysis.associative_heatmap_analysis import (
-            AssociativeHeatmapAnalysis,
-            AssociativeHeatmapParams,
+class TestRunnerKeywordAssociations:
+    def test_keyword_associations_runner_no_analysis_type(self, tmp_path):
+        """Runner aceita kwargs sem 'analysis_type'."""
+        from src.analysis.keyword_associations_analysis import (
+            KeywordAssociationsAnalysis,
+            KeywordAssociationsParams,
         )
 
         corpus = _make_corpus()
-        output_dir = tmp_path / "heatmap"
+        output_dir = tmp_path / "keyword_associations"
         output_dir.mkdir()
 
-        kwargs = {"min_freq": 1, "top_n_pairs": 10}
-        result = AssociativeHeatmapAnalysis().run(
-            corpus, output_dir, AssociativeHeatmapParams(**kwargs)
+        kwargs = {"min_freq": 1, "top_n": 5, "min_joint": 1}
+        result = KeywordAssociationsAnalysis().run(
+            corpus, output_dir, KeywordAssociationsParams(**kwargs)
         )
 
-        assert result.analysis_type == "associative_heatmap"
+        assert result.analysis_type == "keyword_associations"
         assert result.output_dir == output_dir
 
 
@@ -160,7 +160,7 @@ class TestAnalysisTypeRejected:
     @pytest.mark.parametrize("params_cls_path", [
         "src.analysis.yake_analysis.YAKEParams",
         "src.analysis.lda_analysis.LDAParams",
-        "src.analysis.associative_heatmap_analysis.AssociativeHeatmapParams",
+        "src.analysis.keyword_associations_analysis.KeywordAssociationsParams",
         "src.analysis.thematic_map_analysis.ThematicMapParams",
     ])
     def test_analysis_type_kwarg_raises(self, params_cls_path):

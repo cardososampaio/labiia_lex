@@ -1,7 +1,7 @@
 """
 Dialogos base para a Suite Semantica ativa.
 
-Inclui as janelas de configuracao para YAKE, LDA, Heatmap Associativo,
+Inclui as janelas de configuracao para YAKE, LDA, Associações de Palavras-chave,
 Mapa Tematico e CHD Tematico.
 
 Estes dialogos apenas coletam parametros da UI e devolvem um `dict`,
@@ -330,72 +330,57 @@ class LDADialog(BaseAnalysisDialog):
 
 
 # ---------------------------------------------------------------------------
-# Heatmap Associativo
+# Associações de Palavras-chave
 # ---------------------------------------------------------------------------
 
-class AssociativeHeatmapDialog(BaseAnalysisDialog):
-    """Dialogo para matriz associativa."""
-    ANALYSIS_TYPE = "associative_heatmap"
+class KeywordAssociationsDialog(BaseAnalysisDialog):
+    """Dialogo para associações de palavras-chave (colocados de termos focais)."""
+    ANALYSIS_TYPE = "keyword_associations"
 
     def __init__(self, parent, initial_params: Optional[Dict[str, Any]] = None):
         super().__init__(
             parent,
-            "Heatmap Associativo",
-            width=400,
-            height=300,
+            "Associações de Palavras-chave",
+            width=460,
+            height=360,
             initial_params=initial_params,
         )
 
     def _create_params_widgets(self):
         title_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
-        title_frame.pack(pady=(0, 15))
-        ctk.CTkLabel(title_frame, text="Heatmap Associativo", font=FONTS['title']).pack(side="left")
+        title_frame.pack(pady=(0, 10))
+        ctk.CTkLabel(title_frame, text="Associações de Palavras-chave", font=FONTS['title']).pack(side="left")
 
-        # Range Frequency
-        freq_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
-        freq_frame.pack(fill="x", pady=5)
-        ctk.CTkLabel(freq_frame, text="Frequência mínima:", font=FONTS['body']).pack(side="left")
-        self.min_freq_var = ctk.IntVar(value=self._initial_int("min_freq", 2, minimum=1))
-        ctk.CTkEntry(freq_frame, textvariable=self.min_freq_var, width=60).pack(side="right")
+        ctk.CTkLabel(
+            self.params_frame,
+            text="Termos focais (até 6, separados por vírgula; vazio = 4 mais frequentes):",
+            font=FONTS['body'],
+            anchor="w",
+            justify="left",
+            wraplength=420,
+        ).pack(fill="x", pady=(5, 2))
+        self.focal_terms_var = ctk.StringVar(value=self._initial_str("focal_terms", ""))
+        ctk.CTkEntry(self.params_frame, textvariable=self.focal_terms_var, placeholder_text="ex.: ética, plágio, dados").pack(fill="x", pady=(0, 8))
 
-        # Max Features
-        feat_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
-        feat_frame.pack(fill="x", pady=5)
-        ctk.CTkLabel(feat_frame, text="Top features:", font=FONTS['body']).pack(side="left")
-        self.max_feat_var = ctk.IntVar(value=self._initial_int("max_features", 200, minimum=10))
-        ctk.CTkEntry(feat_frame, textvariable=self.max_feat_var, width=60).pack(side="right")
-
-        # Top N Pairs
         top_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
         top_frame.pack(fill="x", pady=5)
-        ctk.CTkLabel(top_frame, text="Top pares a exportar:", font=FONTS['body']).pack(side="left")
-        self.top_pairs_var = ctk.IntVar(value=self._initial_int("top_n_pairs", 100, minimum=5))
-        ctk.CTkEntry(top_frame, textvariable=self.top_pairs_var, width=60).pack(side="right")
+        ctk.CTkLabel(top_frame, text="Colocados por termo:", font=FONTS['body']).pack(side="left")
+        self.top_n_var = ctk.IntVar(value=self._initial_int("top_n", 12, minimum=3))
+        ctk.CTkEntry(top_frame, textvariable=self.top_n_var, width=60).pack(side="right")
 
-        # Alpha (Smoothing)
-        alpha_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
-        alpha_frame.pack(fill="x", pady=5)
-        ctk.CTkLabel(alpha_frame, text="PPMI Alpha (smoothing):", font=FONTS['body']).pack(side="left")
-        self.alpha_var = ctk.DoubleVar(value=self._initial_float("alpha", 0.75, minimum=0.1, maximum=1.0))
-        ctk.CTkEntry(alpha_frame, textvariable=self.alpha_var, width=60).pack(side="right")
-
-        # Lemmas
-        lemmas_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
-        lemmas_frame.pack(fill="x", pady=5)
-        self.use_lemmas_var = ctk.BooleanVar(value=self._initial_bool("use_lemmas", True))
-        ctk.CTkCheckBox(lemmas_frame, text="Usar lemas em vez de formas brutas", 
-                        variable=self.use_lemmas_var, font=FONTS['body']).pack(side="left")
+        joint_frame = ctk.CTkFrame(self.params_frame, fg_color="transparent")
+        joint_frame.pack(fill="x", pady=5)
+        ctk.CTkLabel(joint_frame, text="Mínimo de segmentos em comum:", font=FONTS['body']).pack(side="left")
+        self.min_joint_var = ctk.IntVar(value=self._initial_int("min_joint", 3, minimum=1))
+        ctk.CTkEntry(joint_frame, textvariable=self.min_joint_var, width=60).pack(side="right")
 
     def _build_result(self) -> Dict[str, Any]:
         return {
             "analysis_type": self.ANALYSIS_TYPE,
-            "min_freq": self.min_freq_var.get(),
-            "max_features": self.max_feat_var.get(),
-            "top_n_pairs": self.top_pairs_var.get(),
-            "alpha": self.alpha_var.get(),
-            "use_lemmas": self.use_lemmas_var.get(),
+            "focal_terms": self.focal_terms_var.get(),
+            "top_n": self.top_n_var.get(),
+            "min_joint": self.min_joint_var.get(),
         }
-
 
 # ---------------------------------------------------------------------------
 # Mapa Tematico
