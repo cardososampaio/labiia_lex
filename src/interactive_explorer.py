@@ -490,41 +490,6 @@ class ExplorerBridge:
                 used += len(rows)
         return result
 
-    def open_network(self) -> bool:
-        """Abre a rede tópico-termo do LDA numa segunda janela.
-
-        Trocar a página da janela atual (``load_html``) falha no WebView2 do
-        Windows; uma janela nova usa o mesmo caminho da abertura normal.
-        """
-        if self._window is None:
-            return False
-        import webview
-
-        existing = getattr(self, "_network_window", None)
-        if existing is not None:
-            try:
-                existing.restore()
-                existing.show()
-                return True
-            except Exception:
-                self._network_window = None
-        bridge = ExplorerBridge(self._root, dialogs=self._dialogs)
-        window = webview.create_window(
-            f"LabiiaLex — {self._graph.get('analysis_type', 'Explorador')} · rede tópico–termo",
-            **_page_source(self._root, render_explorer_html(self._graph), "_view_network.html"),
-            js_api=bridge,
-            width=1440,
-            height=920,
-            min_size=(850, 600),
-            text_select=True,
-            zoomable=True,
-            confirm_close=False,
-        )
-        bridge._window = window
-        self._network_window = window
-        window.events.closed += lambda: setattr(self, "_network_window", None)
-        return True
-
     def export_html(self) -> bool:
         target = self._save_path("labiialex-explorador.html", (".html",))
         if target is None:
@@ -591,7 +556,7 @@ def render_intertopic_page(data: Mapping[str, Any]) -> str:
     # Sem importar o pacote de análise: o executável do explorador é enxuto.
     template = (_resource_directory() / "intertopic.html").read_text(encoding="utf-8")
     html = template.replace("__INTERTOPIC_JSON__", _safe_script_json(dict(data)))
-    html = html.replace("__CAN_OPEN_NETWORK__", "true")
+    html = html.replace("__CAN_OPEN_NETWORK__", "false")
     if "__INTERTOPIC_JSON__" in html:
         raise ValueError("recursos do mapa de tópicos estão incompletos")
     return html

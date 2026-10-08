@@ -79,7 +79,7 @@ def test_explorer_bundle_opens_intertopic_first(tmp_path):
     (tmp_path / "intertopic.json").write_text(json.dumps(data), encoding="utf-8")
     loaded = load_intertopic_data(tmp_path)
     assert loaded is not None and len(loaded["topics"]) == 3
-    assert "const CAN_OPEN_NETWORK = true" in render_intertopic_page(loaded)
+    assert "open-network" not in render_intertopic_page(loaded)
     (tmp_path / "intertopic.json").write_text("{\"schema\": \"outro\"}", encoding="utf-8")
     assert load_intertopic_data(tmp_path) is None
 

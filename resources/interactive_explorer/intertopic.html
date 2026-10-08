@@ -50,7 +50,6 @@ footer { padding:0 16px 14px; }
   </label>
   <label title="Círculos tracejados de 2%, 5% e 10% que indicam a escala de tamanho"><input id="size-legend" type="checkbox" checked> Legenda de tamanho</label>
   <button id="save-png" type="button">Salvar imagem</button>
-  <button id="open-network" type="button" hidden>Rede tópico–termo</button>
 </header>
 <main>
   <section aria-label="Mapa dos tópicos">
@@ -243,11 +242,6 @@ const CAN_OPEN_NETWORK = __CAN_OPEN_NETWORK__;
       else { const link = document.createElement("a"); link.href = dataUrl; link.download = "mapa_topicos_lda.png"; link.click(); }
     } catch (_) { alert("Não foi possível salvar a imagem."); }
   });
-  const networkButton = byId("open-network");
-  if (CAN_OPEN_NETWORK) {
-    networkButton.hidden = false;
-    networkButton.addEventListener("click", () => { if (api()) api().open_network(); });
-  }
   render();
 }());
 </script>
