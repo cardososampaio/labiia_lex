@@ -158,7 +158,11 @@
                 corpus e registra essa condição no resumo da análise.</p>
             <p>A rede segue a análise de copalavras de Callon: a força de cada ligação é o índice de equivalência
                 (coocorrência ao quadrado dividida pelo produto das frequências dos dois termos), e as comunidades
-                são encontradas pelo algoritmo de Louvain.</p>
+                são encontradas pelo algoritmo de Louvain. Como as ligações mais fortes por esse índice
+                costumam ser pares exclusivos (nomes próprios, expressões fixas), a rede poderia se partir em
+                ilhas sem ligação entre si, nas quais a centralidade é sempre zero. Por isso o programa acrescenta
+                as ligações mais fortes que reconectam essas ilhas (uma espinha dorsal); o número de ligações
+                acrescentadas fica no resumo da análise.</p>
             <ul>
                 <li><strong>Centralidade:</strong> soma das ligações do tema com os demais temas; indica quanto ele
                     se conecta ao restante do corpus.</li>

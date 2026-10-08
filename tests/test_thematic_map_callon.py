@@ -132,3 +132,19 @@ def test_documents_assigned_to_main_theme_and_categories_skip_identifiers():
     assert {r["variavel"] for r in cats} == {"regiao"}  # "id" identifica documentos
     norte = {r["tema"]: r["documentos"] for r in cats if r["categoria"] == "norte"}
     assert norte == {"C0": 1, "C1": 1}
+
+
+def test_backbone_connects_islands_so_centrality_is_not_zero():
+    from src.analysis.thematic_map_analysis import _connect_components
+
+    # "a-b" e "c-d" são ilhas; "b" e "c" coocorrem uma vez.
+    dtm = sparse.csr_matrix(np.array([[1, 1, 0, 0], [1, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 1], [0, 0, 1, 1]]))
+    cooc = build_cooccurrence_matrix(dtm)
+    graph = nx.Graph()
+    graph.add_edge("a", "b", weight=1.0)
+    graph.add_edge("c", "d", weight=1.0)
+    added = _connect_components(graph, cooc, dtm, ["a", "b", "c", "d"], min_cooc=2)
+    assert added == 1 and nx.is_connected(graph)
+    assert graph.has_edge("b", "c") and graph["b"]["c"]["backbone"] is True
+    rows = _community_rows(graph, [{"a", "b"}, {"c", "d"}], set(), {n: 3 for n in "abcd"})
+    assert all(row["centrality"] > 0 for row in rows)

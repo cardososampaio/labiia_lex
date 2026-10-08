@@ -251,6 +251,14 @@ class ThematicMapAnalysis:
             max_nodes=params.max_nodes,
         )
         isolated_nodes_removed = len(legacy_isolates)
+        # As ligações mais fortes pelo índice de equivalência privilegiam pares
+        # exclusivos (nomes próprios, expressões fixas) e partem a rede em ilhas.
+        # Em ilhas a centralidade é zero por definição e todos os temas empatam
+        # no mapa. Uma espinha dorsal (árvore geradora máxima pelo mesmo índice)
+        # reconecta as ilhas com as ligações mais fortes disponíveis.
+        backbone_edges_added = _connect_components(
+            graph, cooc, matrix_bundle.matrix, matrix_bundle.vocabulary, min_cooc=params.min_cooc
+        )
 
         if graph.number_of_edges() <= 0 or graph.number_of_nodes() < 2:
             raise SemanticAnalysisError(
@@ -403,6 +411,7 @@ class ThematicMapAnalysis:
             "raw_network_edges": int(raw_graph.number_of_edges()),
             "skipped_edges_by_node_budget": int(skipped_edges_by_node_budget),
             "isolated_nodes_removed": int(isolated_nodes_removed),
+            "backbone_edges_added": int(backbone_edges_added),
             "network_component_count": int(network_component_count),
             "largest_component_ratio": round(float(largest_component_ratio), 6),
             "network_labels_hidden": 0,
@@ -469,6 +478,49 @@ def _rank_sequential_window_pairs(
     ]
     rows.sort(key=lambda row: (-float(row.ppmi), row.term_a, row.term_b))
     return rows[: max(1, int(top_n))]
+
+
+def _connect_components(graph, cooc, dtm, vocabulary, *, min_cooc: int) -> int:
+    """Liga as componentes da rede pelas ligações mais fortes entre elas.
+
+    Kruskal sobre os pares candidatos (índice de equivalência), aceitando só as
+    arestas que unem componentes diferentes. Tenta primeiro com a coocorrência
+    mínima do usuário e depois com 1. Devolve quantas arestas foram somadas.
+    """
+    import networkx as nx
+
+    if graph.number_of_nodes() < 2 or nx.number_connected_components(graph) <= 1:
+        return 0
+    nodes = {str(node) for node in graph.nodes()}
+    # Rótulo de componente por termo; unir = renomear o rótulo de um lado.
+    label = {}
+    for idx, component in enumerate(nx.connected_components(graph)):
+        for node in component:
+            label[str(node)] = idx
+    added = 0
+    n_components = len(set(label.values()))
+    for threshold in sorted({max(1, int(min_cooc)), 1}, reverse=True):
+        if n_components <= 1:
+            break
+        candidates = _rank_equivalence_pairs(
+            cooc=cooc, dtm=dtm, vocabulary=vocabulary, top_n=10**7, min_cooc=threshold
+        )
+        for pair in candidates:
+            a, b = str(pair.term_a), str(pair.term_b)
+            if a not in nodes or b not in nodes:
+                continue
+            la, lb = label[a], label[b]
+            if la == lb:
+                continue
+            graph.add_edge(a, b, weight=float(pair.ppmi), cooccurrence=int(pair.cooccurrence), backbone=True)
+            for node, value in label.items():
+                if value == lb:
+                    label[node] = la
+            added += 1
+            n_components -= 1
+            if n_components <= 1:
+                break
+    return added
 
 
 def _build_budgeted_graph(
@@ -907,12 +959,13 @@ def _write_strategic_plot(rows: Sequence[Dict[str, Any]], path: Path) -> None:
         ax.scatter(xs[idx], ys[idx], s=sizes[idx], color=colors[idx], alpha=0.42,
                    edgecolors=colors[idx], linewidths=1.0, zorder=2)
     halo = [patheffects.withStroke(linewidth=2.6, foreground="white")]
+    texts = []
     for idx, row in enumerate(rows):
         label = str(row.get("label") or row.get("community_code") or "").replace(" / ", "\n")
-        ax.text(xs[idx], ys[idx], label, ha="center", va="center", fontsize=10.5,
-                color="#1A1A1A", zorder=3, linespacing=1.05, path_effects=halo)
+        texts.append(ax.text(xs[idx], ys[idx], label, ha="center", va="center", fontsize=10.5,
+                             color="#1A1A1A", zorder=3, linespacing=1.05, path_effects=halo))
     n = len(rows)
-    pad = 0.6 + 0.04 * n
+    pad = 0.9 + 0.05 * n
     ax.set_xlim(min(xs + [1.0]) - pad, max(xs + [float(n)]) + pad)
     ax.set_ylim(min(ys + [1.0]) - pad, max(ys + [float(n)]) + pad)
     corner = dict(transform=ax.transAxes, fontsize=10, color="#8A8F98")
@@ -925,6 +978,23 @@ def _write_strategic_plot(rows: Sequence[Dict[str, Any]], path: Path) -> None:
     ax.set_title("Mapa Estratégico de Temas", fontsize=14, fontweight="bold", loc="left")
     ax.set_xticks([])
     ax.set_yticks([])
+    if len(texts) > 1:
+        # Rótulos que ainda colidem são afastados, com linha fina até a bolha.
+        try:
+            from adjustText import adjust_text
+
+            adjust_text(
+                texts,
+                ax=ax,
+                expand=(1.08, 1.2),
+                force_text=(0.3, 0.5),
+                force_static=(0.0, 0.0),
+                force_pull=(0.05, 0.05),
+                only_move={"text": "xy", "static": "", "explode": "xy", "pull": "xy"},
+                arrowprops=dict(arrowstyle="-", color="#9AA0A6", lw=0.6),
+            )
+        except Exception:
+            pass
     for spine in ax.spines.values():
         spine.set_color("#C8CCD0")
     save_figure(fig, path)
