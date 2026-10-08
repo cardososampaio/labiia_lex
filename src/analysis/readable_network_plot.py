@@ -142,6 +142,83 @@ def _resolve_label_positions(
     return label_positions, used_passes
 
 
+def _label_font_size(score: float) -> float:
+    return 7.2 + score * 3.6
+
+
+def _spread_nodes_for_labels(
+    positions: Dict[Any, tuple[float, float]],
+    label_nodes: set,
+    font_sizes: Dict[Any, float],
+    *,
+    fig_w: float,
+    fig_h: float,
+    node_radius_pt: Optional[Dict[Any, float]] = None,
+    passes: int = 1500,
+) -> Tuple[Dict[Any, tuple[float, float]], int]:
+    """Afasta os NÓS até que nó + rótulo não se sobreponham (Label Adjust).
+
+    O rótulo fica sempre colado ao seu nó (sem linha de ligação, que dava a
+    impressão de haver mais rede do que há). Cada nó rotulado ocupa uma caixa
+    do tamanho estimado do texto; caixas que colidem empurram os nós no eixo
+    de menor sobreposição. A escala dados/polegada é recalculada a cada passo,
+    porque abrir a rede muda a extensão do gráfico.
+    """
+    pos = {node: [float(x), float(y)] for node, (x, y) in positions.items()}
+    node_radius_pt = node_radius_pt or {}
+    # Todos os nós entram: os rótulos também não podem cobrir bolinhas vizinhas.
+    nodes = list(pos)
+    if len(nodes) < 2:
+        return {node: (xy[0], xy[1]) for node, xy in pos.items()}, 0
+    used = 0
+    for pass_idx in range(max(1, int(passes))):
+        used = pass_idx + 1
+        xs = [xy[0] for xy in pos.values()]
+        ys = [xy[1] for xy in pos.values()]
+        # Área útil ~80% da figura, com as margens de 16% usadas no desenho.
+        per_inch_x = max(max(xs) - min(xs), 1e-6) * 1.32 / (fig_w * 0.80)
+        per_inch_y = max(max(ys) - min(ys), 1e-6) * 1.32 / (fig_h * 0.80)
+        boxes = {}
+        for node in nodes:
+            # Caixa = bolinha + folga de 5 pt + texto acima dela (em polegadas).
+            radius = float(node_radius_pt.get(node, 6.0)) / 72.0
+            if node in label_nodes:
+                size = float(font_sizes.get(node, 8.0))
+                text_w = len(str(node)) * 0.60 * size / 72.0 + 0.08
+                text_h = size * 1.30 / 72.0 + 5.0 / 72.0
+            else:
+                text_w, text_h = 0.0, 0.0
+            width = max(text_w, 2.0 * radius + 0.04)
+            height = 2.0 * radius + text_h + 0.03
+            offset = text_h / 2.0  # centro da caixa fica acima do nó
+            boxes[node] = (width / 2.0 * per_inch_x, height / 2.0 * per_inch_y, offset * per_inch_y)
+        moved = False
+        for i, first in enumerate(nodes):
+            for second in nodes[i + 1:]:
+                (w1, h1, o1), (w2, h2, o2) = boxes[first], boxes[second]
+                dx = pos[second][0] - pos[first][0]
+                dy = (pos[second][1] + o2) - (pos[first][1] + o1)
+                over_x = (w1 + w2) - abs(dx)
+                over_y = (h1 + h2) - abs(dy)
+                if over_x <= 0 or over_y <= 0:
+                    continue
+                moved = True
+                # Empurra no eixo de menor sobreposição, metade para cada nó.
+                if over_x / (w1 + w2) < over_y / (h1 + h2):
+                    sign = 1.0 if dx >= 0 else -1.0
+                    shift = over_x * 0.52
+                    pos[first][0] -= sign * shift
+                    pos[second][0] += sign * shift
+                else:
+                    sign = 1.0 if dy >= 0 else -1.0
+                    shift = over_y * 0.52
+                    pos[first][1] -= sign * shift
+                    pos[second][1] += sign * shift
+        if not moved:
+            break
+    return {node: (xy[0], xy[1]) for node, xy in pos.items()}, used
+
+
 def write_readable_network_plot(
     graph,
     path: Path,
@@ -185,10 +262,19 @@ def write_readable_network_plot(
     )
     label_limit = min(max(1, int(max_labels)), len(ranked_labels))
     label_nodes = set(ranked_labels[:label_limit])
-    label_positions, label_passes = _resolve_label_positions(positions, label_nodes, node_strength)
-
     fig_w = max(13.0, min(28.0, 8.5 + math.sqrt(graph.number_of_nodes()) * 1.55))
     fig_h = max(8.5, min(20.0, 6.2 + math.sqrt(graph.number_of_nodes()) * 1.10))
+    font_sizes = {
+        node: _label_font_size((float(node_strength.get(node, min_s)) - min_s) / span)
+        for node in label_nodes
+    }
+    node_radius_pt = {
+        node: math.sqrt(70.0 + ((float(node_strength.get(node, min_s)) - min_s) / span) * 340.0) / 2.0
+        for node in graph.nodes()
+    }
+    positions, label_passes = _spread_nodes_for_labels(
+        positions, label_nodes, font_sizes, fig_w=fig_w, fig_h=fig_h, node_radius_pt=node_radius_pt
+    )
     fig, ax = plt.subplots(figsize=(fig_w, fig_h))
     fig.patch.set_facecolor("#FFFFFF")
     ax.set_facecolor("#FFFFFF")
@@ -222,24 +308,14 @@ def write_readable_network_plot(
         if node not in label_nodes:
             continue
         node_x, node_y = positions[node]
-        x, y = label_positions.get(node, positions[node])
-        score = (float(node_strength.get(node, min_s)) - min_s) / span
-        if math.hypot(float(x) - float(node_x), float(y) - float(node_y)) > 0.05:
-            ax.plot(
-                [node_x, x],
-                [node_y, y],
-                color="#8FA0B2",
-                linewidth=0.45,
-                alpha=0.42,
-                zorder=2.5,
-            )
-        ax.text(
-            x,
-            y,
-            str(node).replace("_", "_"),
+        ax.annotate(
+            str(node),
+            (node_x, node_y),
+            xytext=(0, 5),
+            textcoords="offset points",
             ha="center",
-            va="center",
-            fontsize=7.2 + score * 3.6,
+            va="bottom",
+            fontsize=font_sizes[node],
             color="#26313F",
             zorder=3,
             # Contorno branco fino em vez de caixa: legível sobre as arestas
@@ -258,10 +334,10 @@ def write_readable_network_plot(
         "n_edges": int(graph.number_of_edges()),
         "n_labels_rendered": int(len(label_nodes)),
         "n_labels_hidden": int(max(0, graph.number_of_nodes() - len(label_nodes))),
-        "layout": "component_spring_readable_repelled",
-        "label_layout": "repelled_labels",
+        "layout": "component_spring_label_adjust",
+        "label_layout": "labels_at_nodes",
         "label_collision_passes": int(label_passes),
-        "label_anchor_lines": True,
+        "label_anchor_lines": False,
     }
     path.with_name(f"{path.stem}_render_meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2),

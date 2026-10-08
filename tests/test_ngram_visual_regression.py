@@ -105,7 +105,8 @@ def test_readable_network_renderer_uses_repelled_label_layout(tmp_path) -> None:
     write_readable_network_plot(graph, output, title="Rede teste", max_labels=40)
 
     meta = json.loads(output.with_name("network_render_meta.json").read_text(encoding="utf-8"))
-    assert meta["layout"] == "component_spring_readable_repelled"
-    assert meta["label_layout"] == "repelled_labels"
+    # Rótulos colados aos nós; os nós se afastam para os rótulos não colidirem.
+    assert meta["layout"] == "component_spring_label_adjust"
+    assert meta["label_layout"] == "labels_at_nodes"
     assert meta["label_collision_passes"] >= 1
-    assert meta["label_anchor_lines"] is True
+    assert meta["label_anchor_lines"] is False
