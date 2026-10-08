@@ -219,6 +219,52 @@ def _spread_nodes_for_labels(
     return {node: (xy[0], xy[1]) for node, xy in pos.items()}, used
 
 
+def _write_readable_render_points(
+    path: Path,
+    ax,
+    positions: Dict[Any, tuple[float, float]],
+    *,
+    node_colors: Dict[Any, str],
+    node_radius_pt: Dict[Any, float],
+    font_sizes: Dict[Any, float],
+    community_by_node: Dict[str, int],
+) -> None:
+    """Pontos finais da figura para o explorador interativo espelhá-la.
+
+    Tamanhos em unidades do gráfico (eixos com a mesma escala que a figura):
+    ``radius`` da bolinha e ``font`` (altura da fonte); ``font`` vazio = sem rótulo.
+    """
+    import csv
+
+    ax.figure.canvas.draw()
+    inverse = ax.transData.inverted()
+    dpi = float(ax.figure.dpi)
+
+    def to_data_y(points: float) -> float:
+        _x0, y0 = inverse.transform((0.0, 0.0))
+        _x1, y1 = inverse.transform((0.0, points * dpi / 72.0))
+        return abs(float(y1) - float(y0))
+
+    def to_data_x(points: float) -> float:
+        x0, _y0 = inverse.transform((0.0, 0.0))
+        x1, _y1 = inverse.transform((points * dpi / 72.0, 0.0))
+        return abs(float(x1) - float(x0))
+
+    with Path(path).open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["node", "x", "y", "radius_x", "radius_y", "font", "color", "community"])
+        for node, (x, y) in positions.items():
+            radius = float(node_radius_pt.get(node, 6.0))
+            font = font_sizes.get(node)
+            writer.writerow([
+                str(node), f"{float(x):.6f}", f"{float(y):.6f}",
+                f"{to_data_x(radius):.6f}", f"{to_data_y(radius):.6f}",
+                "" if font is None else f"{to_data_y(float(font)):.6f}",
+                node_colors.get(node, "#3274a1"),
+                community_by_node.get(str(node), ""),
+            ])
+
+
 def write_readable_network_plot(
     graph,
     path: Path,
@@ -326,6 +372,18 @@ def write_readable_network_plot(
     ax.set_title(title, fontsize=13, fontweight="semibold", color="#2D2D2D", pad=12)
     style_network_axes(ax)
     ax.margins(0.16)
+    try:
+        _write_readable_render_points(
+            path.with_name(f"{path.stem}_render_points.csv"),
+            ax,
+            positions,
+            node_colors=dict(zip(graph.nodes(), node_colors)),
+            node_radius_pt=node_radius_pt,
+            font_sizes=font_sizes,
+            community_by_node=community_by_node,
+        )
+    except Exception:
+        pass
     save_figure(fig, path, dpi=160)
 
     meta = {

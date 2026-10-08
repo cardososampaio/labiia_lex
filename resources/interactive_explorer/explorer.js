@@ -8,7 +8,9 @@
   const isAfcMap = graph.graph_kind === "afc_map";
   // Rede textual: posições, tamanhos e cores finais da figura estática (Gephi).
   const isGephiMap = graph.graph_kind === "gephi_map";
-  const positionScale = isGephiMap ? 1 : graph.analysis_type === "similarity" ? 20 : isAfcMap ? 300 : 100; // similitude: faixa normalizada de ~50 unidades
+  // Rede de expressões do Mapa Temático: bolinhas e rótulos como na figura.
+  const isReadableMap = graph.graph_kind === "readable_map";
+  const positionScale = isGephiMap || isReadableMap ? 1 : graph.analysis_type === "similarity" ? 20 : isAfcMap ? 300 : 100; // similitude: faixa normalizada de ~50 unidades
   const nodeById = new Map(sourceNodes.map(node => [node.id, node]));
   const nodeData = new vis.DataSet();
   const edgeData = new vis.DataSet();
@@ -160,6 +162,7 @@
     const position = node.position || {};
     const base = makeBaseNode(node, position);
     if (isGephiMap) return makeGephiNode(node, base);
+    if (isReadableMap) return makeReadableNode(node, base);
     return isAfcMap ? makeAfcNode(node, base) : base;
   };
   const makeBaseNode = (node, position) => {
@@ -181,6 +184,25 @@
     return {...base, shape: "text", value: undefined, margin: 1, hidden: m.hidden === "1",
       font: {size, face: "Segoe UI", color: "#141414"}};
   };
+  const makeReadableNode = (node, base) => {
+    const m = meta(node);
+    const radius = Math.max(2, Number(m.radius || 6));
+    const size = Math.max(4, Number(m.font || 0) * labelFont / 16);
+    const color = m.color || colorFor(node).background;
+    return {...base, shape: "dot", size: radius, value: undefined, borderWidth: 1,
+      color: {background: color, border: "#FFFFFF", highlight: {background: color, border: "#26313F"}},
+      // Rótulo acima da bolinha, como na figura estática.
+      font: {size, face: "Segoe UI", color: "#26313F", strokeWidth: 3, strokeColor: "#FFFFFF",
+        vadjust: -(2 * radius + size * 1.25)},
+      label: Number(m.font || 0) > 0 && byId("labels").checked ? node.label : ""};
+  };
+  const readableMaxWeight = Math.max(1e-9, ...sourceEdges.map(edge => Number(edge.display_weight || 0)));
+  const makeReadableEdge = edge => {
+    const weight = Math.max(0, Math.min(1, Number(edge.display_weight || 0) / readableMaxWeight));
+    return {id: edge.id, from: edge.source, to: edge.target, title: "",
+      label: byId("weights").checked ? String(edge.raw_weight) : "",
+      width: (0.35 + 1.7 * weight) * 3, color: {color: "#A8B3C2", opacity: 0.55}, smooth: false};
+  };
   const makeGephiEdge = edge => {
     const source = meta(nodeById.get(edge.source));
     const weight = Math.max(0, Math.min(1, Number(edge.display_weight || 0) / gephiMaxWeight));
@@ -191,7 +213,7 @@
       smooth: {type: "curvedCW", roundness: 0.2}};
   };
   const gephiMaxWeight = Math.max(1e-9, ...sourceEdges.map(edge => Number(edge.display_weight || 0)));
-  const makeEdge = edge => isGephiMap ? makeGephiEdge(edge) : ({
+  const makeEdge = edge => isGephiMap ? makeGephiEdge(edge) : isReadableMap ? makeReadableEdge(edge) : ({
     id: edge.id, from: edge.source, to: edge.target,
     value: Number(edge.display_weight || 0),
     label: byId("weights").checked ? String(edge.raw_weight) : "",
@@ -508,7 +530,7 @@
   byId("size-metric").addEventListener("change", redraw);
   byId("labels").addEventListener("change", () => { redraw(); scheduleSaveView(); });
   byId("weights").addEventListener("change", redraw);
-  byId("font-size").addEventListener("input", event => { labelFont = Number(event.target.value); if (isAfcMap || isGephiMap) { redraw(); scheduleSaveView(); return; } nodeData.forEach(node => nodeData.update({id: node.id, font: {size: labelFont}})); scheduleSaveView(); });
+  byId("font-size").addEventListener("input", event => { labelFont = Number(event.target.value); if (isAfcMap || isGephiMap || isReadableMap) { redraw(); scheduleSaveView(); return; } nodeData.forEach(node => nodeData.update({id: node.id, font: {size: labelFont}})); scheduleSaveView(); });
   byId("separation").addEventListener("input", event => network.setOptions({physics: {forceAtlas2Based: {avoidOverlap: Number(event.target.value) / 100}}}));
   byId("gravity").addEventListener("input", event => network.setOptions({physics: {forceAtlas2Based: {gravitationalConstant: Number(event.target.value)}}}));
   byId("center-gravity").addEventListener("input", event => network.setOptions({physics: {forceAtlas2Based: {centralGravity: Number(event.target.value) / 100}}}));

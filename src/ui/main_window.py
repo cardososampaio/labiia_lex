@@ -7652,6 +7652,7 @@ Dúvidas? Consulte a documentação.
             or getattr(result, "graph_data", None) is not None
             or (hasattr(result, "profiles") and hasattr(result, "class_sizes"))
             or getattr(result, "model_result", None) is not None
+            or getattr(result, "expression_network_image_path", None) is not None
         ):
             return None
         try:

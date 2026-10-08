@@ -73,7 +73,7 @@ def test_similarity_explorer_has_zoom_controls_and_readable_initial_scale():
 
     assert 'class="zoom-controls" role="group" aria-label="Zoom da rede"' in html
     assert 'id="zoom-out"' in html and 'id="zoom-in"' in html
-    assert 'const positionScale = isGephiMap ? 1 : graph.analysis_type === "similarity" ? 20 : isAfcMap ? 300 : 100;' in html
+    assert 'const positionScale = isGephiMap || isReadableMap ? 1 : graph.analysis_type === "similarity" ? 20 : isAfcMap ? 300 : 100;' in html
     assert 'byId("zoom-in").addEventListener("click"' in html
     assert 'byId("zoom-out").addEventListener("click"' in html
     assert 'position_scale: positionScale' in html
@@ -447,3 +447,26 @@ def test_bridge_exposes_only_methods_to_pywebview():
     public = sorted(set(re.findall(r"self\.([a-zA-Z]\w*)\s*=", bridge)))
     assert public == []
     assert "bridge.window" not in source
+
+
+def test_thematic_map_explorer_mirrors_expression_network(tmp_path):
+    """O Mapa Temático ganha explorador com a rede de expressões da figura."""
+    import networkx as nx
+    from types import SimpleNamespace
+
+    from src.analysis.interactive_explorer import build_readable_map_graph
+    from src.analysis.readable_network_plot import write_readable_network_plot
+
+    graph = nx.Graph()
+    graph.add_edge("ensino", "pesquisa", weight=0.8)
+    graph.add_edge("pesquisa", "extensao", weight=0.5)
+    image = tmp_path / "expression_network.png"
+    write_readable_network_plot(graph, image, title="t", community_by_node={"ensino": 0, "pesquisa": 0, "extensao": 1})
+    edges_csv = tmp_path / "expression_edges.csv"
+    edges_csv.write_text("source;target;cooccurrence;association_weight\nensino;pesquisa;4;0.8\npesquisa;extensao;2;0.5\n", encoding="utf-8")
+    result = SimpleNamespace(expression_network_image_path=image, edges_csv_path=edges_csv, nodes_csv_path=None)
+    payload = build_readable_map_graph(result, analysis_id="x")
+    assert payload["graph_kind"] == "readable_map"
+    assert {n["label"] for n in payload["nodes"]} == {"ensino", "pesquisa", "extensao"}
+    assert len(payload["edges"]) == 2
+    assert all(float(n["metadata"]["radius"]) > 0 and n["metadata"]["color"] for n in payload["nodes"])

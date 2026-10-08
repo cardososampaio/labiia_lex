@@ -178,6 +178,67 @@ def _read_network_render_points(result: Any) -> dict[str, dict[str, Any]]:
     }
 
 
+def build_readable_map_graph(result: Any, *, analysis_id: str, analysis_type: str = "thematic_map") -> dict[str, Any]:
+    """Rede de expressões do Mapa Temático, nos mesmos lugares da figura."""
+    image = Path(getattr(result, "expression_network_image_path"))
+    points_path = image.with_name(f"{image.stem}_render_points.csv")
+    if not points_path.is_file():
+        raise ValueError("a figura da rede não gravou as posições finais")
+    rows = list(csv.DictReader(points_path.open("r", encoding="utf-8", newline="")))
+    if not rows:
+        raise ValueError("rede de expressões vazia")
+    xs = [float(r["x"]) for r in rows]
+    ys = [float(r["y"]) for r in rows]
+    span_x = max(max(xs) - min(xs), 1e-9)
+    scale = GEPHI_CANVAS_WIDTH / span_x
+    cx, cy = (max(xs) + min(xs)) / 2.0, (max(ys) + min(ys)) / 2.0
+    frequency = {}
+    nodes_csv = getattr(result, "nodes_csv_path", None)
+    if nodes_csv and Path(nodes_csv).is_file():
+        with Path(nodes_csv).open("r", encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle, delimiter=";"):
+                try:
+                    frequency[str(row.get("node_id"))] = int(float(row.get("frequency") or 0))
+                except ValueError:
+                    pass
+    nodes = []
+    for row in rows:
+        node = str(row["node"])
+        community = row.get("community")
+        nodes.append({
+            "id": f"word:{node}",
+            "label": node,
+            "node_type": "word",
+            "community": int(community) if str(community or "").strip().lstrip("-").isdigit() else None,
+            "frequency": frequency.get(node, 0),
+            "x": (float(row["x"]) - cx) * scale,
+            "y": -(float(row["y"]) - cy) * scale,
+            "metadata": {
+                "radius": f"{float(row['radius_y']) * scale:.3f}",
+                "font": f"{float(row['font']) * scale:.3f}" if row.get("font") else "0",
+                "color": str(row.get("color") or ""),
+            },
+        })
+    known = {n["label"] for n in nodes}
+    edges = []
+    edges_csv = getattr(result, "edges_csv_path", None)
+    if edges_csv and Path(edges_csv).is_file():
+        with Path(edges_csv).open("r", encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle, delimiter=";"):
+                source, target = str(row.get("source")), str(row.get("target"))
+                if source in known and target in known:
+                    edges.append({
+                        "source": f"word:{source}", "target": f"word:{target}",
+                        "weight": float(row.get("association_weight") or 0.0),
+                        "edge_type": "cooccurrence", "metric_name": "equivalence_index",
+                    })
+    return build_graph_payload(
+        nodes, edges, analysis_id=analysis_id, analysis_type=analysis_type,
+        graph_kind="readable_map",
+        provenance={"backend": "readable_network_plot", "layout_algorithm": "label_adjust"},
+    )
+
+
 def build_network_graph(
     result: Any,
     *,
@@ -421,6 +482,8 @@ def write_result_explorer_bundle(
         graph, memberships, rankings = build_chd_graph(result, runner, analysis_id=analysis_id)
     elif getattr(result, "model_result", None) is not None:
         graph, memberships, rankings = build_lda_graph(result, analysis_id=analysis_id)
+    elif getattr(result, "expression_network_image_path", None) is not None:
+        graph = build_readable_map_graph(result, analysis_id=analysis_id, analysis_type=analysis_type)
     else:
         raise ValueError(f"não há adaptador de explorador para {analysis_type}")
     provenance = graph.get("provenance")
