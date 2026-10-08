@@ -3557,6 +3557,11 @@ class ResultsViewer(ctk.CTkFrame):
         fit_zoom = int(round(fit_ratio * 100))
         min_zoom = self._zoom_fit_min if allow_below_min else self._zoom_min
         target_zoom = fit_zoom if fit_zoom > 0 else 100
+        # O mapa estratégico (Mapa Temático) fica pequeno demais no ajuste
+        # automático; abre com pelo menos 70%.
+        current = getattr(self, "_current_image_path", None)
+        if current and Path(str(current)).name == "strategic_map.png":
+            target_zoom = max(target_zoom, 70)
         self._set_zoom("Gráfico", target_zoom, sync=sync, min_override=min_zoom)
 
     def _apply_zoom(self, tab_name: str, sync: bool = True) -> None:
