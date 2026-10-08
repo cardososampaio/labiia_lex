@@ -686,7 +686,11 @@ class ResultsViewer(ctk.CTkFrame):
         state = "normal" if path and Path(path).is_dir() and self._interactive_explorer_callback else "disabled"
         button = getattr(self, "btn_interactive_explorer", None)
         if button is not None:
-            button.configure(state=state)
+            # O LDA abre primeiro no mapa de distância entre tópicos; o nome do
+            # botão avisa isso. As demais análises mantêm o nome de sempre.
+            has_topic_map = bool(path) and (Path(path) / "intertopic.json").is_file()
+            text = "Mapa interativo de tópicos" if has_topic_map else "Explorar interativamente"
+            button.configure(state=state, text=text)
 
     def open_interactive_explorer(self) -> None:
         snapshot = self._analysis_tabs.get(self._active_analysis_tab_key or "", {})

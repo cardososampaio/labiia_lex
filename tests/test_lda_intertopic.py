@@ -82,3 +82,26 @@ def test_explorer_bundle_opens_intertopic_first(tmp_path):
     assert "const CAN_OPEN_NETWORK = true" in render_intertopic_page(loaded)
     (tmp_path / "intertopic.json").write_text("{\"schema\": \"outro\"}", encoding="utf-8")
     assert load_intertopic_data(tmp_path) is None
+
+
+def test_large_pages_open_from_file_and_small_inline(tmp_path):
+    from src.interactive_explorer import _INLINE_HTML_LIMIT, _page_source
+
+    assert _page_source(tmp_path, "<p>ok</p>", "_view.html") == {"html": "<p>ok</p>"}
+    big = "x" * (_INLINE_HTML_LIMIT + 10)
+    source = _page_source(tmp_path, big, "_view.html")
+    assert source["url"].startswith("file:")
+    assert (tmp_path / "_view.html").read_text(encoding="utf-8") == big
+
+
+def test_lda_network_keeps_only_top_terms_per_topic():
+    from src.analysis.interactive_explorer import LDA_TERMS_PER_TOPIC, build_lda_graph
+
+    terms = [(f"t{i}", 1.0 / (i + 1)) for i in range(200)]
+    model = SimpleNamespace(
+        topic_terms=[SimpleNamespace(topic_id=0, label="a", terms=terms)],
+        topic_labels=["a"], doc_topic_rows=[], backend="r",
+    )
+    graph, _memberships, rankings = build_lda_graph(SimpleNamespace(model_result=model), analysis_id="x")
+    assert len(graph["edges"]) == LDA_TERMS_PER_TOPIC
+    assert rankings[0]["term_id"].endswith("t0")

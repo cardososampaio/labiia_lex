@@ -393,6 +393,9 @@ def write_result_explorer_bundle(
     return manifest
 
 
+LDA_TERMS_PER_TOPIC = 30
+
+
 def build_lda_graph(result: Any, *, analysis_id: str) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     """Adapt native LDA beta/gamma values, assigning evidence at document level."""
     model = getattr(result, "model_result", None)
@@ -409,7 +412,10 @@ def build_lda_graph(result: Any, *, analysis_id: str) -> tuple[dict[str, Any], l
         topic_id = f"topic:lda:{topic_index + 1}"
         topic_label = str(getattr(topic, "label", "") or (labels[topic_index] if topic_index < len(labels) else f"Tópico {topic_index + 1}"))
         nodes.append({"id": topic_id, "label": topic_label, "node_type": "topic", "community": topic_index + 1})
-        for rank, pair in enumerate(getattr(topic, "terms", []) or [], start=1):
+        # O backend R devolve beta de todo o vocabulário; a rede só precisa dos
+        # termos mais prováveis de cada tópico (o mapa entre tópicos usa o resto).
+        top_pairs = sorted(getattr(topic, "terms", []) or [], key=lambda pair: -float(pair[1]))[:LDA_TERMS_PER_TOPIC]
+        for rank, pair in enumerate(top_pairs, start=1):
             term, beta = str(pair[0]), _finite_number(pair[1], name="LDA beta")
             term_id = f"term:{quote(term.casefold(), safe='')}"
             terms.setdefault(term_id, {"id": term_id, "label": term, "node_type": "term"})

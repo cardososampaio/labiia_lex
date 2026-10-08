@@ -486,10 +486,38 @@ class ExplorerBridge:
         return result
 
     def open_network(self) -> bool:
-        """Troca o mapa de tópicos do LDA pela rede tópico-termo."""
+        """Abre a rede tópico-termo do LDA numa segunda janela.
+
+        Trocar a página da janela atual (``load_html``) falha no WebView2 do
+        Windows; uma janela nova usa o mesmo caminho da abertura normal.
+        """
         if self.window is None:
             return False
-        self.window.load_html(render_explorer_html(self.graph))
+        import webview
+
+        existing = getattr(self, "_network_window", None)
+        if existing is not None:
+            try:
+                existing.restore()
+                existing.show()
+                return True
+            except Exception:
+                self._network_window = None
+        bridge = ExplorerBridge(self.root, dialogs=self.dialogs)
+        window = webview.create_window(
+            f"LabiiaLex — {self.graph.get('analysis_type', 'Explorador')} · rede tópico–termo",
+            **_page_source(self.root, render_explorer_html(self.graph), "_view_network.html"),
+            js_api=bridge,
+            width=1440,
+            height=920,
+            min_size=(850, 600),
+            text_select=True,
+            zoomable=True,
+            confirm_close=False,
+        )
+        bridge.window = window
+        self._network_window = window
+        window.events.closed += lambda: setattr(self, "_network_window", None)
         return True
 
     def export_html(self) -> bool:
@@ -564,6 +592,19 @@ def render_intertopic_page(data: Mapping[str, Any]) -> str:
     return html
 
 
+# O WebView2 recusa HTML em memória acima de 2 MB (NavigateToString); páginas
+# maiores são abertas a partir de um arquivo dentro do próprio pacote.
+_INLINE_HTML_LIMIT = 1_500_000
+
+
+def _page_source(root: Path, html: str, filename: str) -> dict[str, str]:
+    if len(html.encode("utf-8")) <= _INLINE_HTML_LIMIT:
+        return {"html": html}
+    target = Path(root) / filename
+    target.write_text(html, encoding="utf-8")
+    return {"url": target.resolve().as_uri()}
+
+
 def launch_explorer(bundle_dir: str | Path) -> None:
     try:
         import webview
@@ -575,7 +616,7 @@ def launch_explorer(bundle_dir: str | Path) -> None:
     first_page = render_intertopic_page(intertopic) if intertopic else render_explorer_html(graph)
     window = webview.create_window(
         f"LabiiaLex — {graph.get('analysis_type', 'Explorador')}",
-        html=first_page,
+        **_page_source(root, first_page, "_view.html"),
         js_api=bridge,
         width=1440,
         height=920,
