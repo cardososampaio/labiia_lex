@@ -394,8 +394,8 @@ class ThematicMapDialog(BaseAnalysisDialog):
         super().__init__(
             parent,
             "Mapa Temático Estratégico",
-            width=430,
-            height=470,
+            width=650,
+            height=570,
             initial_params=initial_params,
         )
 
