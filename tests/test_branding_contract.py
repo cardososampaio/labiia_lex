@@ -49,7 +49,7 @@ def test_about_popup_text_and_installer_license_share_current_message_contract()
         "Claude Code Opus (v. 4.5, 4.6, 4.7, 4.8, 5, 5.5)",
         "Kimi (2.5 e 2.6)",
         "10) Também aproveitamos o Tall",
-        "O desenvolvimento também contou com a ajuda de colaboradores do <labiia_lab>.",
+        "O desenvolvimento também contou com a ajuda de integrantes do <labiia_lab>.",
         "seis meses de assinatura dos agentes de IA",
     )
 
