@@ -123,9 +123,13 @@ class KeynessDialog(ctk.CTkToplevel):
         self._build_tab_summary(self._tabs.tab(self._tab_summary))
         self._style_tabs()
 
-        ctk.CTkFrame(self, height=1, fg_color=get_themed_color("border")).pack(fill="x", side="bottom")
+        # A barra de ação é reservada ANTES das abas: empacotada depois, ela era
+        # espremida para fora da janela quando esta não estava maximizada e o
+        # botão "Calcular Keyness" sumia.
+        separator = ctk.CTkFrame(self, height=1, fg_color=get_themed_color("border"))
         btn_row = ctk.CTkFrame(self, fg_color="transparent")
-        btn_row.pack(fill="x", side="bottom", padx=10, pady=6)
+        btn_row.pack(fill="x", side="bottom", padx=10, pady=6, before=self._tabs)
+        separator.pack(fill="x", side="bottom", before=self._tabs)
 
         self._btn_run = ctk.CTkButton(
             btn_row,

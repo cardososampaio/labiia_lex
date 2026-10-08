@@ -569,7 +569,9 @@ def _build_xray_params(
 ) -> Dict[str, Any]:
     request = dict(parameters)
     return {
-        "patterns": request.get("patterns", ""),
+        # A janela do X-Ray envia "terms"; antes eles eram descartados aqui e a
+        # análise caía nos termos automáticos.
+        "patterns": request.get("terms") or request.get("patterns", ""),
         "max_docs": request.get("max_docs", 200),
     }
 

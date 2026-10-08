@@ -93,6 +93,20 @@ class WordTreeExtraAnalysis:
                 how="Reduza a frequencia minima ou desative filtros lexicais mais restritivos.",
             )
 
+        # Termo central com várias palavras ("inteligência artificial
+        # generativa"): normaliza cada palavra como o corpus e junta as
+        # ocorrências da sequência num único token antes de contar.
+        phrase = [
+            self._normalize_token(part, use_lemmas=use_lemmas, active_only=False)
+            for part in TOKEN_PATTERN.findall(keyword_raw)
+        ]
+        phrase = [part for part in phrase if part]
+        if len(phrase) > 1:
+            keyword_raw = " ".join(phrase)
+            tokenized_uces = [self._merge_phrase(tokens, phrase) for tokens in tokenized_uces]
+        elif len(phrase) == 1:
+            keyword_raw = phrase[0]
+
         token_counter: Counter[str] = Counter()
         for tokens in tokenized_uces:
             token_counter.update(tokens)
@@ -103,9 +117,15 @@ class WordTreeExtraAnalysis:
                 how="Use um corpus com mais texto ou reduza os filtros de frequencia.",
             )
 
-        keyword = keyword_raw if keyword_raw in token_counter else ""
-        if not keyword:
-            keyword = token_counter.most_common(1)[0][0]
+        if keyword_raw and keyword_raw not in token_counter:
+            # Antes trocava em silêncio pela palavra mais frequente.
+            raise WordTreeExtraAnalysisError(
+                what="Termo central não encontrado.",
+                why=f"\"{keyword_raw}\" não aparece nos segmentos com os filtros atuais "
+                    "(frequência mínima, formas ativas e lemas).",
+                how="Confira a grafia, reduza a frequência mínima ou desmarque \"apenas formas ativas\".",
+            )
+        keyword = keyword_raw or token_counter.most_common(1)[0][0]
 
         edge_counter = self._build_branch_edges(
             tokenized_uces=tokenized_uces,
@@ -196,6 +216,21 @@ class WordTreeExtraAnalysis:
             if tokens:
                 tokenized.append(tokens)
         return tokenized
+
+    @staticmethod
+    def _merge_phrase(tokens: List[str], phrase: List[str]) -> List[str]:
+        """Substitui cada ocorrência da sequência ``phrase`` por um só token."""
+        size = len(phrase)
+        merged: List[str] = []
+        idx = 0
+        while idx < len(tokens):
+            if tokens[idx:idx + size] == phrase:
+                merged.append(" ".join(phrase))
+                idx += size
+            else:
+                merged.append(tokens[idx])
+                idx += 1
+        return merged
 
     def _normalize_token(self, token: str, *, use_lemmas: bool, active_only: bool) -> str:
         """Normalize token according to lemma and lexical activity settings."""

@@ -63,7 +63,8 @@ class XRayExtraAnalysis:
                 how="Importe um corpus válido e tente novamente.",
             )
 
-        patterns = self._normalize_patterns(str(config.get("patterns", "") or ""))
+        # A janela envia "terms"; "patterns" segue aceito por compatibilidade.
+        patterns = self._normalize_patterns(str(config.get("terms") or config.get("patterns") or ""))
         if not patterns:
             patterns = self._infer_default_patterns(records)
         if not patterns:
@@ -122,8 +123,7 @@ class XRayExtraAnalysis:
             return token.startswith(pattern[:-1])
         return token == pattern
 
-    @staticmethod
-    def _infer_default_patterns(records) -> List[str]:
+    def _infer_default_patterns(self, records) -> List[str]:
         counter: Counter[str] = Counter()
         for record in records:
             counter.update(tokenize_text(record.text, remove_stopwords=True, corpus=self.corpus))
