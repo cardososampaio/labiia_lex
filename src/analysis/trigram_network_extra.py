@@ -194,7 +194,8 @@ class TrigramNetworkExtraAnalysis:
             graph,
             path,
             title="Rede de Coocorrência por Trigramas",
-            max_labels=max(24, min(60, int(params.get("top_edges", 60) or 60))),
+            # Todos os nós com rótulo: os nós se afastam para os rótulos caberem.
+            max_labels=max(1, int(graph.number_of_nodes())),
         )
         return
 
