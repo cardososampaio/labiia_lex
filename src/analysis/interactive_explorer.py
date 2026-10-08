@@ -145,6 +145,39 @@ def build_graph_payload(
     return payload
 
 
+GEPHI_CANVAS_WIDTH = 4000.0
+
+
+def _read_network_render_points(result: Any) -> dict[str, dict[str, Any]]:
+    """Pontos finais da rede estática (network_render_points.csv), em unidades
+    do explorador: largura de GEPHI_CANVAS_WIDTH e eixo y para baixo."""
+    image = getattr(result, "graph_image_path", None)
+    if not image:
+        return {}
+    path = Path(image).with_name("network_render_points.csv")
+    if not path.is_file():
+        return {}
+    rows = []
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            try:
+                rows.append((str(row["node"]), float(row["x"]), float(row["y"]),
+                             float(row["font_data"]), str(row.get("color") or "")))
+            except (KeyError, TypeError, ValueError):
+                continue
+    if len(rows) < 2:
+        return {}
+    xs = [r[1] for r in rows]
+    ys = [r[2] for r in rows]
+    span = max(max(xs) - min(xs), 1e-9)
+    scale = GEPHI_CANVAS_WIDTH / span
+    cx, cy = (max(xs) + min(xs)) / 2.0, (max(ys) + min(ys)) / 2.0
+    return {
+        node: {"x": (x - cx) * scale, "y": -(y - cy) * scale, "font": font * scale, "color": color}
+        for node, x, y, font, color in rows
+    }
+
+
 def build_network_graph(
     result: Any,
     *,
@@ -152,10 +185,17 @@ def build_network_graph(
     analysis_type: str = "network_text",
 ) -> dict[str, Any]:
     """Adapt an existing network result without recalculating its metrics."""
+    points = _read_network_render_points(result)
     nodes = []
     for row in getattr(result, "nodes_table", []) or []:
         label = str(row.get("label", row.get("id", "")))
         node_id = str(row.get("id", label))
+        point = points.get(node_id)
+        if points:
+            # Mesmo desenho da figura estática: posição e tamanho finais do
+            # rótulo; termos que a figura omitiu por sobreposição ficam ocultos.
+            row = dict(row)
+            row["x"], row["y"] = (point["x"], point["y"]) if point else (None, None)
         nodes.append({
             "id": f"word:{node_id}",
             "label": label,
@@ -169,6 +209,11 @@ def build_network_graph(
             },
             "x": row.get("x"),
             "y": row.get("y"),
+            **({"metadata": {
+                "font": f"{point['font']:.3f}" if point else "0",
+                "color": point["color"] if point else "",
+                "hidden": "0" if point else "1",
+            }} if points else {}),
         })
     edges = [
         {
@@ -184,6 +229,7 @@ def build_network_graph(
         nodes, edges,
         analysis_id=analysis_id,
         analysis_type=analysis_type,
+        graph_kind="gephi_map" if points else "cooccurrence",
         provenance={
             "backend": str(getattr(result, "layout_backend_used", "existing-network-result")),
             "layout_algorithm": str(getattr(result, "layout_algorithm", "existing")),

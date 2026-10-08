@@ -6,7 +6,9 @@
   const sourceEdges = graph.edges || [];
   // Mapa AFC da CHD: termos nas coordenadas do AFC2DL, como rótulos arrastáveis.
   const isAfcMap = graph.graph_kind === "afc_map";
-  const positionScale = graph.analysis_type === "similarity" ? 20 : isAfcMap ? 300 : 100; // similitude: faixa normalizada de ~50 unidades
+  // Rede textual: posições, tamanhos e cores finais da figura estática (Gephi).
+  const isGephiMap = graph.graph_kind === "gephi_map";
+  const positionScale = isGephiMap ? 1 : graph.analysis_type === "similarity" ? 20 : isAfcMap ? 300 : 100; // similitude: faixa normalizada de ~50 unidades
   const nodeById = new Map(sourceNodes.map(node => [node.id, node]));
   const nodeData = new vis.DataSet();
   const edgeData = new vis.DataSet();
@@ -157,6 +159,7 @@
   const makeNode = node => {
     const position = node.position || {};
     const base = makeBaseNode(node, position);
+    if (isGephiMap) return makeGephiNode(node, base);
     return isAfcMap ? makeAfcNode(node, base) : base;
   };
   const makeBaseNode = (node, position) => {
@@ -171,7 +174,24 @@
       title: ""
     };
   };
-  const makeEdge = edge => ({
+  const meta = node => (node && node.metadata) || {};
+  const makeGephiNode = (node, base) => {
+    const m = meta(node);
+    const size = Math.max(4, Number(m.font || 0) * labelFont / 16);
+    return {...base, shape: "text", value: undefined, margin: 1, hidden: m.hidden === "1",
+      font: {size, face: "Segoe UI", color: "#141414"}};
+  };
+  const makeGephiEdge = edge => {
+    const source = meta(nodeById.get(edge.source));
+    const weight = Math.max(0, Math.min(1, Number(edge.display_weight || 0) / gephiMaxWeight));
+    return {id: edge.id, from: edge.source, to: edge.target, title: "",
+      label: byId("weights").checked ? String(edge.raw_weight) : "",
+      width: 0.3 + 1.1 * Math.sqrt(weight),
+      color: {color: source.color || "#8b99aa", opacity: 0.28 + 0.42 * Math.pow(weight, 0.7)},
+      smooth: {type: "curvedCW", roundness: 0.2}};
+  };
+  const gephiMaxWeight = Math.max(1e-9, ...sourceEdges.map(edge => Number(edge.display_weight || 0)));
+  const makeEdge = edge => isGephiMap ? makeGephiEdge(edge) : ({
     id: edge.id, from: edge.source, to: edge.target,
     value: Number(edge.display_weight || 0),
     label: byId("weights").checked ? String(edge.raw_weight) : "",
@@ -264,7 +284,7 @@
     const visible = filteredIds();
     // No mapa AFC as classes não aparecem como caixas (como no AFC2DL).
     const rows = sourceNodes.filter(node => visible.has(node.id) && !(isAfcMap && node.node_type === "topic"));
-    const edges = sourceEdges.filter(edge => visible.has(edge.source) && visible.has(edge.target)).slice(0, 5000);
+    const edges = sourceEdges.filter(edge => visible.has(edge.source) && visible.has(edge.target)).slice(0, isGephiMap ? 12000 : 5000);
     nodeData.clear(); edgeData.clear();
     if (isAfcMap) afcLayout = {positions: {}, hidden: new Set()};
     nodeData.add(rows.map(makeNode)); edgeData.add(edges.map(makeEdge));
@@ -485,7 +505,7 @@
   byId("size-metric").addEventListener("change", redraw);
   byId("labels").addEventListener("change", () => { redraw(); scheduleSaveView(); });
   byId("weights").addEventListener("change", redraw);
-  byId("font-size").addEventListener("input", event => { labelFont = Number(event.target.value); if (isAfcMap) { redraw(); scheduleSaveView(); return; } nodeData.forEach(node => nodeData.update({id: node.id, font: {size: labelFont}})); scheduleSaveView(); });
+  byId("font-size").addEventListener("input", event => { labelFont = Number(event.target.value); if (isAfcMap || isGephiMap) { redraw(); scheduleSaveView(); return; } nodeData.forEach(node => nodeData.update({id: node.id, font: {size: labelFont}})); scheduleSaveView(); });
   byId("separation").addEventListener("input", event => network.setOptions({physics: {forceAtlas2Based: {avoidOverlap: Number(event.target.value) / 100}}}));
   byId("gravity").addEventListener("input", event => network.setOptions({physics: {forceAtlas2Based: {gravitationalConstant: Number(event.target.value)}}}));
   byId("center-gravity").addEventListener("input", event => network.setOptions({physics: {forceAtlas2Based: {centralGravity: Number(event.target.value) / 100}}}));

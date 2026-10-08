@@ -73,7 +73,7 @@ def test_similarity_explorer_has_zoom_controls_and_readable_initial_scale():
 
     assert 'class="zoom-controls" role="group" aria-label="Zoom da rede"' in html
     assert 'id="zoom-out"' in html and 'id="zoom-in"' in html
-    assert 'const positionScale = graph.analysis_type === "similarity" ? 20 : isAfcMap ? 300 : 100;' in html
+    assert 'const positionScale = isGephiMap ? 1 : graph.analysis_type === "similarity" ? 20 : isAfcMap ? 300 : 100;' in html
     assert 'byId("zoom-in").addEventListener("click"' in html
     assert 'byId("zoom-out").addEventListener("click"' in html
     assert 'position_scale: positionScale' in html
@@ -400,3 +400,35 @@ def test_multi_uce_document_aggregates_lexical_occurrences_once_per_term(tmp_pat
             "SELECT count FROM node_terms WHERE node_id='term:governo' AND unit_id=?", (uci_id,)
         ).fetchone()
     assert observed == (2,)
+
+
+def test_network_explorer_mirrors_static_render_points(tmp_path):
+    """A rede textual no explorador usa posição, tamanho e cor finais da figura."""
+    from types import SimpleNamespace
+
+    from src.analysis.interactive_explorer import build_network_graph
+
+    image = tmp_path / "network_text.png"
+    (tmp_path / "network_render_points.csv").write_text(
+        "node,label,x,y,font_data,community,color\n"
+        "uso,uso,0,0,4,1,#F07F0A\n"
+        "dado,dado,10,5,2,2,#2E9E3F\n",
+        encoding="utf-8",
+    )
+    result = SimpleNamespace(
+        graph_image_path=image,
+        nodes_table=[
+            {"id": "uso", "label": "uso", "community": 1, "frequency": 9, "x": 99, "y": 99},
+            {"id": "dado", "label": "dado", "community": 2, "frequency": 3},
+            {"id": "oculto", "label": "oculto", "community": 2, "frequency": 1},
+        ],
+        edges_table=[{"source": "uso", "target": "dado", "weight": 2.0}],
+    )
+    graph = build_network_graph(result, analysis_id="x")
+    assert graph["graph_kind"] == "gephi_map"
+    nodes = {n["id"]: n for n in graph["nodes"]}
+    assert nodes["word:uso"]["position"] == {"x": -2000.0, "y": 1000.0}
+    assert nodes["word:dado"]["position"] == {"x": 2000.0, "y": -1000.0}
+    assert float(nodes["word:uso"]["metadata"]["font"]) == 1600.0
+    assert nodes["word:oculto"]["metadata"]["hidden"] == "1"
+    assert nodes["word:dado"]["metadata"]["color"] == "#2E9E3F"

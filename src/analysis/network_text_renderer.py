@@ -429,6 +429,15 @@ def render_network(
             )
             continue
 
+        try:
+            _write_render_points(
+                output_path.with_name("network_render_points.csv"),
+                ax,
+                visible_text_items,
+                nodes_table,
+            )
+        except Exception:
+            pass
         png_path = output_path.with_suffix(".png")
         fig.savefig(
             str(png_path),
@@ -482,6 +491,38 @@ def render_network(
         png_path if png_path and png_path.exists() else None,
         svg_path if svg_path and svg_path.exists() else None,
     )
+
+
+def _write_render_points(path: Path, ax, text_items, nodes_table: List[Dict[str, Any]]) -> None:
+    """Posição, tamanho e cor finais de cada rótulo da figura estática.
+
+    O explorador interativo lê este arquivo para reproduzir a mesma rede
+    (posições depois da reacomodação Gephi e do ajuste de rótulos).
+    ``font_data`` é a altura da fonte em unidades do gráfico (eixos iguais).
+    """
+    import csv
+
+    community = {
+        str(row.get("id", row.get("label", ""))): row.get("community")
+        for row in nodes_table or []
+    }
+    inverse = ax.transData.inverted()
+    dpi = float(ax.figure.dpi)
+    with Path(path).open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["node", "label", "x", "y", "font_data", "community", "color"])
+        for node, text in text_items:
+            x, y = text.get_position()
+            pixels = float(text.get_fontsize()) * dpi / 72.0
+            _x0, y0 = inverse.transform((0.0, 0.0))
+            _x1, y1 = inverse.transform((0.0, pixels))
+            comm = community.get(str(node))
+            writer.writerow([
+                str(node), text.get_text(), f"{float(x):.6f}", f"{float(y):.6f}",
+                f"{abs(float(y1) - float(y0)):.6f}",
+                "" if comm is None else comm,
+                get_community_color(int(comm or 0)),
+            ])
 
 
 def _set_axis_limits_from_points(
