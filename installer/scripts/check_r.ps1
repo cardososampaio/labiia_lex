@@ -2,7 +2,7 @@
 param(
     [string]$JsonOut = "",
     [string]$CranUrl = "https://cloud.r-project.org",
-    [string]$MinVersion = "4.0.0"
+    [string]$MinVersion = "4.5.0"
 )
 
 Set-StrictMode -Version Latest

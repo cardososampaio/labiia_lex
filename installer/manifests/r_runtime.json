@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "description": "R instalado automaticamente pelo instalador quando nao ha R >= min_r_version. O SHA-256 e conferido no build e no download.",
+  "min_r_version": "4.5.0",
+  "version": "4.6.1",
+  "file_name": "R-4.6.1-win.exe",
+  "urls": [
+    "https://cran.r-project.org/bin/windows/base/old/4.6.1/R-4.6.1-win.exe",
+    "https://cloud.r-project.org/bin/windows/base/old/4.6.1/R-4.6.1-win.exe"
+  ],
+  "sha256": "c5424c40cd70ef85765a55d2ff96bb602b5f30ed536938ff004f14db5db3c2df",
+  "silent_args": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /NOICONS"
+}

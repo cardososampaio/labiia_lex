@@ -88,7 +88,7 @@ def test_r_lock_manifest_matches_external_r_strategy_and_lda_packages():
     assert lock_payload["require_bundled_runtime"] is False
     assert lock_payload["external_runtime_required"] is True
     assert lock_payload["versioned_library"] is True
-    assert lock_payload["r_version_min"] == "4.0.0"
+    assert lock_payload["r_version_min"] == "4.5.0"
     assert lock_payload["mirror_policy"]["r_4_6_plus_primary"] == "https://cloud.r-project.org"
     assert {"topicmodels", "slam", "rgexf", "ldatuning", "fmsb"}.issubset(lock_packages)
     assert set(_STRICT_R_PACKAGES).issubset(lock_packages)
@@ -333,7 +333,7 @@ def test_r_installer_uses_versioned_library_and_r46_mirror_policy():
     assert "text_pipeline_smoke" in installer_text
     assert "allow_source_fallback" in installer_text
     assert "r_version_at_least(\"4.6.0\")" in installer_text
-    assert '[string]$MinVersion = "4.0.0"' in check_r_text
+    assert '[string]$MinVersion = "4.5.0"' in check_r_text
     assert '"stopwords"' in installer_text
     assert '"stringi"' in installer_text
     assert '"path_priority"' in check_r_text
@@ -366,3 +366,38 @@ def test_help_mentions_current_wordcloud_shapes():
         "star",
     ):
         assert shape in help_text
+
+
+# --- Instalador 1.20.1: R automático, WebView2 e build limpo -----------------
+
+def test_r_runtime_manifest_pins_official_installer_with_sha256():
+    runtime = json.loads((PROJECT_ROOT / "installer" / "manifests" / "r_runtime.json").read_text(encoding="utf-8"))
+    assert runtime["min_r_version"] == "4.5.0"
+    assert runtime["file_name"] == f"R-{runtime['version']}-win.exe"
+    assert len(runtime["sha256"]) == 64
+    assert all(url.startswith("https://") and f"/old/{runtime['version']}/" in url for url in runtime["urls"])
+    assert "/CURRENTUSER" in runtime["silent_args"] and "/VERYSILENT" in runtime["silent_args"]
+    for name in ("r_packages_core.json", "r_packages_optional.json"):
+        manifest = json.loads((PROJECT_ROOT / "installer" / "manifests" / name).read_text(encoding="utf-8"))
+        assert manifest["min_r_version"] == "4.5.0"
+
+
+def test_inno_installs_r_and_webview2_and_drops_embeddings_task():
+    iss = (PROJECT_ROOT / "installer" / "inno" / "LabiiaLex.iss").read_text(encoding="utf-8")
+    assert "function DownloadAndInstallR(" in iss
+    assert "CreateDownloadPage(" in iss and "{#RRuntimeSHA256}" in iss
+    assert "procedure EnsureWebView2();" in iss
+    assert "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" in iss
+    assert r'installer\redist\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy' in iss
+    assert 'Name: "semantic_topics"' not in iss
+    assert "VersionTokenAtLeast(Token, '4.0.0')" not in iss
+
+
+def test_release_build_uses_clean_worktree_and_sanitizes_config():
+    build = (PROJECT_ROOT / "scripts" / "build_release_installer.ps1").read_text(encoding="utf-8")
+    assert "function Invoke-CleanWorktreeBuild" in build and "worktree add --detach" in build
+    assert "function Clear-PersonalConfig" in build
+    assert '"last_analysis_params"' in build and '"show_startup_about"' in build
+    assert "Assert-FileSha256 -Path $rInstaller" in build
+    assert "Microsoft Corporation" in build
+    assert (PROJECT_ROOT / "installer" / "LEIA-ME-1.20.1.txt").is_file()

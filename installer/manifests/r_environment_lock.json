@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "profile": "production",
-  "r_version_min": "4.0.0",
+  "r_version_min": "4.5.0",
   "r_snapshot": "2026-03-01",
   "require_bundled_runtime": false,
   "external_runtime_required": true,

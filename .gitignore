@@ -58,3 +58,4 @@ tmp_self_test*.json
 Thumbs.db
 Desktop.ini
 .DS_Store
+installer/_cache/

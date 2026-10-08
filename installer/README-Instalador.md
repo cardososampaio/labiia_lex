@@ -5,8 +5,10 @@
 Gerar um instalador `.exe` via Inno Setup 6.x que:
 
 - instala o labiia_lex por usuario em `%LOCALAPPDATA%\Programs\LabiiaLex`;
-- exige apenas R 4.0+ como pre-requisito externo;
+- usa o R 4.5+ ja instalado ou, se faltar, baixa e instala sozinho o R oficial
+  fixado em `installer/manifests/r_runtime.json` (SHA-256 conferido), so para o usuario;
 - escolhe automaticamente o R mais novo instalado no computador;
+- instala o runtime WebView2 da Microsoft (exploradores interativos) se faltar;
 - instala automaticamente os pacotes R em biblioteca versionada dentro de
   `%LOCALAPPDATA%\LabiiaLex\R\library`;
 - valida a instalacao usando `LabiiaLex.exe --self-test`;
@@ -18,10 +20,14 @@ Gerar um instalador `.exe` via Inno Setup 6.x que:
 - Windows 10/11 x64
 - Python do projeto com dependencias de runtime e `PyInstaller`
 - Inno Setup 6.x (`ISCC.exe`)
-- R 4.0+ disponivel para os testes locais
+- R 4.5+ disponivel para os testes locais
 - Internet para provisao de pacotes R durante validacao completa
 
 ## Comandos de build
+
+O build roda por padrao numa copia limpa (`git worktree`) do commit atual, sem
+`config.json` pessoal nem historico; use `-InPlace` para construir na pasta atual.
+Os downloads do R e do WebView2 ficam em cache em `installer/_cache/`.
 
 Build completo sem assinatura:
 

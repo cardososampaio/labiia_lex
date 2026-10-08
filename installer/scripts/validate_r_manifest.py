@@ -19,7 +19,7 @@ def validate_r_lock(path: str | Path, *, r_version: str | None = None, installed
     try:
         payload = json.loads(target.read_text(encoding="utf-8"))
         packages = [str(item).strip() for item in payload.get("packages", [])]
-        minimum = str(payload.get("r_version_min", "4.0.0"))
+        minimum = str(payload.get("r_version_min", "4.5.0"))
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
         return {"ok": False, "path": str(target), "errors": [str(exc)]}
     errors = []

@@ -6,7 +6,10 @@ param(
     [switch]$IncludeSemanticTopics,
     [switch]$SkipPyInstaller,
     [switch]$SkipInno,
-    [switch]$SkipSigning
+    [switch]$SkipSigning,
+    # Por padrão o build roda numa cópia limpa (git worktree) do HEAD, sem as
+    # preferências e o histórico locais. -InPlace usa a pasta atual.
+    [switch]$InPlace
 )
 
 $ErrorActionPreference = "Stop"
@@ -272,7 +275,103 @@ function Test-SemanticRuntimeDeps {
     return ($LASTEXITCODE -eq 0)
 }
 
+function Invoke-CleanWorktreeBuild {
+    param([string]$ProjectRoot)
+    $python = Resolve-PythonExe -Preferred $PythonExe -ProjectRoot $ProjectRoot
+    $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+    $worktree = Join-Path ([System.IO.Path]::GetTempPath()) "labiialex_build_$stamp"
+    Write-Host "[build] Criando cópia limpa do HEAD em $worktree ..."
+    & git -C $ProjectRoot worktree add --detach $worktree HEAD | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "git worktree add falhou." }
+    try {
+        & git -C $worktree lfs pull | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "git lfs pull falhou na cópia limpa." }
+        $cache = Join-Path $ProjectRoot "installer\_cache"
+        if (Test-Path $cache) {
+            Copy-Item $cache (Join-Path $worktree "installer\_cache") -Recurse -Force
+        }
+        $childArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+            (Join-Path $worktree "scripts\build_release_installer.ps1"), "-InPlace", "-PythonExe", $python)
+        if ($AppVersion) { $childArgs += @("-AppVersion", $AppVersion) }
+        if ($SemanticPythonExe) { $childArgs += @("-SemanticPythonExe", $SemanticPythonExe) }
+        if ($IncludeSemanticTopics) { $childArgs += "-IncludeSemanticTopics" }
+        if ($SkipPyInstaller) { $childArgs += "-SkipPyInstaller" }
+        if ($SkipInno) { $childArgs += "-SkipInno" }
+        if ($SkipSigning) { $childArgs += "-SkipSigning" }
+        & powershell.exe @childArgs
+        $exitCode = $LASTEXITCODE
+        foreach ($sub in @("installer\dist", "installer\_debug", "installer\_cache")) {
+            $from = Join-Path $worktree $sub
+            if (Test-Path $from) {
+                $to = Join-Path $ProjectRoot $sub
+                New-Item -ItemType Directory -Force -Path $to | Out-Null
+                Copy-Item (Join-Path $from "*") $to -Recurse -Force
+            }
+        }
+        return $exitCode
+    }
+    finally {
+        & git -C $ProjectRoot worktree remove --force $worktree | Out-Host
+    }
+}
+
+function Assert-FileSha256 {
+    param([string]$Path, [string]$Expected)
+    $actual = (Get-FileHash -Path $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $Expected.ToLowerInvariant()) {
+        throw "SHA-256 divergente para $Path (esperado $Expected, obtido $actual)."
+    }
+}
+
+function Get-CachedDownload {
+    param([string]$CacheDir, [string]$FileName, [string[]]$Urls)
+    New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
+    $target = Join-Path $CacheDir $FileName
+    if (Test-Path $target) { return $target }
+    foreach ($url in $Urls) {
+        try {
+            Write-Host "[build] Baixando $url"
+            $ProgressPreference = "SilentlyContinue"
+            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $target -TimeoutSec 600
+            return $target
+        }
+        catch {
+            Write-Host "[build] Falha ao baixar ${url}: $($_.Exception.Message)"
+            Remove-Item -LiteralPath $target -ErrorAction SilentlyContinue
+        }
+    }
+    throw "Não foi possível baixar $FileName."
+}
+
+function Clear-PersonalConfig {
+    param([string]$StageDir)
+    # O config.json empacotado deve ser o de um usuário novo.
+    $configs = @(
+        (Join-Path $StageDir "config.json"),
+        (Join-Path $StageDir "_internal\config.json")
+    ) | Where-Object { Test-Path $_ }
+    foreach ($configPath in $configs) {
+        $config = Get-Content $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $config | Add-Member -NotePropertyName "last_analysis_params" -NotePropertyValue ([pscustomobject]@{}) -Force
+        $config | Add-Member -NotePropertyName "r_path" -NotePropertyValue "" -Force
+        $config | Add-Member -NotePropertyName "show_startup_about" -NotePropertyValue $true -Force
+        $config | Add-Member -NotePropertyName "show_guided_tour_on_startup" -NotePropertyValue $true -Force
+        $config | Add-Member -NotePropertyName "guided_tour_version_seen" -NotePropertyValue "" -Force
+        $json = $config | ConvertTo-Json -Depth 20
+        [System.IO.File]::WriteAllText($configPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "[build] config.json de usuário novo: $configPath"
+    }
+    foreach ($personal in @("history", "_internal\history", "Corpus para testes", "_internal\Corpus para testes")) {
+        $candidate = Join-Path $StageDir $personal
+        if (Test-Path $candidate) { throw "Stage contém dados pessoais: $candidate" }
+    }
+}
+
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+if (-not $InPlace) {
+    $code = Invoke-CleanWorktreeBuild -ProjectRoot $root
+    exit $code
+}
 $specPath = Join-Path $root "labiialex_app.spec"
 $interactiveSpecPath = Join-Path $root "interactive_explorer.spec"
 $semanticSpecPath = Join-Path $root "semantic_topics_worker.spec"
@@ -405,6 +504,27 @@ New-Item -ItemType Directory -Force -Path $stageInstallerManifests | Out-Null
 Copy-Item (Join-Path $root "installer\scripts\*") $stageInstallerScripts -Recurse -Force
 Copy-Item (Join-Path $root "installer\manifests\*") $stageInstallerManifests -Recurse -Force
 Copy-Item (Join-Path $root "license.txt") $stageDir -Force
+Clear-PersonalConfig -StageDir $stageDir
+
+# R instalado automaticamente quando faltar: confere a versão fixada (o
+# instalador baixa do CRAN no computador do usuário e confere o mesmo SHA-256).
+$cacheDir = Join-Path $root "installer\_cache"
+$rRuntime = Get-Content (Join-Path $root "installer\manifests\r_runtime.json") -Raw | ConvertFrom-Json
+if (-not $rRuntime.sha256) { throw "r_runtime.json sem sha256." }
+$rInstaller = Get-CachedDownload -CacheDir $cacheDir -FileName $rRuntime.file_name -Urls @($rRuntime.urls)
+Assert-FileSha256 -Path $rInstaller -Expected $rRuntime.sha256
+$rSignature = Get-AuthenticodeSignature -FilePath $rInstaller
+if ($rSignature.Status -ne "Valid") { throw "Assinatura do instalador do R inválida: $($rSignature.Status)" }
+
+# WebView2 (exploradores interativos): bootstrapper oficial embutido no setup.
+$webview = Get-CachedDownload -CacheDir $cacheDir -FileName "MicrosoftEdgeWebview2Setup.exe" -Urls @("https://go.microsoft.com/fwlink/p/?LinkId=2124703")
+$webviewSignature = Get-AuthenticodeSignature -FilePath $webview
+if ($webviewSignature.Status -ne "Valid" -or $webviewSignature.SignerCertificate.Subject -notmatch "Microsoft Corporation") {
+    throw "Bootstrapper do WebView2 sem assinatura válida da Microsoft."
+}
+$stageRedist = Join-Path $stageDir "installer\redist"
+New-Item -ItemType Directory -Force -Path $stageRedist | Out-Null
+Copy-Item -LiteralPath $webview -Destination (Join-Path $stageRedist "MicrosoftEdgeWebview2Setup.exe") -Force
 Write-Host "[build] Estrategia de runtime: R externo obrigatorio no computador do usuario."
 
 if (-not (Test-Path (Join-Path $stageDir "LabiiaLex.exe"))) {
@@ -436,7 +556,9 @@ $requiredStageFiles = @(
     (Join-Path $stageDir "installer\scripts\validate_install.ps1"),
     (Join-Path $stageDir "installer\manifests\r_packages_core.json"),
     (Join-Path $stageDir "installer\manifests\r_packages_optional.json"),
-    (Join-Path $stageDir "installer\manifests\r_environment_lock.json")
+    (Join-Path $stageDir "installer\manifests\r_environment_lock.json"),
+    (Join-Path $stageDir "installer\manifests\r_runtime.json"),
+    (Join-Path $stageDir "installer\redist\MicrosoftEdgeWebview2Setup.exe")
 )
 foreach ($req in $requiredStageFiles) {
     if (-not (Test-Path $req)) {
@@ -610,7 +732,11 @@ if (-not $SkipInno) {
     $iscc = Resolve-Iscc
     $runnerSha256 = (Get-FileHash -Path $runnerJar -Algorithm SHA256).Hash.ToLowerInvariant()
 
-    & $iscc "/DSourceDir=$stageDir" "/DAppVersion=$AppVersion" "/DSetupOutputDir=$installerDistDir" "/DGephiRunnerSHA256=$runnerSha256" $innoScript
+    $rUrls = @($rRuntime.urls)
+    & $iscc "/DSourceDir=$stageDir" "/DAppVersion=$AppVersion" "/DSetupOutputDir=$installerDistDir" "/DGephiRunnerSHA256=$runnerSha256" `
+        "/DRRuntimeVersion=$($rRuntime.version)" "/DRRuntimeFile=$($rRuntime.file_name)" `
+        "/DRRuntimeUrl1=$($rUrls[0])" "/DRRuntimeUrl2=$($rUrls[-1])" "/DRRuntimeSHA256=$($rRuntime.sha256)" `
+        "/DRRuntimeArgs=$($rRuntime.silent_args)" $innoScript
     if ($LASTEXITCODE -ne 0) {
         throw "ISCC falhou com codigo $LASTEXITCODE"
     }
@@ -626,6 +752,12 @@ if (-not $SkipInno) {
         Assert-AuthenticodeSignature -FilePath $setupPath -ExpectedPublisher "LabiiaLex"
     }
 
+    $setupHash = (Get-FileHash -Path $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -Path "$setupPath.sha256" -Value ("{0} *{1}" -f $setupHash, (Split-Path $setupPath -Leaf)) -Encoding ASCII
+    $readme = Join-Path $root ("installer\LEIA-ME-{0}.txt" -f $AppVersion)
+    if (Test-Path $readme) {
+        Copy-Item -LiteralPath $readme -Destination (Join-Path $installerDistDir ("LEIA-ME-labiia_lex-{0}.txt" -f $AppVersion)) -Force
+    }
     Write-Host "[build] Setup gerado: $setupPath"
 }
 

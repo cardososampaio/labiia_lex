@@ -7378,9 +7378,9 @@ Dúvidas? Consulte a documentação.
         frozen_worker = Path(sys.executable).parent / "extensions" / "semantic-topics" / "LabiiaLexEmbeddings.exe"
         if getattr(sys, "frozen", False):
             if not frozen_worker.is_file():
-                show_error(self, what="Componente de embeddings ausente.",
-                           why="A instalação não contém LabiiaLexEmbeddings.exe.",
-                           how="Instale o componente neural opcional do LabiiaLex.")
+                show_error(self, what="Tópicos por embeddings não incluídos nesta versão.",
+                           why="O motor neural e o modelo de linguagem (cerca de 1,5 GB) não fazem parte do instalador do LabiiaLex 1.20.1.",
+                           how="Use LDA ou Mapa Temático para identificar temas. O recurso voltará como componente opcional numa próxima versão.")
                 return
         elif importlib.util.find_spec("sentence_transformers") is None:
             show_error(self, what="Componente neural opcional não instalado.",

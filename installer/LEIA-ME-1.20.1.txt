@@ -1,0 +1,56 @@
+COMO INSTALAR O LABIIA_LEX 1.20.1
+
+ANTES DE COMECAR
+
+Voce nao precisa instalar nada antes. Basta conectar o computador a
+internet e executar o instalador. Python, Java, Gephi e os demais
+componentes ja estao dentro dele.
+
+O labiia_lex usa o R (gratuito) para varias analises:
+- se o computador ja tiver o R 4.5 ou mais novo, ele sera usado;
+- se nao tiver (ou se tiver um R mais antigo), o instalador baixa e instala
+  sozinho o R 4.6.1 oficial do CRAN (cerca de 90 MB), so para o seu usuario.
+
+PASSO A PASSO
+
+1. Conecte o computador a internet.
+
+2. Execute labiia_lex-Setup-x64-1.20.1.exe.
+
+3. Se o Windows mostrar "O Windows protegeu o computador", clique em
+   "Mais informacoes" e depois em "Executar assim mesmo". Esse aviso aparece
+   porque o instalador ainda nao possui assinatura digital paga. Nao ha
+   qualquer virus ou malware.
+
+4. Na pagina "Verificacao do R", clique em Avancar. Se for preciso instalar
+   o R, o instalador mostra o download e instala o R automaticamente.
+
+5. Em seguida, o instalador baixa todos os pacotes R necessarios. A primeira
+   instalacao pode demorar de 10 a 30 minutos, conforme a internet. Nao
+   desligue o computador nem interrompa a conexao.
+
+6. Se a instalacao dos pacotes falhar, confira a conexao e clique em
+   "Repetir". Se cancelar, execute o instalador novamente. O atalho
+   "Reparar pacotes R do labiia_lex" tambem fica disponivel no Menu Iniciar.
+
+INFORMACOES
+
+- Nao e preciso ser administrador.
+- Requer Windows 10 ou 11, 64 bits.
+- Recomendado: 8 GB de memoria RAM (16 GB para corpora grandes).
+- As janelas "Explorar interativamente" usam o componente WebView2 da
+  Microsoft. Ele ja vem no Windows 11; no Windows 10, o instalador o instala
+  automaticamente se faltar.
+- O programa analisa textos em portugues, espanhol e ingles.
+- O botao "?" ao lado de Exportar explica cada teste: o que faz, o que
+  significa e como interpretar.
+- "Topicos por embeddings" nao esta incluido nesta versao.
+- Como e um software feito por agentes de IA, erros ainda podem acontecer.
+
+DESINSTALAR
+
+Use "Adicionar ou remover programas" do Windows. O R instalado pelo
+labiia_lex continua no computador e pode ser removido separadamente.
+
+Duvidas, sugestoes, problemas e, especialmente, elogios:
+cardososampaio@gmail.com

@@ -18,6 +18,26 @@
   #define GephiRunnerSHA256 ""
 #endif
 
+; R instalado automaticamente quando nao ha R >= 4.5 (installer/manifests/r_runtime.json).
+#ifndef RRuntimeVersion
+  #define RRuntimeVersion "4.6.1"
+#endif
+#ifndef RRuntimeFile
+  #define RRuntimeFile "R-4.6.1-win.exe"
+#endif
+#ifndef RRuntimeUrl1
+  #define RRuntimeUrl1 "https://cran.r-project.org/bin/windows/base/old/4.6.1/R-4.6.1-win.exe"
+#endif
+#ifndef RRuntimeUrl2
+  #define RRuntimeUrl2 "https://cloud.r-project.org/bin/windows/base/old/4.6.1/R-4.6.1-win.exe"
+#endif
+#ifndef RRuntimeSHA256
+  #define RRuntimeSHA256 "c5424c40cd70ef85765a55d2ff96bb602b5f30ed536938ff004f14db5db3c2df"
+#endif
+#ifndef RRuntimeArgs
+  #define RRuntimeArgs "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /NOICONS"
+#endif
+
 [Setup]
 AppId={{4DE6D54E-3283-4CFA-8F42-2717E7DF4D74}
 AppName=<labiia_lex>
@@ -53,7 +73,6 @@ Name: "portuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na area de trabalho"; GroupDescription: "Atalhos:"; Flags: unchecked
-Name: "semantic_topics"; Description: "Instalar o worker CPU opcional de embeddings (requer modelo local)"; GroupDescription: "Componentes opcionais:"; Flags: unchecked
 
 [Dirs]
 Name: "{localappdata}\LabiiaLex"
@@ -64,8 +83,8 @@ Name: "{localappdata}\LabiiaLex\R\library"
 
 [Files]
 Source: "{#SourceDir}\installer\scripts\check_r.ps1"; Flags: dontcopy
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "extensions/semantic-topics/*"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#SourceDir}\extensions\semantic-topics\*"; DestDir: "{app}\extensions\semantic-topics"; Tasks: semantic_topics; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\installer\redist\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "extensions\semantic-topics\*,installer\redist\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\labiia_lex\labiia_lex"; Filename: "{app}\LabiiaLex.exe"
@@ -102,6 +121,9 @@ var
   RCheckMessage: string;
   RCheckDownloadUrl: string;
   InstallFailed: Boolean;
+  RNeedsAutoInstall: Boolean;
+  RAutoInstallAttempted: Boolean;
+  RDownloadPage: TDownloadWizardPage;
 
 function RunRPrereqCheck(): Boolean;
   forward;
@@ -510,7 +532,7 @@ begin
     Token := ExtractFirstVersionToken(VersionText);
     if Token <> '' then
     begin
-      Result := VersionTokenAtLeast(Token, '4.0.0');
+      Result := VersionTokenAtLeast(Token, '4.5.0');
       Exit;
     end;
   end;
@@ -524,16 +546,16 @@ begin
     if Token <> '' then
     begin
       VersionText := Token;
-      Result := VersionTokenAtLeast(Token, '4.0.0');
+      Result := VersionTokenAtLeast(Token, '4.5.0');
       Exit;
     end;
   end;
 
   { Fallback 2: valida diretamente no R e usa apenas exit code }
-  CheckParams := '--vanilla -e "q(status=if (getRversion() >= ''4.0.0'') 0 else 1)"';
+  CheckParams := '--vanilla -e "q(status=if (getRversion() >= ''4.5.0'') 0 else 1)"';
   if ProbeCommandExecutable(RScriptPath, CheckParams) then
   begin
-    VersionText := '4.0+';
+    VersionText := '4.5+';
     Result := True;
     Exit;
   end;
@@ -582,6 +604,132 @@ begin
   Result := DirectPath;
 end;
 
+function OnRDownloadProgress(const Url, FileName: String; const Progress, ProgressMax: Int64): Boolean;
+begin
+  Result := True;
+end;
+
+function RRuntimeInstallDir(): string;
+begin
+  Result := ExpandConstant('{localappdata}\Programs\R\R-{#RRuntimeVersion}');
+end;
+
+{ Baixa (com SHA-256 conferido) e instala o R oficial so para o usuario. }
+function DownloadAndInstallR(const UsePage: Boolean): Boolean;
+var
+  InstallerPath: string;
+  ResultCode: Integer;
+  Downloaded: Boolean;
+begin
+  Result := False;
+  RAutoInstallAttempted := True;
+  InstallerPath := ExpandConstant('{tmp}\{#RRuntimeFile}');
+  Downloaded := False;
+  Log('Instalacao automatica do R {#RRuntimeVersion}: inicio');
+
+  if UsePage and (RDownloadPage <> nil) then
+  begin
+    RDownloadPage.Clear;
+    RDownloadPage.Add('{#RRuntimeUrl1}', '{#RRuntimeFile}', '{#RRuntimeSHA256}');
+    RDownloadPage.Show;
+    try
+      try
+        RDownloadPage.Download;
+        Downloaded := True;
+      except
+        Log('Download do R (mirror 1) falhou: ' + GetExceptionMessage);
+        try
+          RDownloadPage.Clear;
+          RDownloadPage.Add('{#RRuntimeUrl2}', '{#RRuntimeFile}', '{#RRuntimeSHA256}');
+          RDownloadPage.Download;
+          Downloaded := True;
+        except
+          Log('Download do R (mirror 2) falhou: ' + GetExceptionMessage);
+        end;
+      end;
+      if Downloaded then
+      begin
+        RDownloadPage.SetText('Instalando o R {#RRuntimeVersion}...', 'Isso leva cerca de um minuto. Nao feche esta janela.');
+        RDownloadPage.SetProgress(0, 0);
+        Exec(InstallerPath, '{#RRuntimeArgs} /DIR="' + RRuntimeInstallDir() + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+        Log('Instalador do R terminou com codigo ' + IntToStr(ResultCode));
+      end;
+    finally
+      RDownloadPage.Hide;
+    end;
+  end
+  else
+  begin
+    try
+      DownloadTemporaryFile('{#RRuntimeUrl1}', '{#RRuntimeFile}', '{#RRuntimeSHA256}', @OnRDownloadProgress);
+      Downloaded := True;
+    except
+      Log('Download do R (mirror 1) falhou: ' + GetExceptionMessage);
+      try
+        DownloadTemporaryFile('{#RRuntimeUrl2}', '{#RRuntimeFile}', '{#RRuntimeSHA256}', @OnRDownloadProgress);
+        Downloaded := True;
+      except
+        Log('Download do R (mirror 2) falhou: ' + GetExceptionMessage);
+      end;
+    end;
+    if Downloaded then
+    begin
+      Exec(InstallerPath, '{#RRuntimeArgs} /DIR="' + RRuntimeInstallDir() + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      Log('Instalador do R terminou com codigo ' + IntToStr(ResultCode));
+    end;
+  end;
+
+  if not Downloaded then
+  begin
+    RCheckMessage :=
+      'Nao foi possivel baixar o R automaticamente. Verifique a conexao com a internet ' +
+      'ou instale o R manualmente em https://cran.r-project.org/bin/windows/base/ e execute este instalador novamente.';
+    Exit;
+  end;
+
+  { Confere de novo: o R recem-instalado deve ser o escolhido (o mais novo). }
+  Result := RunRPrereqCheck();
+  if Result then
+    RNeedsAutoInstall := False
+  else
+    RCheckMessage :=
+      'O R foi baixado, mas a instalacao automatica nao terminou corretamente. ' +
+      'Instale o R manualmente em https://cran.r-project.org/bin/windows/base/ e execute este instalador novamente.';
+  Log('Instalacao automatica do R: ' + IntToStr(Ord(Result)));
+end;
+
+{ Runtime do Microsoft Edge WebView2, usado pelos exploradores interativos. }
+function IsWebView2Installed(): Boolean;
+var
+  Version: string;
+begin
+  Result :=
+    (RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')) or
+    (RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')) or
+    (RegQueryStringValue(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
+end;
+
+procedure EnsureWebView2();
+var
+  ResultCode: Integer;
+begin
+  if IsWebView2Installed() then
+  begin
+    Log('WebView2 ja instalado.');
+    Exit;
+  end;
+  Log('WebView2 ausente: instalando o runtime da Microsoft.');
+  try
+    ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');
+    if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'), '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+      Log('Instalador do WebView2 terminou com codigo ' + IntToStr(ResultCode));
+  except
+    Log('Falha ao instalar o WebView2: ' + GetExceptionMessage);
+  end;
+  if not IsWebView2Installed() then
+    AddPostInstallWarning('O componente WebView2 da Microsoft nao foi instalado; as janelas "Explorar interativamente" podem nao abrir. Instale-o em https://developer.microsoft.com/microsoft-edge/webview2/.');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
@@ -599,7 +747,9 @@ begin
   ForceDirectories(LogsRoot);
 
   Log('PrepareToInstall: validando R externo obrigatorio');
-  if not RunRPrereqCheck() then
+  if (not RunRPrereqCheck()) and (not RAutoInstallAttempted) then
+    DownloadAndInstallR(False);
+  if not RCheckOk then
   begin
     Result := RCheckMessage;
     if Result = '' then
@@ -679,7 +829,7 @@ begin
 
   if not IsRVersionSupported(DetectedRVersion) then
   begin
-    SetProvisioningError('Runtime R encontrado, mas versao incompativel. Requerido: R 4.0+.');
+    SetProvisioningError('Runtime R encontrado, mas versao incompativel. Requerido: R 4.5+.');
     Exit;
   end;
 
@@ -870,7 +1020,7 @@ begin
   if RCheckOk and RCheckCranReachable then
     RCheckStatusLabel.Caption := 'R encontrado e acesso ao CRAN confirmado.'
   else if not RCheckOk then
-    RCheckStatusLabel.Caption := 'R nao encontrado ou versao incompativel.'
+    RCheckStatusLabel.Caption := 'R 4.5 ou mais novo nao encontrado: o instalador vai baixar e instalar o R {#RRuntimeVersion} automaticamente (cerca de 90 MB).'
   else
     RCheckStatusLabel.Caption := 'R encontrado. O CRAN nao respondeu agora; a instalacao continuara com aviso.';
 
@@ -1045,6 +1195,12 @@ begin
   RCheckOpenSiteButton.Caption := 'Abrir site do R';
   RCheckOpenSiteButton.OnClick := @OpenRDownloadSite;
   RCheckOpenSiteButton.Visible := False;
+
+  RDownloadPage := CreateDownloadPage(
+    'Instalando o R',
+    'Baixando o R {#RRuntimeVersion} do CRAN (site oficial do R).',
+    @OnRDownloadProgress
+  );
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -1060,14 +1216,24 @@ begin
   begin
     if not RunRPrereqCheck() then
     begin
-      SuppressibleMsgBox(
-        'O labiia_lex requer o R instalado neste computador.' + #13#10 + #13#10 +
-        RCheckMessage,
-        mbCriticalError,
-        MB_OK,
-        IDOK
-      );
-      Result := False;
+      { Sem R compativel: instala o R oficial automaticamente (plug and play). }
+      if not RCheckCranReachable then
+      begin
+        SuppressibleMsgBox(
+          'O labiia_lex precisa do R 4.5 ou mais novo, e o instalador vai baixa-lo automaticamente, ' +
+          'mas nao conseguiu acessar a internet agora.' + #13#10 + #13#10 +
+          'Conecte este computador a internet e clique em "Verificar novamente".',
+          mbCriticalError,
+          MB_OK,
+          IDOK
+        );
+        Result := False;
+      end
+      else if not DownloadAndInstallR(True) then
+      begin
+        SuppressibleMsgBox(RCheckMessage, mbCriticalError, MB_OK, IDOK);
+        Result := False;
+      end;
     end
     else if not RCheckCranReachable then
     begin
@@ -1181,6 +1347,10 @@ begin
   begin
     PostInstallWarnings := '';
     try
+      WizardForm.StatusLabel.Caption := 'Verificando o componente WebView2 da Microsoft...';
+      WizardForm.StatusLabel.Update;
+      EnsureWebView2();
+
       WizardForm.StatusLabel.Caption := 'Instalando pacotes R (pode demorar alguns minutos)...';
       WizardForm.StatusLabel.Update;
 
