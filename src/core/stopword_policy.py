@@ -305,13 +305,29 @@ WEB_FRAGMENT_STOPWORDS = frozenset({
 })
 
 
+# Abreviações de documentos (meses, edição, identificador, citações, cargos).
+# Ficam de fora as que também são palavras comuns: "mar", "dez", "art"(e).
+ABBREVIATION_STOPWORDS = frozenset({
+    # meses (pt/es/en)
+    "jan", "fev", "feb", "abr", "apr", "mai", "jun", "jul", "ago", "aug",
+    "set", "sep", "sept", "out", "oct", "nov", "dic", "ene",
+    # referências e citações
+    "ed", "eds", "ad", "am", "pm", "id", "ibid", "ibidem", "etc", "vs", "cf",
+    "pp", "op", "cit", "vol", "num", "cap", "pag", "pg", "fl", "fls", "obs",
+    "et", "al", "doi", "isbn", "issn", "inc", "ltda", "doc", "docs",
+    # cargos e endereços
+    "sr", "sra", "srs", "dr", "dra", "prof", "profa", "av", "tel",
+})
+
+
 def is_noise_token(token: object) -> bool:
-    """True para romanos, letra+dígito e fragmentos web (ver acima)."""
+    """True para romanos, letra+dígito, fragmentos web e abreviações (ver acima)."""
     folded = fold_policy_token(token)
     if not folded:
         return False
     return bool(
         folded in WEB_FRAGMENT_STOPWORDS
+        or folded in ABBREVIATION_STOPWORDS
         or _LETTER_DIGIT_MIX.match(folded)
         or _ROMAN_NUMERAL.match(folded)
     )

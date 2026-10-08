@@ -360,6 +360,14 @@ _FALLBACK_STOPWORDS_BY_LEXICON_STEM: Dict[str, FrozenSet[str]] = {
     "lexique_sp": frozenset(FALLBACK_STOPWORDS_ES),
 }
 
+# Lemas corrigidos por cima do dicionário oficial (ver Lexicon.load).
+_LEMMA_OVERRIDES: Dict[str, Dict[str, Tuple[str, str]]] = {
+    "lexique_pt": {
+        "pós": ("pós", "adj"),  # era "pó" (poeira)
+        "pré": ("pré", "adj"),  # era "predeterminado"
+    },
+}
+
 # Kept for backward compatibility with any call site that still reads these
 # dicts directly. New code goes through resolve_lexicon_path() /
 # resolve_expression_path(), which normalize aliases via
@@ -685,6 +693,16 @@ class Lexicon:
                     self._stopwords.add(word)
                     self._stopwords.add(lemma)
                 loaded += 1
+
+        # Correções pontuais sobre o dicionário oficial (arquivo fixado): os
+        # prefixos de "pós-graduação" e "pré-requisito" viram palavras soltas
+        # na tokenização e o lexique os lematiza como "pó" e "predeterminado".
+        for word, entry in _LEMMA_OVERRIDES.get(self._language_key, {}).items():
+            if word in self._entries:
+                self._entries[word] = entry
+                folded_word = _strip_accents(word).lower().strip()
+                if self._entries_folded.get(folded_word) is not None:
+                    self._entries_folded[folded_word] = entry
 
         if not self.strict_mode:
             fallback = _FALLBACK_STOPWORDS_BY_LEXICON_STEM.get(self._language_key)

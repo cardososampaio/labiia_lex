@@ -319,6 +319,14 @@ class CorpusBuilder:
                 "analysis_mode": "strict" if self.strict else "legacy",
                 "strict_iramuteq_clone": self.strict,
             }
+            if self.lexicon is not None:
+                # PDFs de duas colunas separam as metades de palavras hifenizadas
+                # ("pes-" ... "quisa"); une ou descarta esses pedaços.
+                from ..importers.column_fragments import repair_column_fragments
+
+                text, fragment_repairs = repair_column_fragments(text, self.lexicon)
+                if fragment_repairs:
+                    log.info("%d fragmento(s) de palavra entre colunas reparado(s).", fragment_repairs)
             corpus = Corpus(parametres=params, lexicon=self.lexicon)
             corpus.connect(db_path)
             build_corpus_from_text(
