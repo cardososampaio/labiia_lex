@@ -432,3 +432,18 @@ def test_network_explorer_mirrors_static_render_points(tmp_path):
     assert float(nodes["word:uso"]["metadata"]["font"]) == 1600.0
     assert nodes["word:oculto"]["metadata"]["hidden"] == "1"
     assert nodes["word:dado"]["metadata"]["color"] == "#2E9E3F"
+
+
+
+def test_bridge_exposes_only_methods_to_pywebview():
+    """O pywebview percorre os atributos públicos do js_api; dados e a janela
+    nativa precisam ficar privados para não travar o explorador."""
+    import re
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "src" / "interactive_explorer.py").read_text(encoding="utf-8")
+    bridge = source[source.index("class ExplorerBridge:"):]
+    bridge = bridge[: bridge.index("\ndef ")]
+    public = sorted(set(re.findall(r"self\.([a-zA-Z]\w*)\s*=", bridge)))
+    assert public == []
+    assert "bridge.window" not in source

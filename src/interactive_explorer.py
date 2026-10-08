@@ -120,24 +120,29 @@ def validate_explorer_bundle(directory: str | Path) -> tuple[Path, dict[str, Any
 
 
 class ExplorerBridge:
-    """Expose bounded reads and dialog-based exports to one WebView session."""
+    """Expose bounded reads and dialog-based exports to one WebView session.
+
+    Todos os dados ficam em atributos privados: o pywebview percorre
+    recursivamente os atributos públicos do js_api e, ao descer pela janela
+    nativa (window.native...), travava o explorador.
+    """
 
     def __init__(self, bundle_dir: str | Path, *, window: Any = None, dialogs: bool = True):
-        self.root, self.graph = validate_explorer_bundle(bundle_dir)
-        self.database = self.root / "evidence.sqlite"
-        self.window = window
-        self.dialogs = bool(dialogs)
-        self._node_ids = {str(node["id"]) for node in self.graph["nodes"]}
-        self._edge_by_id = {str(edge["id"]): edge for edge in self.graph["edges"]}
+        self._root, self._graph = validate_explorer_bundle(bundle_dir)
+        self._database = self._root / "evidence.sqlite"
+        self._window = window
+        self._dialogs = bool(dialogs)
+        self._node_ids = {str(node["id"]) for node in self._graph["nodes"]}
+        self._edge_by_id = {str(edge["id"]): edge for edge in self._graph["edges"]}
 
     def _connect(self) -> sqlite3.Connection:
-        uri = self.database.as_uri() + "?mode=ro"
+        uri = self._database.as_uri() + "?mode=ro"
         connection = sqlite3.connect(uri, uri=True, timeout=5)
         connection.row_factory = sqlite3.Row
         return connection
 
     def get_node(self, node_id: str) -> dict[str, Any]:
-        node = next((row for row in self.graph["nodes"] if row["id"] == str(node_id)), None)
+        node = next((row for row in self._graph["nodes"] if row["id"] == str(node_id)), None)
         if node is None:
             raise ValueError("nó não encontrado")
         with closing(self._connect()) as connection:
@@ -170,7 +175,7 @@ class ExplorerBridge:
         if node_id:
             if node_id not in self._node_ids:
                 raise ValueError("nó não encontrado")
-            node = next(row for row in self.graph["nodes"] if row["id"] == node_id)
+            node = next(row for row in self._graph["nodes"] if row["id"] == node_id)
             if node.get("node_type") == "topic":
                 return (
                     "SELECT u.id AS unit_id,u.uci_id,u.kind AS unit_kind,u.text,m.weight AS score,"
@@ -199,8 +204,8 @@ class ExplorerBridge:
         if source or target:
             if source not in self._node_ids or target not in self._node_ids:
                 raise ValueError("extremos da ligação inválidos")
-            source_node = next(row for row in self.graph["nodes"] if row["id"] == source)
-            target_node = next(row for row in self.graph["nodes"] if row["id"] == target)
+            source_node = next(row for row in self._graph["nodes"] if row["id"] == source)
+            target_node = next(row for row in self._graph["nodes"] if row["id"] == target)
             if source_node.get("node_type") == "topic" and target_node.get("node_type") == "metadata_category":
                 metadata = target_node.get("metadata", {})
                 return (
@@ -302,21 +307,21 @@ class ExplorerBridge:
                 "uci_id": row["uci_id"], "text": text}
 
     def get_view(self) -> dict[str, Any] | None:
-        path = self.root / "view_state.json"
+        path = self._root / "view_state.json"
         try:
             state = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return None
-        if not isinstance(state, dict) or state.get("graph_hash") != self.graph["graph_hash"]:
+        if not isinstance(state, dict) or state.get("graph_hash") != self._graph["graph_hash"]:
             return None
         return state
 
     def save_view(self, state: Mapping[str, Any]) -> bool:
         if not isinstance(state, Mapping) or state.get("schema_version") != 1:
             raise ValueError("estado visual inválido")
-        if state.get("graph_hash") != self.graph["graph_hash"]:
+        if state.get("graph_hash") != self._graph["graph_hash"]:
             raise ValueError("estado pertence a outra rede")
-        clean: dict[str, Any] = {"schema_version": 1, "graph_hash": self.graph["graph_hash"]}
+        clean: dict[str, Any] = {"schema_version": 1, "graph_hash": self._graph["graph_hash"]}
         if "position_scale" in state:
             try:
                 position_scale = float(state["position_scale"])
@@ -353,7 +358,7 @@ class ExplorerBridge:
         if state.get("selected_node") in self._node_ids:
             clean["selected_node"] = str(state["selected_node"])
         if state.get("community") == "all" or str(state.get("community")) in {
-            str(node.get("community")) for node in self.graph["nodes"]
+            str(node.get("community")) for node in self._graph["nodes"]
         }:
             clean["community"] = str(state.get("community", "all"))
         for key in ("only_neighbors", "labels", "weights"):
@@ -367,7 +372,7 @@ class ExplorerBridge:
         moved = state.get("moved")
         if isinstance(moved, list):
             clean["moved"] = [str(node_id) for node_id in moved if str(node_id) in self._node_ids][:100_000]
-        topic_ids = {str(node["id"]) for node in self.graph["nodes"] if node["node_type"] == "topic"}
+        topic_ids = {str(node["id"]) for node in self._graph["nodes"] if node["node_type"] == "topic"}
         labels = state.get("topic_labels")
         if isinstance(labels, Mapping):
             clean["topic_labels"] = {
@@ -375,15 +380,15 @@ class ExplorerBridge:
                 for node_id, label in labels.items()
                 if str(node_id) in topic_ids and str(label).strip()
             }
-        _atomic_write_json(self.root / "view_state.json", clean)
+        _atomic_write_json(self._root / "view_state.json", clean)
         return True
 
     def _save_path(self, filename: str, extensions: tuple[str, ...]) -> Path | None:
-        if not self.dialogs or self.window is None:
+        if not self._dialogs or self._window is None:
             return None
         import webview
 
-        selected = self.window.create_file_dialog(
+        selected = self._window.create_file_dialog(
             webview.SAVE_DIALOG,
             save_filename=filename,
             file_types=tuple(f"{ext.upper()[1:]} files (*{ext})" for ext in extensions),
@@ -413,7 +418,7 @@ class ExplorerBridge:
         return True
 
     def _export_csv(self, filename: str) -> bool:
-        source = self.root / filename
+        source = self._root / filename
         target = self._save_path(filename, (".csv",))
         if target is None:
             return False
@@ -433,7 +438,7 @@ class ExplorerBridge:
         files = ("manifest.json", "graph.json", "nodes.csv", "edges.csv", "evidence.sqlite", "view_state.json")
         with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
             for name in files:
-                source = self.root / name
+                source = self._root / name
                 if source.is_file():
                     archive.write(source, arcname=f"labiialex_explorer/{name}")
         return True
@@ -441,7 +446,7 @@ class ExplorerBridge:
     def export_layout(self, state: Mapping[str, Any]) -> bool:
         payload = dict(state)
         payload["schema_version"] = 1
-        payload["graph_hash"] = self.graph["graph_hash"]
+        payload["graph_hash"] = self._graph["graph_hash"]
         # Reuse the same bounds and node allowlist as the persisted view state.
         self.save_view(payload)
         payload = self.get_view() or payload
@@ -452,16 +457,16 @@ class ExplorerBridge:
         return True
 
     def import_layout(self) -> dict[str, Any] | None:
-        if not self.dialogs or self.window is None:
+        if not self._dialogs or self._window is None:
             return None
         import webview
 
-        selected = self.window.create_file_dialog(webview.OPEN_DIALOG, file_types=("JSON files (*.json)",))
+        selected = self._window.create_file_dialog(webview.OPEN_DIALOG, file_types=("JSON files (*.json)",))
         if not selected:
             return None
         path = selected[0] if isinstance(selected, (tuple, list)) else selected
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
-        if not isinstance(payload, dict) or payload.get("graph_hash") != self.graph["graph_hash"]:
+        if not isinstance(payload, dict) or payload.get("graph_hash") != self._graph["graph_hash"]:
             raise ValueError("o arquivo de posições pertence a outra rede")
         self.save_view(payload)
         return self.get_view()
@@ -469,11 +474,11 @@ class ExplorerBridge:
     def _representative_evidence(self) -> dict[str, list[dict[str, Any]]]:
         result: dict[str, list[dict[str, Any]]] = {}
         used = 0
-        selections = [{"node_id": node["id"]} for node in self.graph["nodes"] if node["node_type"] == "topic"]
-        selections.extend({"node_id": node["id"]} for node in self.graph["nodes"]
+        selections = [{"node_id": node["id"]} for node in self._graph["nodes"] if node["node_type"] == "topic"]
+        selections.extend({"node_id": node["id"]} for node in self._graph["nodes"]
                           if node["node_type"] in {"word", "entity", "term", "metadata_category"})
         selections.extend({"source_id": edge["source"], "target_id": edge["target"]}
-                          for edge in self.graph["edges"] if edge.get("edge_type") != "topic_similarity")
+                          for edge in self._graph["edges"] if edge.get("edge_type") != "topic_similarity")
         for selection in selections:
             if used >= 100:
                 break
@@ -491,7 +496,7 @@ class ExplorerBridge:
         Trocar a página da janela atual (``load_html``) falha no WebView2 do
         Windows; uma janela nova usa o mesmo caminho da abertura normal.
         """
-        if self.window is None:
+        if self._window is None:
             return False
         import webview
 
@@ -503,10 +508,10 @@ class ExplorerBridge:
                 return True
             except Exception:
                 self._network_window = None
-        bridge = ExplorerBridge(self.root, dialogs=self.dialogs)
+        bridge = ExplorerBridge(self._root, dialogs=self._dialogs)
         window = webview.create_window(
-            f"LabiiaLex — {self.graph.get('analysis_type', 'Explorador')} · rede tópico–termo",
-            **_page_source(self.root, render_explorer_html(self.graph), "_view_network.html"),
+            f"LabiiaLex — {self._graph.get('analysis_type', 'Explorador')} · rede tópico–termo",
+            **_page_source(self._root, render_explorer_html(self._graph), "_view_network.html"),
             js_api=bridge,
             width=1440,
             height=920,
@@ -515,7 +520,7 @@ class ExplorerBridge:
             zoomable=True,
             confirm_close=False,
         )
-        bridge.window = window
+        bridge._window = window
         self._network_window = window
         window.events.closed += lambda: setattr(self, "_network_window", None)
         return True
@@ -524,7 +529,7 @@ class ExplorerBridge:
         target = self._save_path("labiialex-explorador.html", (".html",))
         if target is None:
             return False
-        html = render_explorer_html(self.graph, self._representative_evidence())
+        html = render_explorer_html(self._graph, self._representative_evidence())
         note = (
             '<p role="note" style="margin:0;padding:8px 14px;background:#fff4ce">'
             'HTML independente: contém um recorte de até 100 textos preparados para consulta. '
@@ -625,7 +630,7 @@ def launch_explorer(bundle_dir: str | Path) -> None:
         zoomable=True,
         confirm_close=False,
     )
-    bridge.window = window
+    bridge._window = window
     webview.start(gui="edgechromium", debug=False, http_server=False)
 
 

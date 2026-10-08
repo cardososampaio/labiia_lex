@@ -238,7 +238,10 @@
     if (!initialFitPending) return;
     const ids = nodeData.getIds();
     const host = byId("network");
-    if (!ids.length || Object.keys(network.getPositions()).length !== ids.length || !host.clientWidth || !host.clientHeight) return;
+    // Nós ocultos (rótulos omitidos no AFC e na rede Gephi) não entram em
+    // getPositions(): exigir a contagem igual deixava esta checagem rodando
+    // em todo quadro desenhado, sem nunca enquadrar.
+    if (!ids.length || !host.clientWidth || !host.clientHeight) return;
     initialFitPending = false;
     fitInitialView();
   };
