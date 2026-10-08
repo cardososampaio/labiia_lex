@@ -46,7 +46,7 @@ def test_about_popup_text_and_installer_license_share_current_message_contract()
 
     expected_fragments = (
         "coordenador do <labiia_lab> (Laboratório Interdisciplinar de Inteligência Artificial para Métodos, Democracia e Sociedade).",
-        "Claude Code Opus (v. 4.5, 4.6, 4.7, 4.8, 5)",
+        "Claude Code Opus (v. 4.5, 4.6, 4.7, 4.8, 5, 5.5)",
         "Kimi (2.5 e 2.6)",
         "10) Também aproveitamos o Tall",
         "O desenvolvimento também contou com a ajuda de colaboradores do <labiia_lab>.",

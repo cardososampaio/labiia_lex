@@ -1,12 +1,12 @@
-<labiia_lex> 1.20.1 traz abertura e testes mais leves, com carregamento sob demanda dos módulos de análise, paginação por índice no acesso às ocorrências do corpus e uso de memória drasticamente menor em corpora grandes. A execução R ficou mais resiliente: terminações anômalas do Windows só são aceitas quando os artefatos foram realmente gravados, a verificação de pacotes R é individual e a AFC esparsa volta a funcionar em tabelas grandes. Os motores Python e R e todas as visualizações permanecem exatamente como estavam.
+<labiia_lex> 1.20.1 analisa corpora em português, espanhol e inglês. O idioma é escolhido na importação e define o dicionário de lematização, a lista de palavras vazias, o léxico de emoções e os rótulos dos gráficos. Diversos testes ganharam gráficos interativos, novos testes foram inclusos e a importação agora detecta a presença de vários testes em um único arquivo.
 
-<labiia_lex> 1.20.0 consolida o processamento esparso e por blocos para corpora maiores, preservando os motores Python e R, a recuperação de artefatos e a instalação supervisionada. O suporte a corpora em espanhol e inglês permanece disponível, com idioma escolhido na importação, dicionários de lematização, palavras vazias, léxico de emoções e rótulos dos gráficos. A normalização de variações ortográficas mantém seleção Sim/Não confiável e edição individual das variantes encontradas.
+Novo: o botão “?” ao lado de Exportar explica cada teste (o que faz, o que significa e como interpretar).
 
 Da 1.0.9, mantém-se a importação rápida e a preparação inteligente do corpus, com expressões compostas auditáveis, entidades nomeadas leves e apoios interpretativos para LDA e mapas temáticos.
 
 Este software foi desenvolvido pelo professor Rafael Cardoso Sampaio, professor do departamento de Ciência Política da Universidade Federal de Pernambuco, e coordenador do <labiia_lab> (Laboratório Interdisciplinar de Inteligência Artificial para Métodos, Democracia e Sociedade).
 
-O software foi todo desenvolvido por agentes de IA e pode conter erros. Os agentes utilizados foram ChatGPT Codex (v. 5.2, 5.3, 5.4, 5.5), Claude Code Opus (v. 4.5, 4.6, 4.7, 4.8, 5), Claude Sonnet 4.6, Antigravity (Gemini 3.1 Pro) e Kimi (2.5 e 2.6). Esse software tenta ser uma reunião de diversos softwares open source de análises textuais automatizadas.
+O software foi todo desenvolvido por agentes de IA e pode conter erros. Os agentes utilizados foram ChatGPT Codex (v. 5.2, 5.3, 5.4, 5.5), Claude Code Opus (v. 4.5, 4.6, 4.7, 4.8, 5, 5.5), Claude Sonnet 4.6, Antigravity (Gemini 3.1 Pro) e Kimi (2.5 e 2.6). Esse software tenta ser uma reunião de diversos softwares open source de análises textuais automatizadas.
 
 1) Boa parte dos testes foram diretamente baseados na lógica empregada pelo software Iramuteq, desenvolvido por Pierre Ratinaud (https://pratinaud.gitpages.huma-num.fr/iramuteq-website/). Trata-se de um dos melhores softwares para análise textual do mundo e agradeço a seu criador por mantê-lo aberto e gratuito.
 

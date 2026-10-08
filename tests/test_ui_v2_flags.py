@@ -312,7 +312,7 @@ def test_main_window_about_text_is_current_and_contains_contact_links():
 
     assert "coordenador do <labiia_lab>" in text
     assert "ChatGPT Codex (v. 5.2, 5.3, 5.4, 5.5)" in text
-    assert "Claude Code Opus (v. 4.5, 4.6, 4.7, 4.8, 5)" in text
+    assert "Claude Code Opus (v. 4.5, 4.6, 4.7, 4.8, 5, 5.5)" in text
     assert "Antigravity (Gemini 3.1 Pro)" in text
     assert "https://andersonheri.github.io/acR/" in text
     assert "cardososampaio@gmail.com" in text
