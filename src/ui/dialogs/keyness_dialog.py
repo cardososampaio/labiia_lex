@@ -18,6 +18,7 @@ from ..styles import COLORS, FONTS, get_themed_color
 from ...analysis.keyness_r import KeynessRAnalysis, KeynessRAnalysisError, KeynessRResult
 from ...utils.logger import get_logger
 from ...utils.paths import PathManager
+from .analysis_help_dialog import add_help_button
 
 
 log = get_logger(__name__)
@@ -182,6 +183,7 @@ class KeynessDialog(ctk.CTkToplevel):
             font=FONTS["small"],
             command=self.destroy,
         ).pack(side="right")
+        add_help_button(btn_row, self, "keyness", height=28)
 
     def _style_tabs(self) -> None:
         """Padroniza estilo das abas e garante contraste legível."""

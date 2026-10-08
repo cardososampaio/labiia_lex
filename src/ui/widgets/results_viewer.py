@@ -571,7 +571,23 @@ class ResultsViewer(ctk.CTkFrame):
         # Botoes de acao
         self.btn_frame = ctk.CTkFrame(self)
         self.btn_frame.pack(fill="x", padx=8, pady=(3, 4))
-        
+
+        # "?" fica à direita de "Exportar": guia rápido do teste da aba aberta.
+        self.btn_help = ctk.CTkButton(
+            self.btn_frame,
+            text="?",
+            width=40,
+            fg_color=get_themed_color("button"),
+            hover_color=get_themed_color("button_hover"),
+            text_color=get_themed_color("text"),
+            border_width=1,
+            border_color=get_themed_color("border"),
+            command=self.open_analysis_help,
+        )
+        self._style_action_button(self.btn_help)
+        self.btn_help.configure(width=40)
+        self.btn_help.pack(side="right", padx=5)
+
         self.btn_export = ctk.CTkButton(
             self.btn_frame,
             text="Exportar",
@@ -691,6 +707,21 @@ class ResultsViewer(ctk.CTkFrame):
             has_topic_map = bool(path) and (Path(path) / "intertopic.json").is_file()
             text = "Mapa interativo de tópicos" if has_topic_map else "Explorar interativamente"
             button.configure(state=state, text=text)
+
+    def active_analysis_guide_key(self) -> Optional[str]:
+        """Chave do guia do teste da aba ativa (tipo gravado ou rótulo "CHD · 22:25")."""
+        from ...core.analysis_guide import resolve_guide_key
+
+        snapshot = self._analysis_tabs.get(self._active_analysis_tab_key or "", {})
+        if not isinstance(snapshot, dict):
+            return None
+        return resolve_guide_key(snapshot.get("analysis_type")) or resolve_guide_key(snapshot.get("label"))
+
+    def open_analysis_help(self) -> None:
+        """Abre o guia rápido do teste aberto (ou o índice de todos os testes)."""
+        from ..dialogs.analysis_help_dialog import show_analysis_help
+
+        show_analysis_help(self.winfo_toplevel(), self.active_analysis_guide_key())
 
     def open_interactive_explorer(self) -> None:
         snapshot = self._analysis_tabs.get(self._active_analysis_tab_key or "", {})

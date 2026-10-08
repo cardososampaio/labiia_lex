@@ -17,6 +17,7 @@ from ...analysis.concordancer import (
 from ..styles import FONTS, COLORS, get_themed_color
 from ..iconography import create_help_button
 from ..widgets.tooltip import CTkTooltip
+from .analysis_help_dialog import add_help_button
 
 
 class ConcordanceDialog(ctk.CTkToplevel):
@@ -133,6 +134,7 @@ class ConcordanceDialog(ctk.CTkToplevel):
             border_color=get_themed_color("border"),
             command=self.destroy,
         ).pack(side="right", padx=10)
+        add_help_button(controls, self, "kwic", height=28)
 
         self.status_label = ctk.CTkLabel(
             main,

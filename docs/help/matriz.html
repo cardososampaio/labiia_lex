@@ -32,6 +32,7 @@
             <a href="#chi2" class="nav-link">Qui-Quadrado</a>
             <a href="#chd-mat" class="nav-link">CHD Matriz</a>
             <a href="#simi-mat" class="nav-link">Similitude Matriz</a>
+            <a href="#guia-testes" class="nav-link">Guia de cada teste</a>
         </div>
     </nav>
 
@@ -85,6 +86,115 @@
                 as correlações mais fortes descritas na sua matriz.</p>
         </section>
 
+
+        <!-- guia:inicio -->
+        <section id="guia-testes" class="section">
+            <h2><span>🧭</span> Guia de cada teste</h2>
+            <p>O que cada teste faz, o que significam suas medidas e como interpretar os resultados. O mesmo texto aparece no botão <strong>?</strong> ao lado de <strong>Exportar</strong>, na tela de resultados.</p>
+            <article id="guia-matrix-frequency" class="guia-teste">
+                <h3>Frequências (matriz)</h3>
+                <p><strong>O que faz:</strong> Calcula totais, proporções e frequências por linha e por coluna de uma tabela já pronta (ex.: palavras × entrevistados).</p>
+                <p><strong>Quando usar:</strong> Como primeira leitura de uma matriz importada, antes dos testes estatísticos.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Matriz:</strong> Tabela em que as linhas são unidades (palavras, respostas) e as colunas, categorias ou variáveis.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Gráficos de frequência:</strong> Barras com as categorias mais frequentes de cada coluna.</li>
+                    <li><strong>Tabela:</strong> Totais e proporções; confira se os dados foram lidos corretamente.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Verifique se a primeira coluna (rótulos) e os cabeçalhos foram reconhecidos.</li>
+                    </ul>
+                </div>
+            </article>
+            <article id="guia-matrix-chi2" class="guia-teste">
+                <h3>Qui-quadrado (matriz)</h3>
+                <p><strong>O que faz:</strong> Testa se as linhas e as colunas da matriz são independentes e mostra quais células contribuem para a associação.</p>
+                <p><strong>Quando usar:</strong> Para saber se grupos (colunas) usam categorias (linhas) de forma diferente.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>χ² e p-valor:</strong> Um χ² alto com p &lt; 0,05 indica que a distribuição depende do grupo.</li>
+                    <li><strong>Resíduo:</strong> Diferença entre o observado e o esperado em cada célula; positivo = mais que o esperado.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Tabela de contribuições:</strong> Células com resíduos altos explicam onde está a diferença entre os grupos.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Exige contagens; frequências esperadas muito pequenas (menores que 5) tornam o teste pouco confiável.</li>
+                    </ul>
+                </div>
+            </article>
+            <article id="guia-matrix-afc" class="guia-teste">
+                <h3>AFC (matriz)</h3>
+                <p><strong>O que faz:</strong> Análise fatorial de correspondências da matriz: projeta linhas e colunas num plano em que proximidade indica perfis semelhantes.</p>
+                <p><strong>Quando usar:</strong> Para visualizar quais categorias e quais grupos se associam numa tabela de contingência.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Fator:</strong> Eixo que resume parte da variação; o percentual indica quanto ele explica.</li>
+                    <li><strong>Inércia:</strong> Variação total da tabela, repartida entre os fatores.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Plano fatorial:</strong> Pontos próximos têm perfis parecidos; uma linha perto de uma coluna indica associação. Leia primeiro o fator 1 (mais explicativo).</li>
+                    <li><strong>Tabelas de coordenadas e contribuições:</strong> Mostram quais pontos mais definem cada eixo.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Pontos perto da origem são pouco característicos.</li>
+                        <li>Interprete os eixos pelos pontos de maior contribuição, não pela posição isolada.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Benzécri (1973).</em></p>
+            </article>
+            <article id="guia-matrix-chd" class="guia-teste">
+                <h3>CHD (matriz)</h3>
+                <p><strong>O que faz:</strong> Classifica as linhas da matriz em grupos com perfis de frequência semelhantes, pelo método de Reinert.</p>
+                <p><strong>Quando usar:</strong> Para agrupar respostas ou unidades já codificadas numa planilha.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Classe:</strong> Grupo de linhas com perfil semelhante; o χ² indica as colunas típicas da classe.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Dendrograma e perfis:</strong> Leia como na CHD de textos: classes próximas no dendrograma são parecidas; o χ² mostra o que as caracteriza.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Matrizes muito esparsas (muitos zeros) podem não se dividir em classes estáveis.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Reinert (1990).</em></p>
+            </article>
+            <article id="guia-matrix-similarity" class="guia-teste">
+                <h3>Similitude (matriz)</h3>
+                <p><strong>O que faz:</strong> Constrói a rede de semelhanças entre as colunas (ou linhas) da matriz, com árvore máxima, a partir dos valores da tabela.</p>
+                <p><strong>Quando usar:</strong> Para ver quais variáveis andam juntas numa matriz codificada.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Índice de similitude:</strong> Medida de proximidade entre dois itens (coocorrência, correlação ou outro índice escolhido).</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Grafo:</strong> Itens ligados por linhas grossas são muito semelhantes; os centrais estruturam o conjunto.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>O índice escolhido muda a rede; informe-o ao relatar o resultado.</li>
+                    </ul>
+                </div>
+            </article>
+        </section>
+<!-- guia:fim -->
 
         <footer class="footer">
             <p>&lt;labiia_lex&gt; v1.20.1 — Guia de Matrizes</p>

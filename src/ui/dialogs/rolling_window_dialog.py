@@ -22,6 +22,7 @@ from tkinter import ttk
 from ..styles import COLORS, FONTS, SIZES, get_themed_color
 from ..iconography import create_help_button, label_with_icon
 from ...utils.logger import get_logger
+from .analysis_help_dialog import add_help_button
 
 log = get_logger(__name__)
 
@@ -293,6 +294,7 @@ class RollingWindowDialog(ctk.CTkToplevel):
             corner_radius=3, font=FONTS["small"],
             command=self.destroy,
         ).pack(side="right")
+        add_help_button(export_row, self, "rolling_window", height=26)
 
     # ------------------------------------------------------------------
     # Pré-carregar analyzer

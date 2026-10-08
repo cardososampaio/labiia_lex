@@ -28,6 +28,7 @@ from ..styles import COLORS, FONTS, SIZES, get_current_colors, get_themed_color
 from ..iconography import create_help_button, label_with_icon
 from ...utils.paths import PathManager
 from ...utils.logger import get_logger
+from .analysis_help_dialog import add_help_button
 
 log = get_logger(__name__)
 
@@ -239,6 +240,7 @@ class CCADialog(ctk.CTkToplevel):
             corner_radius=3,
             command=self.destroy,
         ).pack(side="right")
+        add_help_button(btn_row, self, "cca", height=26)
 
     def _style_tabs(self) -> None:
         """Aplica estilo de abas mais legível e sem artefatos visuais."""

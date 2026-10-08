@@ -35,6 +35,7 @@
             <a href="#lda" class="nav-link">LDA 1.0.9</a>
             <a href="#mapa-tematico" class="nav-link">Mapa Temático</a>
             <a href="#extras" class="nav-link">Extras</a>
+            <a href="#guia-testes" class="nav-link">Guia de cada teste</a>
         </div>
     </nav>
 
@@ -239,6 +240,620 @@
                 <li><strong>Sentimento:</strong> leitura de polaridade textual.</li>
             </ul>
         </section>
+
+        <!-- guia:inicio -->
+        <section id="guia-testes" class="section">
+            <h2><span>🧭</span> Guia de cada teste</h2>
+            <p>O que cada teste faz, o que significam suas medidas e como interpretar os resultados. O mesmo texto aparece no botão <strong>?</strong> ao lado de <strong>Exportar</strong>, na tela de resultados.</p>
+            <h3 class="guia-grupo">Essenciais</h3>
+            <article id="guia-statistics" class="guia-teste">
+                <h3>Estatísticas</h3>
+                <p><strong>O que faz:</strong> Resume o corpus: número de textos (UCIs), de segmentos (UCEs), de ocorrências, de formas distintas e de hápax (formas que aparecem uma só vez), além das palavras mais frequentes.</p>
+                <p><strong>Quando usar:</strong> Sempre como primeira leitura, antes de qualquer outro teste, para saber o tamanho do corpus e se a preparação funcionou.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>UCI:</strong> Unidade de contexto inicial: cada texto do corpus, aberto pela linha de asteriscos.</li>
+                    <li><strong>UCE:</strong> Unidade de contexto elementar: o segmento de texto (cerca de 40 palavras) usado pela CHD e por outras análises.</li>
+                    <li><strong>Forma / ocorrência:</strong> Forma é a palavra distinta; ocorrência é cada vez que ela aparece.</li>
+                    <li><strong>Hápax:</strong> Forma que aparece uma única vez. Muitos hápax indicam vocabulário disperso ou erros de digitação/extração.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Tabela de estatísticas:</strong> Compare ocorrências e formas: quanto mais formas por ocorrência, mais variado o vocabulário.</li>
+                    <li><strong>Zipf:</strong> Frequência × posição no ranking em escala logarítmica. Uma linha quase reta é o esperado em linguagem natural; desvios no topo indicam palavras muito repetidas (ex.: termos do tema).</li>
+                    <li><strong>Tamanho das UCEs:</strong> Distribuição do tamanho dos segmentos. Segmentos muito curtos ou muito longos sugerem pontuação irregular no corpus.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Os números dependem da preparação (lematização, palavras vazias, expressões compostas): compare corpora só com a mesma preparação.</li>
+                        <li>Fragmentos estranhos entre as palavras mais frequentes indicam problemas de extração (PDF) a corrigir antes das demais análises.</li>
+                    </ul>
+                </div>
+            </article>
+            <article id="guia-wordcloud" class="guia-teste">
+                <h3>Nuvem de Palavras</h3>
+                <p><strong>O que faz:</strong> Mostra as palavras mais frequentes do corpus, com tamanho proporcional à frequência.</p>
+                <p><strong>Quando usar:</strong> Para uma primeira impressão visual do vocabulário dominante ou para comunicar resultados de forma simples.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Frequência:</strong> Número de ocorrências da palavra (ou do lema) no corpus.</li>
+                    <li><strong>N de palavras:</strong> Quantidade de palavras desenhadas, escolhida na janela da análise.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Nuvem:</strong> Palavras maiores são mais frequentes. A posição e a cor não têm significado estatístico.</li>
+                    <li><strong>Relatório:</strong> Traz a lista das N palavras com a frequência de cada uma: use-a para citar números, não o tamanho visual.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>A nuvem não mostra relações entre palavras nem diferenças entre grupos; para isso use CHD, Similitude ou Especificidades.</li>
+                        <li>Palavras muito gerais do tema (ex.: o nome do objeto estudado) costumam dominar; considere tirá-las como palavras vazias.</li>
+                    </ul>
+                </div>
+            </article>
+            <article id="guia-chd" class="guia-teste">
+                <h3>CHD (Classificação Hierárquica Descendente)</h3>
+                <p><strong>O que faz:</strong> Divide os segmentos de texto (UCEs) em classes lexicais: cada classe reúne segmentos que usam vocabulário parecido entre si e diferente das demais classes. É o método de Reinert, o mesmo do IRaMuTeQ.</p>
+                <p><strong>Quando usar:</strong> Para identificar os grandes mundos lexicais (temas) de um corpus e ver quais palavras e quais textos caracterizam cada um.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Classe:</strong> Grupo de segmentos com vocabulário semelhante. O percentual é a parte dos segmentos classificados que caiu nela.</li>
+                    <li><strong>Qui-quadrado (χ²):</strong> Mede o quanto uma palavra está associada a uma classe. Quanto maior, mais típica da classe; valores acima de 3,84 equivalem a p &lt; 0,05.</li>
+                    <li><strong>Segmentos classificados:</strong> Proporção das UCEs que o método conseguiu classificar. Abaixo de 70%, a classificação costuma ser pouco estável.</li>
+                    <li><strong>Tema sugerido:</strong> Rótulo automático montado com as palavras de maior χ² da classe; é um ponto de partida, não uma interpretação.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Dendrograma:</strong> Mostra a ordem das divisões: classes ligadas mais abaixo são mais próximas entre si. As barras dão o tamanho de cada classe e as listas, as palavras de maior χ².</li>
+                    <li><strong>AFC Perfis:</strong> Projeção das palavras de cada classe num plano fatorial. Palavras e classes próximas compartilham vocabulário; classes distantes são temas bem separados. O percentual nos eixos é a parte da variação explicada por eles.</li>
+                    <li><strong>Perfis das classes:</strong> Lista das palavras características de cada classe, com χ² e frequência. Leia de cima para baixo e consulte os segmentos típicos para nomear a classe.</li>
+                    <li><strong>Segmentos típicos e corpus colorido:</strong> Trechos reais com maior pontuação em cada classe. São a melhor evidência para interpretar o tema da classe.</li>
+                    <li><strong>Explorar interativamente:</strong> Reproduz o AFC com rótulos que podem ser arrastados e mostra os textos de apoio de cada palavra.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Nomeie as classes a partir dos segmentos típicos, não só da lista de palavras.</li>
+                        <li>Classes com poucos segmentos ou baixo aproveitamento devem ser lidas com cautela; teste outro número de classes ou tamanho de UCE.</li>
+                        <li>A ordem das classes pode mudar entre execuções; compare pelo conteúdo, não pelo número.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Reinert (1983, 1990); Camargo e Justo (2013), IRaMuTeQ.</em></p>
+            </article>
+            <article id="guia-similarity" class="guia-teste">
+                <h3>Similitude</h3>
+                <p><strong>O que faz:</strong> Monta uma rede de coocorrência: cada palavra é um nó e as ligações mostram quais palavras aparecem juntas nos mesmos segmentos. A árvore máxima mantém só as ligações mais fortes que conectam todas as palavras.</p>
+                <p><strong>Quando usar:</strong> Para ver a estrutura de relações do vocabulário: quais palavras são centrais e quais grupos de palavras andam juntos.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Coocorrência:</strong> Número de segmentos em que duas palavras aparecem juntas.</li>
+                    <li><strong>Árvore máxima:</strong> Subconjunto das ligações que conecta todas as palavras sem formar ciclos, priorizando as mais fortes.</li>
+                    <li><strong>Comunidade / halo:</strong> Grupo de palavras mais ligadas entre si do que com o resto; o halo colorido destaca cada grupo.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Grafo:</strong> Palavras maiores são mais frequentes; linhas mais grossas indicam coocorrências mais fortes. Palavras no centro de muitas ligações estruturam o discurso.</li>
+                    <li><strong>Halos:</strong> Cada cor reúne uma comunidade: leia-as como subtemas e confira com a CHD.</li>
+                    <li><strong>Tabela:</strong> Lista os pares de palavras e o valor da ligação.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>A posição exata das palavras no desenho não tem valor estatístico: interessa quem está ligado a quem.</li>
+                        <li>Em corpus muito grande, limite o número de palavras para o grafo continuar legível.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Marchand e Ratinaud (2012), análise de similitude.</em></p>
+            </article>
+            <article id="guia-kwic" class="guia-teste">
+                <h3>Concordância (KWIC)</h3>
+                <p><strong>O que faz:</strong> Lista todas as ocorrências de uma palavra ou expressão com o contexto à esquerda e à direita (palavra-chave em contexto), indicando o texto e as variáveis de cada ocorrência.</p>
+                <p><strong>Quando usar:</strong> Para verificar como uma palavra é usada de fato, conferir interpretações de outros testes e encontrar citações.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Contexto:</strong> Número de palavras exibidas antes e depois da palavra buscada.</li>
+                    <li><strong>Expressão regular:</strong> Busca por padrão (ex.: todas as formas que começam com "pesquis").</li>
+                    <li><strong>Dispersão (D de Juilland):</strong> De 0 a 1: perto de 1, a palavra aparece espalhada por todo o corpus; perto de 0, concentrada em poucos trechos.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Linhas de concordância:</strong> Leia o contexto à esquerda e à direita para identificar sentidos diferentes da mesma palavra. Ordenar pelo contexto agrupa usos parecidos.</li>
+                    <li><strong>Frequência e dispersão:</strong> Uma palavra frequente mas pouco dispersa é típica de poucos textos; confira em quais.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>A busca respeita a forma escrita: use expressões regulares ou o lema para incluir variações.</li>
+                        <li>É uma ferramenta qualitativa: não mede associação estatística.</li>
+                    </ul>
+                </div>
+            </article>
+            <h3 class="guia-grupo">Semânticas</h3>
+            <article id="guia-yake" class="guia-teste">
+                <h3>YAKE (palavras-chave)</h3>
+                <p><strong>O que faz:</strong> Extrai automaticamente palavras e expressões-chave de cada texto com o método YAKE, que combina posição, frequência, dispersão e contexto das palavras, sem precisar de dicionário ou treinamento.</p>
+                <p><strong>Quando usar:</strong> Para obter rapidamente os termos que melhor resumem cada documento ou o corpus inteiro.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Pontuação YAKE:</strong> Quanto MENOR o valor, mais relevante é a palavra-chave.</li>
+                    <li><strong>n-grama:</strong> Expressão de 1, 2 ou 3 palavras considerada como candidata.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Ranking de palavras-chave:</strong> Leia de cima para baixo (menor pontuação primeiro). Expressões de várias palavras costumam ser mais informativas que palavras soltas.</li>
+                    <li><strong>Tabela por documento:</strong> Compare as palavras-chave entre textos para ver o que é específico de cada um.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>É um método por documento, sem teste estatístico de diferença entre grupos.</li>
+                        <li>Textos muito curtos geram palavras-chave pouco confiáveis.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Campos et al. (2020), YAKE!</em></p>
+            </article>
+            <article id="guia-lda" class="guia-teste">
+                <h3>LDA (modelagem de tópicos)</h3>
+                <p><strong>O que faz:</strong> Estima K tópicos latentes: cada tópico é uma distribuição de palavras e cada documento é uma mistura de tópicos. O K é escolhido pelo usuário.</p>
+                <p><strong>Quando usar:</strong> Para descobrir temas que atravessam vários documentos e medir quanto cada documento fala de cada tema.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Beta (β):</strong> Probabilidade de uma palavra dentro de um tópico: as palavras de maior β caracterizam o tópico.</li>
+                    <li><strong>Gamma (γ):</strong> Proporção de cada tópico em cada documento; soma 1 por documento.</li>
+                    <li><strong>K:</strong> Número de tópicos. O tuning de K mostra métricas para comparar alternativas, mas não decide sozinho.</li>
+                    <li><strong>Relevância λ:</strong> No mapa de distância entre tópicos: λ = 1 mostra os termos mais prováveis no tópico; λ perto de 0, os mais exclusivos dele.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Distribuição de Tópicos:</strong> Peso médio de cada tópico no corpus.</li>
+                    <li><strong>Top Termos por Tópico:</strong> Palavras de maior β de cada tópico: use-as, com as frases representativas, para nomear o tópico.</li>
+                    <li><strong>Heatmap Doc-Tópico:</strong> Quanto cada documento (linha) usa cada tópico (coluna). Células escuras indicam o tópico dominante do documento.</li>
+                    <li><strong>Mapa de Distância entre Tópicos:</strong> Cada círculo é um tópico com área proporcional ao peso. Círculos próximos ou sobrepostos têm vocabulários parecidos e talvez possam ser unidos com um K menor. A versão interativa permite mudar λ e ver como cada palavra se distribui entre os tópicos.</li>
+                    <li><strong>Linha do Tempo:</strong> Quando o corpus tem datas, mostra a evolução do peso dos tópicos.</li>
+                    <li><strong>Frases representativas:</strong> Trechos reais mais próximos de cada tópico: a melhor base para interpretar.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Resultados mudam com K, com a semente aleatória e com a preparação do corpus; teste mais de um K e confira a estabilidade.</li>
+                        <li>Tópicos não são categorias definidas pelo pesquisador: nomeá-los é uma interpretação que deve ser justificada com textos.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Blei, Ng e Jordan (2003); Sievert e Shirley (2014), LDAvis.</em></p>
+            </article>
+            <article id="guia-embedding-topics" class="guia-teste">
+                <h3>Tópicos por embeddings</h3>
+                <p><strong>O que faz:</strong> Converte cada segmento num vetor de significado com um modelo de linguagem multilíngue (sentence-transformers) e agrupa os vetores com k-médias. Cada grupo vira um tópico, nomeado pelas palavras de maior TF-IDF.</p>
+                <p><strong>Quando usar:</strong> Quando sinônimos e paráfrases importam: segmentos com o mesmo sentido ficam juntos mesmo sem repetir palavras.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Embedding:</strong> Vetor numérico que representa o sentido do segmento; segmentos de sentido parecido ficam próximos.</li>
+                    <li><strong>k-médias:</strong> Agrupamento que divide os vetores em K grupos ao redor de centros.</li>
+                    <li><strong>TF-IDF:</strong> Peso que destaca palavras frequentes no grupo e raras nos demais; usado para nomear os tópicos.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Tópicos e termos:</strong> Cada tópico tem palavras representativas e o número de segmentos; leia os segmentos de exemplo para interpretar.</li>
+                    <li><strong>Explorar interativamente:</strong> Mostra os tópicos, termos e os segmentos de apoio de cada um.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Exige o modelo instalado localmente; o texto não sai do computador.</li>
+                        <li>O número de tópicos é escolhido pelo usuário e o agrupamento muda com a semente.</li>
+                    </ul>
+                </div>
+            </article>
+            <article id="guia-keyword-associations" class="guia-teste">
+                <h3>Associações de Palavras-chave</h3>
+                <p><strong>O que faz:</strong> Para cada termo focal escolhido, lista os colocados: palavras que aparecem nos mesmos segmentos mais do que o acaso explicaria, ordenadas pela razão de verossimilhança de Dunning (G²).</p>
+                <p><strong>Quando usar:</strong> Para estudar o vocabulário que acompanha conceitos específicos (ex.: o que vem associado a "ética" ou "dados").</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Colocado:</strong> Palavra que coocorre com o termo focal mais do que o esperado.</li>
+                    <li><strong>G² (log-likelihood):</strong> Força da associação. Acima de 3,84 equivale a p &lt; 0,05; acima de 10,83, a p &lt; 0,001.</li>
+                    <li><strong>Coocorrência conjunta:</strong> Número de segmentos com o termo focal e o colocado.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Barras por termo:</strong> Os colocados mais fortes de cada termo focal, do maior G² para o menor.</li>
+                    <li><strong>Rede:</strong> O termo focal no centro; colocados mais próximos têm associação mais forte.</li>
+                    <li><strong>Trechos de exemplo:</strong> Segmentos reais em que o termo e o colocado aparecem juntos: confirme o sentido da associação.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Associação não é causalidade nem concordância: indica apenas que as palavras andam juntas.</li>
+                        <li>Termos focais raros geram poucas associações confiáveis.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Dunning (1993).</em></p>
+            </article>
+            <article id="guia-thematic-map" class="guia-teste">
+                <h3>Mapa Temático</h3>
+                <p><strong>O que faz:</strong> Monta uma rede de copalavras (índice de equivalência de Callon), separa os temas em comunidades (Louvain) e posiciona cada tema num diagrama estratégico pela centralidade e pela densidade, como no bibliometrix.</p>
+                <p><strong>Quando usar:</strong> Para classificar os temas do corpus pelo papel que desempenham: centrais e desenvolvidos, básicos, especializados ou periféricos.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Centralidade:</strong> Força das ligações do tema com os outros temas: o quanto ele conecta o corpus.</li>
+                    <li><strong>Densidade:</strong> Força das ligações internas do tema: o quanto ele é coeso e desenvolvido.</li>
+                    <li><strong>Índice de equivalência:</strong> Coocorrência ao quadrado dividida pelo produto das frequências das duas palavras.</li>
+                    <li><strong>Posições (rankings):</strong> O gráfico usa a posição de cada tema nos rankings; os valores brutos ficam na tabela.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Mapa Estratégico:</strong> Quadrantes: motores (alto à direita: centrais e coesos), básicos (embaixo à direita: centrais, pouco desenvolvidos), especializados (alto à esquerda: coesos e isolados) e periféricos (embaixo à esquerda). O tamanho da bolha é a frequência dos termos do tema.</li>
+                    <li><strong>Rede de Expressões:</strong> Os termos e suas ligações, coloridos pelo tema; disponível também no explorador interativo.</li>
+                    <li><strong>Documentos por Tema:</strong> Tema principal de cada documento e sua participação.</li>
+                    <li><strong>Temas por Categoria:</strong> Quantos documentos de cada categoria (variáveis do corpus) têm cada tema como principal.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Distinguir temas emergentes de temas em declínio exige comparar períodos: um único mapa não mostra tendência.</li>
+                        <li>O número de temas depende da resolução escolhida; valores menores agrupam mais.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Callon et al. (1991); Cobo et al. (2011); Aria e Cuccurullo (2017), bibliometrix.</em></p>
+            </article>
+            <h3 class="guia-grupo">Exploratórios</h3>
+            <article id="guia-voyant-suite" class="guia-teste">
+                <h3>Voyant Suite</h3>
+                <p><strong>O que faz:</strong> Conjunto de painéis inspirados no Voyant Tools: TermsBerry, tendências dos termos ao longo do corpus, termos por documento, gráfico de bolhas (posição das ocorrências) e coocorrências.</p>
+                <p><strong>Quando usar:</strong> Para uma exploração visual rápida e variada do vocabulário, antes de escolher testes mais formais.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Tendências:</strong> Frequência relativa dos termos em cada parte (documento ou segmento) do corpus.</li>
+                    <li><strong>Gráfico de bolhas:</strong> Onde cada termo ocorre ao longo do texto; o tamanho da bolha indica quantas vezes.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>TermsBerry:</strong> Termos frequentes agrupados; termos próximos coocorrem mais.</li>
+                    <li><strong>Tendências:</strong> Linhas que sobem e descem mostram em quais partes do corpus o termo é mais usado.</li>
+                    <li><strong>Termos do documento:</strong> As palavras mais frequentes de cada documento, para comparar textos.</li>
+                    <li><strong>Gráfico de bolhas:</strong> Concentrações de bolhas indicam trechos em que o termo domina.</li>
+                    <li><strong>Co-ocorrências:</strong> Pares de termos que aparecem juntos com mais frequência.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>São visualizações descritivas, sem teste de significância.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Sinclair e Rockwell, Voyant Tools.</em></p>
+            </article>
+            <article id="guia-emotions" class="guia-teste">
+                <h3>Emoções</h3>
+                <p><strong>O que faz:</strong> Conta as palavras do corpus associadas a oito emoções básicas (raiva, antecipação, nojo, medo, alegria, tristeza, surpresa, confiança) e a duas polaridades (positiva e negativa), com o léxico NRC via pacote syuzhet.</p>
+                <p><strong>Quando usar:</strong> Para comparar o tom emocional de textos ou grupos de textos.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Léxico NRC:</strong> Lista de palavras anotadas com emoções por avaliadores humanos; a versão em português é traduzida.</li>
+                    <li><strong>Polaridade:</strong> Saldo entre palavras positivas e negativas.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Barras de emoções:</strong> Quantidade (ou proporção) de palavras de cada emoção. Compare proporções entre textos, não contagens absolutas.</li>
+                    <li><strong>Polaridade:</strong> Positivo × negativo por texto ou no total.</li>
+                    <li><strong>Radar:</strong> Perfil emocional do corpus num só desenho: picos indicam as emoções dominantes.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>O método conta palavras isoladas: não entende ironia, negação ("não é bom") nem contexto.</li>
+                        <li>Termos técnicos podem ter emoção atribuída indevidamente (ex.: "risco" como medo); confira no relatório quais palavras pesaram.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Mohammad e Turney (2013), NRC; Jockers, syuzhet.</em></p>
+            </article>
+            <article id="guia-network-text" class="guia-teste">
+                <h3>Rede Textual</h3>
+                <p><strong>O que faz:</strong> Grafo de coocorrência de todo o vocabulário selecionado, com comunidades (Louvain) e layout ForceAtlas2 no estilo do Gephi: palavras maiores são mais centrais e as cores indicam comunidades.</p>
+                <p><strong>Quando usar:</strong> Para uma visão panorâmica e publicável da estrutura do vocabulário, com muitas palavras ao mesmo tempo.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Grau:</strong> Número de ligações de uma palavra; quanto maior, mais conectada.</li>
+                    <li><strong>Comunidade:</strong> Grupo de palavras mais ligadas entre si; cada cor é uma comunidade.</li>
+                    <li><strong>ForceAtlas2:</strong> Algoritmo que aproxima palavras ligadas e afasta as não ligadas.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Rede:</strong> Palavras grandes no centro estruturam o discurso; regiões coloridas são subtemas. Ligações finas ligam comunidades.</li>
+                    <li><strong>Tabelas de nós e arestas:</strong> Métricas de cada palavra (grau, intermediação) e de cada ligação; abrem no Gephi via GEXF.</li>
+                    <li><strong>Explorar interativamente:</strong> Mesma rede, com busca, filtro por comunidade e textos de apoio.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>A distância exata no desenho não é uma medida: interprete vizinhança e comunidades.</li>
+                        <li>Com muitas palavras, as menos frequentes podem ficar ocultas para evitar sobreposição.</li>
+                    </ul>
+                </div>
+            </article>
+            <article id="guia-cca" class="guia-teste">
+                <h3>CCA (Análise de Conceitos Conectados)</h3>
+                <p><strong>O que faz:</strong> Metodologia Textometrica: o pesquisador agrupa palavras frequentes em conceitos (manualmente ou com sugestão automática) e o programa mede quantas vezes os conceitos aparecem juntos, formando uma rede de conceitos.</p>
+                <p><strong>Quando usar:</strong> Quando você já tem categorias analíticas e quer ver como elas se conectam no corpus.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Conceito:</strong> Conjunto de palavras definido pelo pesquisador (ex.: "privacidade" = privacidade, lgpd, dados pessoais).</li>
+                    <li><strong>Coocorrência de conceitos:</strong> Número de trechos em que dois conceitos aparecem juntos.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Rede de conceitos:</strong> Conceitos maiores são mais frequentes; ligações mais grossas, mais coocorrências.</li>
+                    <li><strong>Tabela de ligações:</strong> Pares de conceitos e força da ligação; exportável para o Gephi.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>O resultado depende da codificação feita pelo pesquisador: documente quais palavras formam cada conceito.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Lindgren e Lundström (2010), Textometrica.</em></p>
+            </article>
+            <h3 class="guia-grupo">Extras</h3>
+            <article id="guia-bigram-network-extra" class="guia-teste">
+                <h3>Bigramas</h3>
+                <p><strong>O que faz:</strong> Conta os pares de palavras que aparecem lado a lado (bigramas) e desenha a rede dos pares mais frequentes.</p>
+                <p><strong>Quando usar:</strong> Para encontrar expressões recorrentes (ex.: "inteligência artificial", "dados pessoais") e candidatas a expressões compostas.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Bigrama:</strong> Sequência de duas palavras consecutivas, sem palavras vazias no meio.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Rede de bigramas:</strong> Setas ou ligações unem palavras que aparecem juntas; ligações mais grossas, pares mais frequentes.</li>
+                    <li><strong>Tabela:</strong> Os pares e suas frequências: bons candidatos para unir com sublinhado na preparação do corpus.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Frequência alta não garante expressão fixa: confira na Concordância.</li>
+                    </ul>
+                </div>
+            </article>
+            <article id="guia-trigram-network-extra" class="guia-teste">
+                <h3>Trigramas</h3>
+                <p><strong>O que faz:</strong> Igual aos bigramas, mas com sequências de três palavras consecutivas.</p>
+                <p><strong>Quando usar:</strong> Para identificar expressões mais longas e fórmulas recorrentes do corpus.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Trigrama:</strong> Sequência de três palavras consecutivas.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Rede de trigramas:</strong> Cadeias de palavras que se repetem; ligações mais grossas, sequências mais frequentes.</li>
+                    <li><strong>Tabela:</strong> As sequências e suas frequências.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Trigramas são mais raros: em corpus pequeno, poucos se repetem o suficiente para formar padrões.</li>
+                    </ul>
+                </div>
+            </article>
+            <article id="guia-word-tree-extra" class="guia-teste">
+                <h3>Word Tree</h3>
+                <p><strong>O que faz:</strong> Monta uma árvore de palavras a partir de um termo central: os ramos mostram as continuações (ou antecedentes) mais frequentes do termo nos segmentos.</p>
+                <p><strong>Quando usar:</strong> Para ver como uma palavra costuma ser usada em sequência, quais expressões ela inicia ou completa.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Ramo:</strong> Sequência de palavras que segue o termo central; ramos mais grossos são mais frequentes.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Árvore:</strong> Leia da raiz para as folhas: cada caminho é uma forma recorrente de usar o termo.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Mostra só sequências literais; variações de palavras ficam em ramos separados.</li>
+                    </ul>
+                </div>
+            </article>
+            <article id="guia-wordfish-extra" class="guia-teste">
+                <h3>Wordfish</h3>
+                <p><strong>O que faz:</strong> Posiciona os documentos numa única dimensão latente a partir das frequências de palavras (escalonamento unidimensional, na linha do Wordfish).</p>
+                <p><strong>Quando usar:</strong> Para ordenar textos num contínuo (ex.: posições mais e menos favoráveis a um tema) sem definir as posições de antemão.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Posição (θ):</strong> Lugar do documento na dimensão; o sinal é arbitrário: interprete pelos extremos.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Escala 1D:</strong> Cada documento (ou grupo, se escolhida uma variável) aparece na sua posição. Documentos próximos usam vocabulário semelhante; leia os textos dos dois extremos para nomear a dimensão.</li>
+                    <li><strong>Tabela de escores:</strong> A posição de cada documento, para ordenar e citar.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>É uma aproximação (decomposição em valores singulares), não o modelo de Poisson completo do Wordfish.</li>
+                        <li>A dimensão encontrada pode refletir estilo ou tamanho dos textos, não ideologia; valide com leitura.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Slapin e Proksch (2008), Wordfish.</em></p>
+            </article>
+            <article id="guia-xray-extra" class="guia-teste">
+                <h3>X-Ray (dispersão lexical)</h3>
+                <p><strong>O que faz:</strong> Marca onde cada termo escolhido aparece ao longo do corpus, na ordem dos textos, como uma radiografia da distribuição.</p>
+                <p><strong>Quando usar:</strong> Para ver se um termo está espalhado por todo o corpus ou concentrado em certos textos ou trechos.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Dispersão:</strong> Distribuição das ocorrências ao longo da sequência de textos.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Gráfico de dispersão:</strong> Cada traço é uma ocorrência. Faixas densas mostram onde o termo é mais usado; espaços vazios, onde ele não aparece.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>A ordem dos textos é a do corpus: ela só tem sentido temporal se os textos estiverem em ordem cronológica.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: quanteda, textplot_xray.</em></p>
+            </article>
+            <article id="guia-sentiment-extra" class="guia-teste">
+                <h3>Sentimento</h3>
+                <p><strong>O que faz:</strong> Classifica as palavras do corpus como positivas, negativas ou neutras com o léxico OpLexicon e mostra a distribuição dessas palavras (e a evolução no tempo, quando o corpus tem datas).</p>
+                <p><strong>Quando usar:</strong> Para ter um indicador geral do tom (positivo/negativo) de um corpus em português.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>OpLexicon:</strong> Léxico de polaridade do português brasileiro: cada palavra é marcada como +1, -1 ou 0.</li>
+                    <li><strong>Distribuição:</strong> Quantidade e porcentagem de palavras positivas, negativas e neutras encontradas no léxico.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Gráfico de distribuição:</strong> Proporção de palavras de cada polaridade. Compare com outros corpora preparados da mesma forma, não com um valor absoluto.</li>
+                    <li><strong>Tabela de palavras:</strong> Quais palavras foram contadas como positivas ou negativas: confira se o sentido no corpus é mesmo esse.</li>
+                    <li><strong>Linha do tempo:</strong> Quando há datas, a variação das polaridades ao longo do tempo.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Não entende negação, ironia nem contexto; use como indicador geral e confira trechos.</li>
+                        <li>Para emoções específicas (medo, alegria etc.), use a análise de Emoções.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Souza et al. (2011), OpLexicon.</em></p>
+            </article>
+            <article id="guia-keyness" class="guia-teste">
+                <h3>Keyness (comparação de corpora)</h3>
+                <p><strong>O que faz:</strong> Compara as frequências das palavras em dois conjuntos de textos (alvo × referência) e mede quais são significativamente mais usadas em cada um, com quanteda (razão de verossimilhança por padrão; também qui-quadrado ou teste exato).</p>
+                <p><strong>Quando usar:</strong> Para descobrir o vocabulário distintivo de um corpus, grupo ou período em relação a outro.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Keyness:</strong> Força com que a palavra é característica do alvo (positivo) ou da referência (negativo).</li>
+                    <li><strong>G² / χ²:</strong> Estatística do teste; acima de 3,84 equivale a p &lt; 0,05.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Gráfico de keyness:</strong> Barras de um lado são palavras típicas do alvo; do outro, da referência. Quanto mais longa, mais distintiva.</li>
+                    <li><strong>Tabela:</strong> Estatística, p-valor e frequências em cada conjunto.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Corpora de tamanhos muito diferentes exigem cuidado; palavras muito raras podem aparecer como distintivas por acaso.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Dunning (1993); quanteda, textstat_keyness.</em></p>
+            </article>
+            <article id="guia-keyness-extra" class="guia-teste">
+                <h3>Keyness por variável</h3>
+                <p><strong>O que faz:</strong> Versão da keyness que compara grupos definidos por uma variável do corpus (ex.: *instituicao_publica × *instituicao_privada), com quanteda.</p>
+                <p><strong>Quando usar:</strong> Para encontrar as palavras que distinguem as categorias de uma variável.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Grupo alvo:</strong> Categoria comparada com todas as demais da mesma variável.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Gráfico de keyness:</strong> Palavras típicas do grupo alvo de um lado e do restante do outro.</li>
+                    <li><strong>Tabela:</strong> Estatística, p-valor e frequências.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Exige variáveis na linha de asteriscos de cada texto.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: quanteda, textstat_keyness.</em></p>
+            </article>
+            <h3 class="guia-grupo">Outras análises</h3>
+            <article id="guia-specificities" class="guia-teste">
+                <h3>Especificidades</h3>
+                <p><strong>O que faz:</strong> Calcula, para cada categoria de uma variável do corpus, as palavras sobre-representadas e sub-representadas, pelo qui-quadrado e pelo modelo hipergeométrico (índice de Lafon).</p>
+                <p><strong>Quando usar:</strong> Para comparar o vocabulário de grupos de textos definidos por variáveis (ex.: região, ano, tipo de instituição).</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Especificidade positiva:</strong> A palavra aparece mais do que o esperado na categoria.</li>
+                    <li><strong>Especificidade negativa:</strong> A palavra aparece menos do que o esperado.</li>
+                    <li><strong>Índice hipergeométrico:</strong> -log10 do p-valor, com sinal: acima de 2 (ou abaixo de -2) equivale a p &lt; 0,01.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Tabela de especificidades:</strong> Para cada categoria, leia primeiro as palavras de índice mais alto: elas definem o que é próprio daquele grupo.</li>
+                    <li><strong>AFC das categorias:</strong> Quando gerada, aproxima categorias com vocabulário parecido.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Categorias com poucos textos geram especificidades instáveis.</li>
+                        <li>Exige variáveis na linha de asteriscos de cada texto.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Lafon (1980); Lebart e Salem (1994).</em></p>
+            </article>
+            <article id="guia-prototypical" class="guia-teste">
+                <h3>Análise Prototípica</h3>
+                <p><strong>O que faz:</strong> Cruza a frequência de cada palavra com a ordem média em que ela é evocada (rang) para separar o núcleo central e a periferia de uma representação social (técnica de Vergès).</p>
+                <p><strong>Quando usar:</strong> Para dados de evocação livre ("escreva as palavras que vêm à mente sobre X"), em estudos de representações sociais.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Ordem média de evocação:</strong> Posição média em que a palavra foi citada (1 = primeira lembrada).</li>
+                    <li><strong>Núcleo central:</strong> Palavras frequentes e evocadas primeiro: os elementos mais estáveis da representação.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Quadro de quatro casas:</strong> Alto à esquerda: núcleo central (frequentes e evocadas cedo). Alto à direita: primeira periferia. Embaixo à esquerda: zona de contraste. Embaixo à direita: segunda periferia.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Só faz sentido com respostas de evocação em que a ordem das palavras foi preservada.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Vergès (1992); Sá (1996).</em></p>
+            </article>
+            <article id="guia-labbe" class="guia-teste">
+                <h3>Distância de Labbé</h3>
+                <p><strong>O que faz:</strong> Mede a distância intertextual entre pares de textos a partir das frequências de vocabulário, corrigindo pela diferença de tamanho. O valor vai de 0 (vocabulários idênticos) a 1 (nada em comum).</p>
+                <p><strong>Quando usar:</strong> Para comparar estilos ou autorias e agrupar textos parecidos.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Distância intertextual:</strong> Proporção do vocabulário que difere entre dois textos, ajustada pelo tamanho.</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Heatmap de distâncias:</strong> Cada célula é a distância entre dois textos: cores de valor baixo indicam textos muito parecidos (ex.: mesmo autor ou mesmo modelo).</li>
+                    <li><strong>Dendrograma:</strong> Agrupa os textos mais próximos; ramos que se unem cedo são os mais parecidos.</li>
+                    <li><strong>Tabela:</strong> As distâncias numéricas entre todos os pares.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Textos muito curtos tornam a distância instável.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Labbé e Labbé (2001).</em></p>
+            </article>
+            <article id="guia-rolling-window" class="guia-teste">
+                <h3>Rolling Window</h3>
+                <p><strong>O que faz:</strong> Desliza uma janela de tamanho fixo (em palavras ou segmentos) ao longo do corpus e conta os termos escolhidos em cada posição, gerando curvas da presença dos termos ao longo do texto (inspirado no Lexos).</p>
+                <p><strong>Quando usar:</strong> Para acompanhar como um tema aparece, cresce ou some ao longo de um texto longo ou de uma sequência de textos.</p>
+                <h4>O que significa</h4>
+                <ul>
+                    <li><strong>Janela:</strong> Trecho de tamanho fixo que avança pelo texto.</li>
+                    <li><strong>Medidas:</strong> Contagem bruta, proporção sobre o total da janela, média móvel (mais suave) ou presença (0/1).</li>
+                </ul>
+                <h4>Como interpretar</h4>
+                <ul>
+                    <li><strong>Curvas:</strong> Picos indicam trechos em que o termo é mais usado; compare termos para ver alternância de temas.</li>
+                </ul>
+                <div class="exemplo-pratico">
+                    <strong>Cuidados:</strong>
+                    <ul>
+                        <li>Janelas pequenas geram curvas ruidosas; janelas grandes suavizam e escondem variações locais.</li>
+                    </ul>
+                </div>
+                <p class="guia-referencia"><em>Referência: Lexos, Rolling Window Analysis.</em></p>
+            </article>
+        </section>
+<!-- guia:fim -->
 
         <footer class="footer">
             <p>&lt;labiia_lex&gt; v1.20.1 — Guia de Análises Textuais</p>

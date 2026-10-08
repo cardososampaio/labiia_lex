@@ -22,6 +22,7 @@ from tkinter import ttk
 
 from ..styles import COLORS, FONTS, get_themed_color
 from ...utils.logger import get_logger
+from .analysis_help_dialog import add_help_button
 
 log = get_logger(__name__)
 
@@ -182,6 +183,7 @@ class KWICDialog(ctk.CTkToplevel):
             corner_radius=3,
             command=self.destroy,
         ).pack(side="right")
+        add_help_button(btn_row, self, "kwic", height=26)
 
     def _style_tabs(self) -> None:
         """Padroniza contraste das abas e evita caracteres decorativos."""
