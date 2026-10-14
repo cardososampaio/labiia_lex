@@ -4,7 +4,7 @@
 [![Python](https://img.shields.io/badge/python-3.9+-green.svg)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Clone melhorado do IRaMuTeQ para análise textual.**
+**Ferramenta baseada no IRaMuTeQ para análise textual.**
 
 labiia_lex é uma ferramenta de análise lexicométrica e textual, compatível com o formato IRaMuTeQ, que permite realizar análises estatísticas, classificações hierárquicas e visualizações de corpus textuais.
 
@@ -139,24 +139,6 @@ Na versão 1.0.9, a importação continua focada em abrir e validar o corpus rap
 - Visualizações aparecem na área central
 - Use os botões de zoom para ajustar
 - Exporte resultados com o botão **📥 Exportar**
-
-## Formato IRaMuTeQ
-
-O formato IRaMuTeQ usa linhas de comando para identificar documentos:
-
-```
-**** *var1_valor1 *var2_valor2
-Texto do primeiro documento aqui.
-
-**** *var1_valor2 *var2_valor1
-Texto do segundo documento aqui.
-```
-
-### Regras:
-- Cada documento começa com `****`
-- Variáveis começam com `*` seguido de `nome_valor`
-- Use apenas letras, números e underscore nos nomes
-- Evite acentos nos nomes das variáveis
 
 ## Análises Disponíveis
 
