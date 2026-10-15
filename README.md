@@ -71,10 +71,9 @@ novo instalado no computador e instala os pacotes R em uma biblioteca propria em
 
 ### Instalar como usuario final
 
-Baixe o instalador `labiia_lex-Setup-x64-<versao>.exe`, execute o arquivo e siga
-o assistente. Se a internet ou o CRAN falharem durante a instalacao, o aplicativo
-continua instalado e o Menu Iniciar tera o atalho **Reparar pacotes R do
-labiia_lex**.
+Baixe a versão estável atual na página [Releases do GitHub](https://github.com/cardososampaio/labiia_lex/releases/latest). Para a versão 1.20.1, use o [instalador Windows 64 bits](https://github.com/cardososampaio/labiia_lex/releases/download/v1.20.1/labiia_lex-Setup-x64-1.20.1.exe); o SHA-256 está disponível no mesmo release.
+
+Execute o arquivo e siga o assistente. Se a internet ou o CRAN falharem durante a instalacao, o aplicativo continua instalado e o Menu Iniciar tera o atalho **Reparar pacotes R do labiia_lex**.
 
 ### 1. Instalar Python para desenvolvimento
 
